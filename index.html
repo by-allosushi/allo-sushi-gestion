@@ -1106,16 +1106,14 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     #module-cuisine .rf-bk{margin-top:12px;}#module-cuisine .rf-bk h6{margin:0 0 4px;font-size:13px;}#module-cuisine .rf-n{color:var(--ink-muted);font-size:12px;margin-top:6px;line-height:1.4;}#module-cuisine .rf-act{margin-top:10px;}#module-cuisine .rf-dt{margin-top:8px;}
     #module-cuisine .rf-mn{position:absolute;inset-inline-end:8px;top:44px;z-index:5;background:var(--bg-2,#1f2430);border:1px solid var(--line);border-radius:10px;padding:4px;display:flex;flex-direction:column;min-width:180px;box-shadow:0 6px 20px rgba(0,0,0,.35);}#module-cuisine .rf-mn button{background:none;border:0;color:inherit;text-align:left;padding:9px 10px;border-radius:8px;font:inherit;cursor:pointer;}#module-cuisine .rf-mn button:hover{background:rgba(127,127,127,.18);}
     #module-cuisine .rf-vw{padding:6px 4px 10px 22px;border-top:1px dashed var(--line);}#module-cuisine .rf-jr{margin-top:14px;border-top:1px solid var(--line);padding-top:8px;}#module-cuisine .rf-jr h6{margin:0 0 6px;font-size:13px;}#module-cuisine .rf-jl{font-size:12px;color:var(--ink-muted);padding:3px 0;}
-    #module-cuisine .pw-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
-    #module-cuisine .pw-card{background:var(--surface,#fff);border:1px solid var(--line,#e5e5e5);border-radius:12px;padding:10px;}
-    #module-cuisine .pw-h{text-align:center;font-weight:700;font-size:15px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid var(--line,#e5e5e5);}
-    #module-cuisine .pw-r{display:grid;grid-template-columns:1.2fr 1fr;gap:6px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line,#eee);}
+    #module-cuisine .pw-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+    #module-cuisine .pw-card{border:1px solid var(--line,#2f3a34);border-radius:12px;overflow:hidden;background:var(--surface,transparent);}
+    #module-cuisine .pw-h{text-align:center;font-weight:800;font-size:22px;color:#fff;background:#232b27;padding:12px 8px;line-height:1.2;}
+    #module-cuisine .pw-r{padding:10px 12px;border-bottom:1px dashed var(--line,#26302b);}
     #module-cuisine .pw-r:last-child{border-bottom:0;}
-    #module-cuisine .pw-n{text-align:start;font-size:14px;}
-    #module-cuisine .pw-v{display:flex;flex-direction:column;align-items:center;gap:2px;}
-    #module-cuisine .pw-b{display:block;background:rgba(34,197,94,.18);color:#4ade80;border-radius:8px;padding:4px 0;font-size:17px;font-weight:700;}
-    #module-cuisine .pw-v{align-items:stretch;}
-    #module-cuisine .pw-v small{font-size:13px;font-weight:600;color:#f87171;text-align:center;}
+    #module-cuisine .pw-b{display:flex;justify-content:space-between;align-items:center;gap:10px;background:rgba(34,197,94,.18);color:#4ade80;border-radius:8px;padding:8px 14px;font-size:18px;font-weight:700;}
+    #module-cuisine .pw-n{color:#FBBF24;text-align:start;}
+    #module-cuisine .pw-rg{display:block;text-align:center;font-size:14px;font-weight:600;color:#f87171;margin-top:4px;}
     @media(max-width:700px){#module-cuisine .pw-grid{grid-template-columns:1fr;}}
     @media(max-width:700px){#module-cuisine .bl-t .hs{display:none;}#module-cuisine .bl-t col.c0{width:30%;}#module-cuisine .bl-t col.c4,#module-cuisine .bl-t col.c5{width:20%;}#module-cuisine .bl-t col.c6{width:19%;}#module-cuisine .bl-t col.c7{width:11%;}#module-cuisine .bl-b{width:34px;}#module-cuisine .bl-b .ds{display:none;}#module-cuisine .bl-b .ph{display:inline;}#module-cuisine .bl-pn{grid-template-columns:1fr;}#module-cuisine .bl-t td,#module-cuisine .bl-t th{padding-left:3px;padding-right:3px;font-size:13px;}#module-cuisine .bl-p{min-width:0;width:100%;}#module-cuisine .bl-kp{gap:6px;}}
     #module-cuisine .ck-ig{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;}#module-cuisine .ck-ig .ck-row{margin:0;}
@@ -9164,7 +9162,7 @@ function ck_render(){
   else if(ck_view === 'ing2' && ck_who && ck2) h = ck2_html();
   else if(ck_view === 'stk' && ck_who && stkS) h = stk_html();
   else if(ck_view === 'rst' && ck_who) h = rst_html();
-  else if(ck_view === 'pw' && ck_who) h = pw_html();
+  else if(ck_view === 'pw' && ck_who && pw_ok(ck_who)) h = pw_html();
   else h = ck_gateHtml();
   const cookView = !(ck_view === 'admin' && ck_isAdmin());
   document.body.classList.toggle('ck-saisie', cookView && (ck_view === 'ing2' || ck_view === 'stk') && !!ck_who);
@@ -9506,6 +9504,8 @@ function pw_pm(id, g){   // marge en grammes : réglée pour l'ingrédient, sino
   const p = Number((ck_cfg.settings || {}).pmPct), pc = isFinite(p) && p > 0 ? p : 5;
   return Math.round(g * pc) / 100;
 }
+function pw_ok(code){ const c = (ck_cfg.cooks || {})[code]; return !(c && c.pwOff); }
+function pw_accTog(code){ const c = ck_cfg.cooks[code]; if(!c) return; if(c.pwOff) delete c.pwOff; else c.pwOff = true; ck_cfgSave(); ck_render(); }
 function pw_mine(){ const c = ck_who && ck_cfg.cooks && ck_cfg.cooks[ck_who]; return c && Array.isArray(c.pw) && c.pw.length ? c.pw : null; }
 function pw_dishes(admin){
   const D = ck_service(), hid = pw_hid(), out = [], mine = admin ? null : pw_mine();
@@ -9528,13 +9528,14 @@ function pw_dishes(admin){
 function pw_listHtml(){
   const q = rp_normName(pw_q), list = pw_dishes(false).filter(d=>!q || rp_normName(d.name).indexOf(q) >= 0);
   if(!list.length) return `<div class="ck-empty">${esc(ck_s('pw_none'))}</div>`;
-  return '<div class="pw-grid">' + list.map(d=>`<div class="pw-card"><div class="pw-h">${esc(d.name)}</div>${d.rows.map(r=>`<div class="pw-r"><span class="pw-n">${esc(r.n)}</span><span class="pw-v"><b class="pw-b">${esc(ck_fmt(r.g))} g</b><small>${esc(ck_fmt(ck_r(Math.max(0, r.g - r.pm))))} – ${esc(ck_fmt(ck_r(r.g + r.pm)))} g</small></span></div>`).join('')}</div>`).join('') + '</div>';
+  return '<div class="pw-grid">' + list.map(d=>`<div class="pw-card"><div class="pw-h">${esc(d.name)}</div>${d.rows.map(r=>`<div class="pw-r"><div class="pw-b"><span class="pw-n">${esc(r.n)}</span><span>${esc(ck_fmt(r.g))} g</span></div><span class="pw-rg">${esc(ck_fmt(ck_r(Math.max(0, r.g - r.pm))))} – ${esc(ck_fmt(ck_r(r.g + r.pm)))} g</span></div>`).join('')}</div>`).join('') + '</div>';
 }
 function pw_search(v){ pw_q = v; const el = document.getElementById('pw-list'); if(el) el.innerHTML = pw_listHtml(); }
 function pw_html(){
   return ck_topHtml() + ck_alerts() + `<h2 style="font-size:18px;margin:6px 0 8px">${esc(ck_s('pw_tile'))}</h2><div class="ck-sub" style="margin-bottom:8px">${esc(ck_s('pw_hint'))}</div><input class="ck-in" style="width:100%;margin-bottom:10px" placeholder="${esc(ck_s('pw_search'))}" value="${esc(pw_q)}" oninput="pw_search(this.value)"><div id="pw-list">${pw_listHtml()}</div><div style="margin-top:14px"><button class="ck-btn" onclick="ck_backToTiles()">‹ ${esc(ck_s('back'))}</button></div>`;
 }
 function pw_tileHtml(){
+  if(ck_who && !pw_ok(ck_who)) return '';
   return `<button class="ck-tile" style="--c:${CK_TCOL.pw}" onclick="pw_open()"><div class="nm"><span class="ico">${CK_TICO.pw}</span><span>${esc(ck_s('pw_tile'))}</span></div><div class="st"><b>⚖</b><span>${esc(ck_s('pw_sub'))}</span></div></button>`;
 }
 /* ----- Réglages › Fiches : plats visibles et marge acceptée ----- */
@@ -9545,7 +9546,8 @@ function pw_cookTog(code, k){ const c = ck_cfg.cooks[code]; if(!c) return; let a
 function pw_cookAll(code){ const c = ck_cfg.cooks[code]; if(!c) return; delete c.pw; ck_cfgSave(); ck_render(); }
 function pw_cookBox(code){
   const c = ck_cfg.cooks[code] || {}, mine = Array.isArray(c.pw) && c.pw.length ? c.pw : null, hid = pw_hid(), list = pw_dishes(true).filter(d=>!hid[d.k]);
-  return `<div class="ckp ckp-s"><div class="ckp-h"><b>Fiche technique · ses plats</b><span>${mine ? mine.length + ' plat' + (mine.length > 1 ? 's' : '') : 'tous les plats'}</span></div><div class="ck-sub" style="margin:4px 0 6px">Rien de choisi = il voit tous les plats visibles. Choisis Oui pour limiter son écran.</div>${mine ? `<div class="ck-fr"><button class="ck-btn sm" onclick="pw_cookAll(${ck_a(code)})">Tous les plats</button></div>` : ''}${list.map(d=>{ const on = mine ? mine.indexOf(d.k) >= 0 : false; return `<div class="ck-fr"><span style="flex:1;min-width:140px">${esc(d.name)}</span><button class="ck-tg ${on ? 'on' : ''}" onclick="pw_cookTog(${ck_a(code)},${ck_a(d.k)})">${on ? 'Oui' : 'Non'}</button></div>`; }).join('') || '<div class="ck-sub">Aucun plat visible.</div>'}</div>`;
+  const off = !pw_ok(code);
+  return `<div class="ckp ckp-s"><div class="ck-fr"><span style="flex:1"><b>Accès à la Fiche technique</b></span><button class="ck-tg ${off ? '' : 'on'}" onclick="pw_accTog(${ck_a(code)})">${off ? 'Non' : '✓ Oui'}</button></div><div class="ck-sub" style="margin:0 0 8px">Sur Non, la tuile disparaît de son écran. Les plats choisis sont conservés.</div><div class="ckp-h"><b>Fiche technique · ses plats</b><span>${mine ? mine.length + ' plat' + (mine.length > 1 ? 's' : '') : 'tous les plats'}</span></div><div class="ck-sub" style="margin:4px 0 6px">Rien de choisi = il voit tous les plats visibles. Choisis Oui pour limiter son écran.</div>${mine ? `<div class="ck-fr"><button class="ck-btn sm" onclick="pw_cookAll(${ck_a(code)})">Tous les plats</button></div>` : ''}${list.map(d=>{ const on = mine ? mine.indexOf(d.k) >= 0 : false; return `<div class="ck-fr"><span style="flex:1;min-width:140px">${esc(d.name)}</span><button class="ck-tg ${on ? 'on' : ''}" onclick="pw_cookTog(${ck_a(code)},${ck_a(d.k)})">${on ? 'Oui' : 'Non'}</button></div>`; }).join('') || '<div class="ck-sub">Aucun plat visible.</div>'}</div>`;
 }
 function pw_hide(k){ const h = pw_hid(); if(h[k]) delete h[k]; else h[k] = true; ck_cfgSave(); ck_render(); }
 function pw_hideAll(on){ const h = pw_hid(); pw_dishes(true).forEach(d=>{ if(on) h[d.k] = true; else delete h[d.k]; }); ck_cfgSave(); ck_render(); }
