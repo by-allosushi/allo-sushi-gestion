@@ -8790,6 +8790,7 @@ function fi_stages(D){
     else if(k === 'crevette'){
       if(!(ps.length || pp.length || cks.some(c=>c.ings.includes(id)))) return;
       mk({ lab:'crispy', veille:veilleOf('fc', pp), obt:ck2_sumP(docs, id, 'fr', null, 'q'), vend:sold(id), perte:ck2_pqS(docs, id, null, 'c'), pese:sum(docs, id, 'fc', ps) });
+      if(ps.includes('Wok') || pp.includes('Wok') || cks.some(c=>(c.ingsK.Wok || []).includes(id))) mk({ lab:'net · Wok', veille:day0 ? 0 : (pp.includes('Wok') ? ck2_finP(prev, id, 'Wok', 'fn') : 0), obt:ck2_sumP(docs, id, 'dc', 'Wok', 'n'), vend:sold(id + '|Wok'), perte:ck2_pqS(docs, id, 'Wok', 'n'), pese:ck2_finP(docs, id, 'Wok', 'fn') });
     }
   });
   return rows;
@@ -9152,6 +9153,7 @@ function ck_render(){
   else if(ck_view === 'ing2' && ck_who && ck2) h = ck2_html();
   else if(ck_view === 'stk' && ck_who && stkS) h = stk_html();
   else if(ck_view === 'rst' && ck_who) h = rst_html();
+  else if(ck_view === 'pw' && ck_who) h = pw_html();
   else h = ck_gateHtml();
   const cookView = !(ck_view === 'admin' && ck_isAdmin());
   document.body.classList.toggle('ck-saisie', cookView && (ck_view === 'ing2' || ck_view === 'stk') && !!ck_who);
@@ -9225,7 +9227,7 @@ function ck_tilesHtml(){
     const mark = info.st === 'ready' ? '<b>✓</b>' : '<b>○</b>';
     return `<button class="ck-tile ${info.st === 'ready' ? 'ready' : info.st === 'prog' ? 'prog' : ''}${ck_tErr && info.st !== 'ready' ? ' miss' : ''}" style="--c:${ck_color(id)}" onclick="ck2_open(${ck_a(id)},${ck_a(K.p)})"><div class="nm"><span class="ico">${ck_icon(ck_kind(id), 48)}</span><span>${esc(ck_ingName(id))}${alt && alt !== ck_ingName(id) ? `<small ${ck_lang === 'fr' ? 'dir="rtl"' : ''}>${esc(alt)}</small>` : ''}<small class="ck2-k">${esc(K.p.toLowerCase())}</small></span></div><div class="st">${mark}<span>${esc(info.text)}</span></div></button>`;
   }).join('')).join('');
-  const stkTiles = stk_tilesHtml(me) + rst_tileHtml(me), tiles = ingTiles + stkTiles;
+  const stkTiles = stk_tilesHtml(me) + rst_tileHtml(me) + pw_tileHtml(), tiles = ingTiles + stkTiles;
   const secs = tiles ? `<div class="ck-grid">${tiles}</div>` : '';
   const done = doc.done ? `<div class="ck-banner ok"><span>✓ ${esc(ck_s('finished', { t:ck_hm(doc.done) }))}</span></div>` : '';
   const err = ck_tErr ? `<div class="ck-banner er"><span>${esc(ck_tErr)}</span></div>` : '';
@@ -9477,6 +9479,67 @@ function rf_cooksHtml(D){
   return `<div class="ck-box rf-cooks"><div class="ck3-h"><b>Saisies des cuisiniers</b><button class="ck-btn sm" onclick="ck_export()">⬇ Exporter la journée en Excel</button></div>${rows || '<div class="ck-empty">Aucune saisie pour cette journée.</div>'}${jt}</div>`;
 }
 
+/* ==================== PESÉES PAR PLAT : consultation pour les cuisiniers (poids de la fiche technique + marge acceptée) ==================== */
+Object.assign(CK_T, {
+  pw_tile:['Pesées par plat', 'أوزان كل طبق'], pw_sub:['Poids et marge de chaque ingrédient', 'وزن وهامش كل مكوّن'], pw_search:['Chercher un plat…', 'ابحث عن طبق…'],
+  pw_ing:['Ingrédient', 'المكوّن'], pw_w:['Poids', 'الوزن'], pw_m:['Marge', 'الهامش'], pw_none:['Aucun plat à afficher.', 'لا توجد أطباق للعرض.'], pw_hint:['Les poids viennent de la fiche technique. Pesez entre le minimum et le maximum.', 'الأوزان من البطاقة التقنية. زنوا بين الحد الأدنى والأقصى.']
+});
+CK_TICO.pw = '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="30" width="32" height="10" rx="3" fill="#FFE082" stroke="#FFA000" stroke-width="1.8"/><path d="M14 30 C14 16 34 16 34 30" fill="#FFF3C4" stroke="#FFA000" stroke-width="1.8"/><circle cx="24" cy="24" r="3" fill="#FFA000"/><path d="M24 24 L29 18" stroke="#E65100" stroke-width="2" stroke-linecap="round"/></svg>';
+CK_TCOL.pw = '#FFC107';
+let pw_q = '';
+function pw_open(){ ck_form = null; ck_ingOpen = null; ck_ban = null; ck_err = ''; pw_q = ''; ck_view = 'pw'; ck_render(); }
+const pw_hid = ()=>{ if(!ck_cfg.fiHide || typeof ck_cfg.fiHide !== 'object') ck_cfg.fiHide = {}; return ck_cfg.fiHide; };
+function pw_pm(id, g){   // marge en grammes : réglée pour l'ingrédient, sinon un pourcentage général (5 % par défaut)
+  const v = ((ck_cfg.ings || {})[id] || {}).pm;
+  if(v !== undefined && v !== null && v !== '' && isFinite(Number(v))) return Number(v);
+  const p = Number((ck_cfg.settings || {}).pmPct), pc = isFinite(p) && p > 0 ? p : 5;
+  return Math.round(g * pc) / 100;
+}
+function pw_dishes(admin){
+  const D = ck_service(), hid = pw_hid(), out = [];
+  fi_products().forEach(p=>{
+    if(!admin && hid[p.k]) return;
+    const ing = fi_ing(p.k, D); if(!ing) return;
+    const rows = [];
+    Object.keys(ing).forEach(s=>{
+      const g = Number(ing[s]) || 0; if(!(g > 0)) return;
+      const parts = String(s).split('|'), id = parts[0], it = ck_ingById(id); if(!it) return;
+      rows.push({ id, n:ck_ingName(id) + (parts[1] ? ' · ' + parts[1] : ''), g, pm:pw_pm(id, g) });
+    });
+    if(!rows.length) return;
+    out.push({ k:p.k, name:p.name, q:p.q, rows });
+  });
+  out.sort((a, b)=>a.name.localeCompare(b.name, 'fr'));
+  return out;
+}
+function pw_listHtml(){
+  const q = rp_normName(pw_q), list = pw_dishes(false).filter(d=>!q || rp_normName(d.name).indexOf(q) >= 0);
+  if(!list.length) return `<div class="ck-empty">${esc(ck_s('pw_none'))}</div>`;
+  return list.map(d=>`<div class="ck-card" style="margin:0 0 10px"><div class="ck2-hd"><b>${esc(d.name)}</b></div><table class="rf-t"><thead><tr><th>${esc(ck_s('pw_ing'))}</th><th>${esc(ck_s('pw_w'))}</th><th>${esc(ck_s('pw_m'))}</th></tr></thead><tbody>${d.rows.map(r=>`<tr><td>${esc(r.n)}</td><td><b>${esc(ck_fmt(r.g))} g</b></td><td>± ${esc(ck_fmt(r.pm))} g<small>${esc(ck_fmt(ck_r(Math.max(0, r.g - r.pm))))} – ${esc(ck_fmt(ck_r(r.g + r.pm)))} g</small></td></tr>`).join('')}</tbody></table></div>`).join('');
+}
+function pw_search(v){ pw_q = v; const el = document.getElementById('pw-list'); if(el) el.innerHTML = pw_listHtml(); }
+function pw_html(){
+  return ck_topHtml() + ck_alerts() + `<h2 style="font-size:18px;margin:6px 0 8px">${esc(ck_s('pw_tile'))}</h2><div class="ck-sub" style="margin-bottom:8px">${esc(ck_s('pw_hint'))}</div><input class="ck-in" style="width:100%;margin-bottom:10px" placeholder="${esc(ck_s('pw_search'))}" value="${esc(pw_q)}" oninput="pw_search(this.value)"><div id="pw-list">${pw_listHtml()}</div><div style="margin-top:14px"><button class="ck-btn" onclick="ck_backToTiles()">‹ ${esc(ck_s('back'))}</button></div>`;
+}
+function pw_tileHtml(){
+  return `<button class="ck-tile" style="--c:${CK_TCOL.pw}" onclick="pw_open()"><div class="nm"><span class="ico">${CK_TICO.pw}</span><span>${esc(ck_s('pw_tile'))}</span></div><div class="st"><b>⚖</b><span>${esc(ck_s('pw_sub'))}</span></div></button>`;
+}
+/* ----- Réglages › Fiches : plats visibles et marge acceptée ----- */
+function pw_hide(k){ const h = pw_hid(); if(h[k]) delete h[k]; else h[k] = true; ck_cfgSave(); ck_render(); }
+function pw_hideAll(on){ const h = pw_hid(); pw_dishes(true).forEach(d=>{ if(on) h[d.k] = true; else delete h[d.k]; }); ck_cfgSave(); ck_render(); }
+let pw_aq = '';
+function pw_asearch(v){ pw_aq = v; const el = document.getElementById('pw-alist'); if(el) el.innerHTML = pw_adminList(); }
+function pw_adminList(){
+  const q = rp_normName(pw_aq), hid = pw_hid(), list = pw_dishes(true).filter(d=>!q || rp_normName(d.name).indexOf(q) >= 0);
+  return list.length ? list.map(d=>`<div class="ck-fr"><span style="flex:1;min-width:150px">${esc(d.name)}</span><button class="ck-tg ${hid[d.k] ? '' : 'on'}" onclick="pw_hide(${ck_a(d.k)})">${hid[d.k] ? 'Masqué' : '✓ Visible'}</button></div>`).join('') : '<div class="ck-sub">Aucun plat avec une fiche technique remplie.</div>';
+}
+function pw_regHtml(){
+  const ings = ck_ingList(), pc = Number((ck_cfg.settings || {}).pmPct);
+  const ingRows = ings.map(i=>{ const c = (ck_cfg.ings || {})[i.id] || {}; return `<div class="ck-fr"><label style="min-width:170px">${esc(i.n)}</label><span class="ck-sub" style="margin:0">±</span><input class="ck-in" inputmode="decimal" style="width:70px" placeholder="${esc(ck_fmt(isFinite(pc) && pc > 0 ? pc : 5))} %" value="${c.pm === undefined || c.pm === '' ? '' : esc(ck_fmt(Number(c.pm)))}" onchange="ck_ingNum(${ck_a(i.id)},'pm',this.value,1000)"><span class="ck-sub" style="margin:0">g</span></div>`; }).join('');
+  return `<div class="ck-box"><h3>Pesées par plat · plats visibles</h3><div class="ck-sub" style="margin-bottom:8px">Les cuisiniers voient le poids de la fiche technique de chaque plat visible. Un plat masqué reste dans tes fiches.</div><div class="ck-fr"><input class="ck-in" style="flex:1;min-width:160px" placeholder="Chercher un plat…" value="${esc(pw_aq)}" oninput="pw_asearch(this.value)"><button class="ck-btn sm" onclick="pw_hideAll(false)">Tout afficher</button><button class="ck-btn sm" onclick="pw_hideAll(true)">Tout masquer</button></div><div id="pw-alist">${pw_adminList()}</div></div>
+    <div class="ck-box"><h3>Pesées par plat · marge acceptée</h3><div class="ck-fr"><label>Marge par défaut</label><input class="ck-in" inputmode="decimal" style="width:70px" value="${esc(ck_fmt(isFinite(pc) && pc > 0 ? pc : 5))}" onchange="ck_setSet('pmPct',this.value)"><label>% du poids</label></div><div class="ck-sub" style="margin:6px 0">Pour fixer une marge en grammes pour un ingrédient, remplis sa case ; laissée vide, le pourcentage par défaut s’applique.</div>${ingRows}</div>`;
+}
+
 /* ==================== ADMINISTRATION ==================== */
 function ck_adminHtml(){
   const tabs = [['stock', 'Suivi du stock'], ['fiche', 'Fiche technique'], ['reg', 'Réglages']].map(t=>`<button class="ck-btn ${ck_tab === t[0] ? 'on' : ''}" onclick="ck_tab='${t[0]}';ck_syncSub();ck_render()">${t[1]}</button>`).join('');
@@ -9714,7 +9777,7 @@ function ck_regHtml(){
   const bar = `<div class="ck-fr" style="justify-content:space-between;flex-wrap:wrap;margin-bottom:10px"><div class="ck-tabs" style="margin:0">${TABS.map(t=>`<button class="ck-btn ${sub === t[0] ? 'on' : ''}" onclick="ck_rsub='${t[0]}';ck_render()">${t[1]}</button>`).join('')}</div><span id="ck-saved" class="ck-sub" style="margin:0;color:#4ADE80">${esc(ck_savedTxt())}</span></div>`;
   const al = (unas.length ? `<div class="ck-fr"><span class="ck-pill ko">À attribuer</span><span>${esc(unas.map(i=>i.n).join(', '))} ${unas.length > 1 ? 'sont suivis mais attribués' : 'est suivi mais attribué'} à personne.</span><button class="ck-btn sm" onclick="ck_rsub='team';ck_render()">Attribuer</button></div>` : '') + (mf ? `<div class="ck-fr"><span class="ck-pill wa">Fiches à compléter</span><span>${mf} produit${mf > 1 ? 's' : ''} vendu${mf > 1 ? 's' : ''} sans fiche technique.</span><button class="ck-btn sm" onclick="ck_tab='fiche';ck_syncSub();ck_render()">Remplir les fiches</button></div>` : '');
   const alerts = al ? `<div class="ck-box">${al}</div>` : '';
-  const body = sub === 'team' ? add + grid + cookBoxes : sub === 'ing' ? ingBoxes : sub === 'stk' ? stk_regHtml() : sub === 'fi' ? fi_regBox() : general + stk_startHtml() + tolBox;
+  const body = sub === 'team' ? add + grid + cookBoxes : sub === 'ing' ? ingBoxes : sub === 'stk' ? stk_regHtml() : sub === 'fi' ? fi_regBox() + pw_regHtml() : general + stk_startHtml() + tolBox;
   return bar + alerts + body;
 }
 let ck_rsub = 'gen', ck_prevCook = '', ck_savedAt = 0;
@@ -9739,7 +9802,7 @@ function ck_prevHtml(c){
   const ex = [(c.stk || []).includes('can') ? 'Canettes et eau' : '', stk_autIds(c).length ? 'Autres articles (' + stk_autIds(c).length + ')' : '', rst_has(c) ? 'Reste du dernier service' : ''].filter(Boolean);
   return `<div class="ck-box" style="background:rgba(127,127,127,.08)"><b>Écran de ${esc(c.name)}</b> <span class="ck-sub" style="margin:0">lecture seule</span>${blk('Sushi')}${blk('Wok')}${!nm('Sushi').length && !nm('Wok').length ? '<div class="ck-sub">Aucun ingrédient attribué.</div>' : ''}${ex.length ? `<div class="ck-sub" style="margin:8px 0 2px">Autres tuiles</div><div class="ck-fr" style="flex-wrap:wrap">${ex.map(x=>`<span class="ck-pill">${esc(x)}</span>`).join('')}</div>` : ''}</div>`;
 }
-function ck_setSet(k, v){ const n = Number(v); if(k === 'lockMin') ck_cfg.settings.lockMin = Math.max(1, Math.min(30, Math.round(n) || 3)); else if(k === 'tol'){ const x = ck_num(v); ck_cfg.settings.tol = x === null ? 2 : Math.max(0, Math.min(50, x)); } else if(k === 'vOk' || k === 'vWa'){ const x = ck_num(v); if(x === null || String(v).trim() === '') delete ck_cfg.settings[k]; else ck_cfg.settings[k] = Math.max(0, Math.min(100, x)); } else if(k === 'cutoff') ck_cfg.settings.cutoff = Math.max(0, Math.min(10, Math.round(n) || 0)); ck_cfgSave(); ck_render(); }
+function ck_setSet(k, v){ const n = Number(v); if(k === 'lockMin') ck_cfg.settings.lockMin = Math.max(1, Math.min(30, Math.round(n) || 3)); else if(k === 'tol'){ const x = ck_num(v); ck_cfg.settings.tol = x === null ? 2 : Math.max(0, Math.min(50, x)); } else if(k === 'vOk' || k === 'vWa'){ const x = ck_num(v); if(x === null || String(v).trim() === '') delete ck_cfg.settings[k]; else ck_cfg.settings[k] = Math.max(0, Math.min(100, x)); } else if(k === 'pmPct'){ const x = ck_num(v); ck_cfg.settings.pmPct = x === null || x <= 0 ? 5 : Math.min(50, x); } else if(k === 'cutoff') ck_cfg.settings.cutoff = Math.max(0, Math.min(10, Math.round(n) || 0)); ck_cfgSave(); ck_render(); }
 function ck_addCook(){ const el = document.getElementById('ck-addsel'), code = el && el.value; if(!code) return; ck_cfg.cooks[code] = { n:ck_empName(code), pin:'', poste:'', ings:[] }; ck_cfgSave(); ck_render(); }
 const ck_cookOpen = {};
 function ck_cookTog(code){ ck_cookOpen[code] = !ck_cookOpen[code]; ck_render(); }
