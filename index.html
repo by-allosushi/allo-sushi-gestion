@@ -1312,7 +1312,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261201-1730';
+const APP_VERSION = '20261201-1800';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -8442,6 +8442,7 @@ function sx_escPanel(L, D, dT, dP, dPrev, pouIds, escIds){
   };
   const delMsg = (e)=>e.r.t === 'fin2' ? 'Supprimer cette fin de service (' + e.r.p + ') avec toutes ses valeurs ?' : 'Supprimer cette saisie ?';
   const lineHtml = (ln, key, date)=>{
+    if(ln.h !== undefined) return `<div class="bl-sl"><span>${esc(ln.lab)}${ln.sub ? `<small>${esc(ln.sub)}</small>` : ''}</span>${ln.h}</div>`;
     const open = !!sxs[key], e = ln.e, f = ln.f;
     const disp = ln.fmt && e ? ln.fmt(e) : ln.zero && !e ? '0' : f.length === 2 ? (e ? 'brut ' + val(e, f[0]) + ' → net ' + val(e, f[1]) : '—') : val(e, f[0]);
     const cr = e && e.r && e.r.adm ? sx_corrTxt(e.r) : '', lab = `<span>${esc(ln.lab)}${ln.sub ? `<small>${esc(ln.sub)}</small>` : ''}${cr ? `<small class="bl-cr">${esc(cr)}</small>` : ''}</span>`;
@@ -8484,7 +8485,16 @@ function sx_escPanel(L, D, dT, dP, dPrev, pouIds, escIds){
       grp(kd === 'avocat' ? 'Déchets pesés par le Sushi' : 'Déchets', ['wd'], e=>({ lab:ck2_P(e.r.p) || 'Déchet', sub:sb(e), e, f:['q'] })),
       grp('Pertes', ['pq'], e=>({ lab:ck2_P(e.r.p) || 'Perte', sub:sb(e) + ck2_stLab(e.r), e, f:['q'] }))
     ].filter(Boolean).filter(x=>!cut || x.head === 'Brut pris et net obtenu' || x.head === 'Opérations de crispy');
-    if(escIds.length && pouIds.indexOf(L.id) >= 0){ const x = grp('Découpes d’escalope (haché)', ['dc'], e=>({ lab:ck2_P(e.r.p) || 'Découpe', sub:sb(e), e, f:['b', 'n'], fmt:y=>'brut ' + nn(y.r.f.b) + ' → net ' + nn(y.r.f.n) })); const el = sx_get(dT, D, escIds.map(i=>[i, ['dc']])).map(e=>({ lab:ck2_P(e.r.p) || 'Découpe', sub:sb(e), e, f:['b', 'n'], fmt:y=>'brut ' + nn(y.r.f.b) + ' → net ' + nn(y.r.f.n) })); if(el.length) g.unshift({ head:'Découpes d’escalope (haché)', lines:el }); }
+    if(kd === 'poulet'){
+      const un = ' ' + L.u, v = (x)=>'<b>' + esc(ck_fmt(ck_r(x))) + un + '</b>', gy = L.gn && L.gn.G ? L.gn.G : {}, ne = L.gn && L.gn.N ? L.gn.N : {}, brutP = ck2_sumP(dT, L.id, 'hc', null, 'b'), gM = Number(gy.mis) || 0, nM = Number(ne.mis) || 0;
+      const dispo = L.veille === null ? null : ck_r(L.veille + L.ach + L.hIn), dif = dispo === null ? null : ck_r(dispo - L.pris);
+      g.unshift({ head:'Résumé', lines:[
+        { lab:'Achat', h:v(L.ach) }, { lab:'Venant des découpes d’escalope (à haché)', h:v(L.hIn) }, { lab:'Escalope brute prise (à haché)', h:v(brutP) },
+        { lab:'Total haché', h:v(gM + nM) }, { lab:'· gyoza', h:v(gM) }, { lab:'· nems', h:v(nM) },
+        { lab:'Gyoza vendus', h:v(Number(gy.vendu) || 0) }, { lab:'Nems vendus', h:v(Number(ne.vendu) || 0) },
+        { lab:'Disponible dans le bac à haché', sub:'reste de la veille + achat + découpes', h:dispo === null ? '<b>—</b>' : v(dispo) }, { lab:'Pris dans le bac pour hacher', h:v(L.pris) },
+        { lab:'Différence', h:dif === null ? '<b>—</b>' : '<b class="' + (dif < -0.005 ? 'rg' : 'vt') + '">' + (dif > 0 ? '+' : '') + esc(ck_fmt(dif)) + un + '</b>' }] });
+    }
     if(!g.length) g.push({ lines:[{ lab:'Aucune saisie', e:null, f:['q'] }] });
     const a = gfin(dP, dPrev, false), b = gfin(dT, D, true);
     const adds = [];
@@ -8556,7 +8566,6 @@ function stk_ingTable(only){
       if(L.conso) c += ln('− Consommation', esc(ck_fmt(L.conso)), '', L.cs.length > 1 ? 'bons de vente : ' + L.cs.map(x=>x[0] + ' ' + ck_fmt(x[1])).join(' + ') : 'bons de vente', 'con', svList('conso'));
       if(L.pertes) c += ln('− Pertes', esc(ck_fmt(L.pertes)), '', L.pl.filter(x=>x[1]).map(x=>x[0] + ' ' + ck_fmt(x[1])).join(' · '), 'per', svList('pertes'));
       c += ln('Théorique', num(L.th), 't') + ln('Réel (fin de service)', num(L.reel), 't', parts(L.rP), 'ree', svList('reel'));
-      if(L.po && L.gn && L.gn.G && L.gn.N && (L.gn.G.vendu > 0 || L.gn.N.vendu > 0)) c += `<div class="bl-sub">Ventes · poulet utilisé dans les plats</div>` + ln('Gyoza vendus', esc(ck_fmt(L.gn.G.vendu)), '', 'information : déjà sorti du bac au hachage') + ln('Nems vendus', esc(ck_fmt(L.gn.N.vendu)), '', 'information : déjà sorti du bac au hachage');
       if(L.inc) c += `<div class="bl-n">Résultat incomplet : des fiches techniques manquent.</div>`;
       if(L.es) c += `<div class="bl-rd"><small>Rendement réel Sushi · net → crispy</small><b>${L.taux ? esc(ck_fmt(Math.round(L.taux * 1000) / 10)) + ' %' : '—'}</b>${L.taux ? `<small>${esc(ck_fmt(L.frS))} ÷ ${esc(ck_fmt(L.frit))}</small>` : ''}</div>`;
       let calc = '';
