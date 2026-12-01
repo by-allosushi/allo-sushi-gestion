@@ -1268,6 +1268,7 @@ const firebaseConfig = {
 };
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
+try{ db.enablePersistence({ synchronizeTabs:true }).catch(e=>console.warn('Cache Firestore indisponible', e && e.code)); }catch(e){}   // lectures déjà faites gardées dans l'appareil : au rechargement, seuls les documents modifiés sont relus
 
 /* ===== Mesure des lectures Firestore (compteur par appareil, envoyé dans « diag_lectures ») ===== */
 const RD = { c:{}, day:'', dirty:false, id:'', err:'', patched:false };
@@ -1309,6 +1310,33 @@ try{
 setInterval(()=>{ rd_flush(); }, 900000);
 document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush(); });
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
+
+/* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
+const APP_VERSION = '20261201-0925';
+let vr_busy = false, vr_last = 0;
+async function vr_check(force){
+  if(vr_busy) return;
+  try{
+    if(!force){
+      if(Date.now() - vr_last < 300000) return;
+      if(typeof session !== 'undefined' && session && session.isAdmin) return;   // l'administratrice n'est jamais interrompue en pleine saisie
+      if(typeof ck_who !== 'undefined' && ck_who && typeof ck_view !== 'undefined' && ck_view !== 'tiles') return;
+    }
+    if(typeof ck_ob !== 'undefined' && Object.keys(ck_ob).length) return;   // saisie en attente d'envoi
+    vr_busy = true; vr_last = Date.now();
+    const r = await fetch(location.pathname + '?_c=' + Date.now(), { cache:'no-store' }); if(!r.ok) return;
+    const m = (await r.text()).match(new RegExp("APP_VERSION = '" + "([0-9a-z-]+)'"));
+    if(!m || m[1] === APP_VERSION) return;
+    let tried = ''; try{ tried = sessionStorage.getItem('av-try') || ''; }catch(e){}
+    if(tried === m[1]) return;   // évite toute boucle si le fichier en cache n'est pas encore à jour
+    try{ sessionStorage.setItem('av-try', m[1]); }catch(e){}
+    const q = location.search.replace(/([?&])_v=[^&]*&?/g, '$1').replace(/[?&]$/, '');
+    location.replace(location.pathname + (q ? q + '&' : '?') + '_v=' + m[1] + location.hash);
+  }catch(e){}finally{ vr_busy = false; }
+}
+setTimeout(()=>vr_check(true), 1500);
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) vr_check(); });
+setInterval(()=>vr_check(), 1800000);
 
 const USER_KEY = 'allosushi-user';
 let currentUser = '';
@@ -1398,6 +1426,7 @@ function applySession(userDoc){
   currentUser = session.displayName;
   localStorage.setItem(USER_KEY, currentUser);
   localStorage.setItem(SESSION_KEY, JSON.stringify({ username: session.username }));
+  vr_check(true);
   document.getElementById('login-screen').style.display = 'none';
   document.getElementById('app-shell').style.display = 'block';
   renderUserChip();
@@ -7442,7 +7471,14 @@ function ck_setPrev(d){
   ck_unsubPrev = CK_COL.where('ckdate', '==', d).onSnapshot((snap)=>{ const o = {}; snap.forEach(x=>{ o[x.id] = x.data() || {}; }); ck_prevSrv = o; ck_prevReady = true; ck_autoStart(); ck_refresh(); },
     (e)=>{ console.warn(e); });
 }
+let ck_paused = false, ck_hideT = null;
+function ck_pauseSubs(){   // aucune écoute de saisie ouverte sur l'écran des prénoms ni quand l'appareil est en veille
+  if(ck_unsub){ try{ ck_unsub(); }catch(e){} ck_unsub = null; } if(ck_unsubPrev){ try{ ck_unsubPrev(); }catch(e){} ck_unsubPrev = null; }
+  ck_viewDate = ''; ck_prevDate = ''; ck_docsSrv = {}; ck_prevSrv = {}; ck_docsReady = false; ck_prevReady = false;
+  try{ stk_stop(); }catch(e){} try{ rst_stop(); }catch(e){}
+}
 function ck_syncSub(){
+  if(!ck_isAdmin() && (!ck_who || ck_paused)){ ck_pauseSubs(); return; }
   const want = (ck_isAdmin() && ck_view === 'admin' && (ck_tab === 'suivi' || ck_tab === 'stock' || ck_tab === 'reg')) ? (ck_adate || ck_service()) : ck_service();
   if(want !== ck_viewDate) ck_setViewDate(want);
   const admSuivi = ck_isAdmin() && ck_view === 'admin' && (ck_tab === 'suivi' || ck_tab === 'stock' || ck_tab === 'reg');
@@ -7649,25 +7685,32 @@ function ck_syncMeta(){   // l'administrateur garde les noms d'ingrédients dans
 }
 
 /* ---------- démarrage et rafraîchissement ---------- */
+let ck_pulls = [], ck_pullAt = Date.now();
+function ck_pullAll(force){ if(!ck_pulls.length || ck_isAdmin()) return; if(!force && Date.now() - ck_pullAt < 600000) return; ck_pullAt = Date.now(); ck_pulls.forEach(f=>{ try{ f(); }catch(e){} }); }
 function ck_start(){
   if(ck_started) return; ck_started = true;
-  CK_CFG_REF.onSnapshot((doc)=>{ if(!ck_saveT){ ck_cfg = doc.exists ? (doc.data() || {}) : {}; ck_cfgFix(); } ck_cfgReady = true; ck_restore(); ck_syncMeta(); ck_refresh(); }, (e)=>{ console.warn(e); ck_cfgReady = true; ck_refresh(); });
-  dp_cfgRef.onSnapshot((doc)=>{ ck_btnsRaw = (doc.exists && Array.isArray((doc.data() || {}).boutons)) ? doc.data().boutons : []; ck_ingsRaw = (doc.exists && Array.isArray((doc.data() || {}).ingredients)) ? doc.data().ingredients : []; ck_ingsReady = true; ck_syncMeta(); ck_refresh(); }, (e)=>{ console.warn(e); ck_ingsReady = true; ck_refresh(); });
-  pt_configRef.onSnapshot((doc)=>{ ck_emp = doc.exists ? ((doc.data() || {}).emp || {}) : {}; ck_empReady = true; ck_refresh(); }, (e)=>{ console.warn(e); ck_empReady = true; });
+  const ck_cfgSrc = (ref, a, e)=>{ if(ck_isAdmin()) ref.onSnapshot(a, e); else { const pull = ()=>ref.get().then(a, e); ck_pulls.push(pull); ck_pullAt = Date.now(); pull(); } };   // cuisiniers : lecture simple rafraîchie toutes les 10 min (l'admin garde l'écoute en direct)
+  ck_cfgSrc(CK_CFG_REF, (doc)=>{ if(!ck_saveT){ ck_cfg = doc.exists ? (doc.data() || {}) : {}; ck_cfgFix(); } ck_cfgReady = true; ck_restore(); ck_syncMeta(); ck_refresh(); }, (e)=>{ console.warn(e); ck_cfgReady = true; ck_refresh(); });
+  ck_cfgSrc(dp_cfgRef, (doc)=>{ ck_btnsRaw = (doc.exists && Array.isArray((doc.data() || {}).boutons)) ? doc.data().boutons : []; ck_ingsRaw = (doc.exists && Array.isArray((doc.data() || {}).ingredients)) ? doc.data().ingredients : []; ck_ingsReady = true; ck_syncMeta(); ck_refresh(); }, (e)=>{ console.warn(e); ck_ingsReady = true; ck_refresh(); });
+  ck_cfgSrc(pt_configRef, (doc)=>{ ck_emp = doc.exists ? ((doc.data() || {}).emp || {}) : {}; ck_empReady = true; ck_refresh(); }, (e)=>{ console.warn(e); ck_empReady = true; });
   window.addEventListener('online', ()=>ck_flush());
-  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ ck_flush(); ck_wakeLock(); } });
+  document.addEventListener('visibilitychange', ()=>{
+    if(!document.hidden){ clearTimeout(ck_hideT); ck_flush(); ck_wakeLock(); ck_pullAll(); if(ck_paused){ ck_paused = false; if(activeModule === 'cuisine') ck_syncSub(); } }
+    else if(!ck_isAdmin()){ clearTimeout(ck_hideT); ck_hideT = setTimeout(()=>{ ck_paused = true; ck_pauseSubs(); }, 300000); }   // écran en veille plus de 5 min : on coupe les écoutes, elles repartent au retour
+  });
   const root = document.getElementById('ck-root');
   if(root) ['pointerdown', 'keydown'].forEach(ev=>root.addEventListener(ev, ()=>{ ck_last = Date.now(); }, true));
   setInterval(ck_tick, 5000); setTimeout(ck_flush, 1500);
+  setInterval(()=>{ if(!document.hidden) ck_pullAll(); }, 600000);
 }
 function ck_restore(){   // téléphone : la session du cuisinier est gardée jusqu'à sa déconnexion
   if(ck_restored) return; ck_restored = true;
-  try{ const c = localStorage.getItem(CK_SSK); if(c && !ck_isWide() && ck_cook(c) && !ck_isAdmin()){ ck_who = c; ck_view = 'tiles'; } }catch(e){}
+  try{ const c = localStorage.getItem(CK_SSK); if(c && !ck_isWide() && ck_cook(c) && !ck_isAdmin()){ ck_who = c; ck_view = 'tiles'; ck_syncSub(); } }catch(e){}
 }
 function ck_tick(){
   if(ck_flushDue()) ck_flush();
   if(ck_who && ck_isWide()){ const m = Number((ck_cfg.settings || {}).lockMin) || 3; if(Date.now() - ck_last > m * 60000){ ck_logout(true); return; } }
-  if(activeModule === 'cuisine' && ck_who && ck_viewDate !== ck_service()){ ck_syncSub(); ck_refresh(); }
+  if(activeModule === 'cuisine' && ck_who && !ck_paused && ck_viewDate !== ck_service()){ ck_syncSub(); ck_refresh(); }
 }
 const ck_flushDue = ()=>Object.keys(ck_ob).length > 0;
 async function ck_wakeLock(){ try{ if(ck_who && ck_isWide() && navigator.wakeLock && !ck_wl && !document.hidden){ ck_wl = await navigator.wakeLock.request('screen'); ck_wl.addEventListener('release', ()=>{ ck_wl = null; }); } }catch(e){ ck_wl = null; } }
@@ -7698,13 +7741,13 @@ function ck_pinKey(k){
 function ck_login(code){
   ck_who = String(code); ck_ban = null; ck_form = null; ck_ingOpen = null; ck_last = Date.now(); ck_view = 'tiles';
   try{ if(!ck_isWide()) localStorage.setItem(CK_SSK, ck_who); }catch(e){}
-  ck_syncSub(); ck_autoStart(); ck_wakeLock(); ck_render();
+  ck_paused = false; ck_pullAll(); ck_syncSub(); ck_autoStart(); ck_wakeLock(); ck_render();
 }
 function ck_logout(auto){
   ck_who = null; ck_ban = null; ck_form = null; ck_ingOpen = null; ck_pin = ''; ck_pinErr = '';
   try{ localStorage.removeItem(CK_SSK); }catch(e){}
   try{ if(ck_wl){ ck_wl.release(); ck_wl = null; } }catch(e){}
-  ck_view = 'gate'; ck_syncSub(); if(activeModule === 'cuisine') ck_render();
+  ck_view = 'gate'; ck_syncSub(); if(activeModule === 'cuisine') ck_render(); vr_check();
 }
 function ck_kiosk(){ ck_who = null; ck_view = 'gate'; ck_render(); }
 function ck_toAdmin(){ ck_who = null; ck_view = 'admin'; ck_syncSub(); ck_render(); }
@@ -8746,12 +8789,14 @@ function fi_bilanHtml(){
 }
 /* ----- volet « Fiche technique » (administrateur) ----- */
 function fi_load(){
-  if(fi.loading || (fi.tried && Date.now() - fi.loadedAt < 600000)) return; fi.loading = true; fi.tried = true; fi.loadedAt = Date.now();
+  if(fi.loading || (fi.tried && Date.now() - fi.loadedAt < 43200000)) return;
+  try{ const c = JSON.parse(localStorage.getItem('fi-cache') || 'null'); if(c && c.m && Date.now() - c.t < 43200000){ fi.prods = c.m; fi.tried = true; fi.loadedAt = c.t; return; } }catch(e){}   // ventes des 30 derniers jours : relues au plus 2 fois par jour et par appareil
+  fi.loading = true; fi.tried = true; fi.loadedAt = Date.now();
   try{
     const FP = firebase.firestore.FieldPath.documentId(), from = ck_addDays(ck_service(), -30);
     rp_col.where(FP, '>=', from).get().then(snap=>{
       const m = {}; snap.forEach(d=>{ ((d.data() || {}).tickets || []).forEach(tk=>(Array.isArray(tk.l) ? tk.l : []).forEach(l=>{ if(l.p && String(l.p) !== String(l.i)) return; const k = fi_key(l.n); if(!k) return; const o = m[k] || (m[k] = { name:String(l.n).replace(/\s+/g, ' ').trim(), q:0 }); o.q += Number(l.q) || 0; })); });
-      fi.prods = m; fi.loading = false; fi.loadedAt = Date.now(); ck_render();
+      fi.prods = m; fi.loading = false; fi.loadedAt = Date.now(); try{ localStorage.setItem('fi-cache', JSON.stringify({ t:fi.loadedAt, m })); }catch(e){} ck_render();
     }).catch(e=>{ fi.loading = false; console.warn(e); });
   }catch(e){ fi.loading = false; }
 }
