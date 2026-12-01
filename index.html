@@ -1312,7 +1312,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261201-1800';
+const APP_VERSION = '20261201-1900';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -8440,6 +8440,12 @@ function sx_escPanel(L, D, dT, dP, dPrev, pouIds, escIds){
     }
     return { lines, who:who([wk, su].concat(hs)) };
   };
+  const sumGrp = ()=>{   // résumé du service : achats et ventes du jour
+    const un = ' ' + L.u, v = (x)=>'<b>' + esc(ck_fmt(ck_r(x))) + un + '</b>', lines = [{ lab:'Achat', h:v(L.ach) }, { lab:'Ventes', h:v(L.conso) }];
+    if(L.cs && L.cs.length > 1) L.cs.filter(x=>x[0] && x[1]).forEach(x=>lines.push({ lab:'· ' + x[0], h:'<span>' + esc(ck_fmt(ck_r(x[1]))) + un + '</span>' }));
+    if(L.gn && L.gn.gb && L.gn.N && !L.gn.N.needNg) lines.push({ lab:'Nems vendus', sub:'équivalent brut', h:v(L.gn.N.vendu) });
+    return { head:'Résumé', lines };
+  };
   const delMsg = (e)=>e.r.t === 'fin2' ? 'Supprimer cette fin de service (' + e.r.p + ') avec toutes ses valeurs ?' : 'Supprimer cette saisie ?';
   const lineHtml = (ln, key, date)=>{
     if(ln.h !== undefined) return `<div class="bl-sl"><span>${esc(ln.lab)}${ln.sub ? `<small>${esc(ln.sub)}</small>` : ''}</span>${ln.h}</div>`;
@@ -8495,6 +8501,7 @@ function sx_escPanel(L, D, dT, dP, dPrev, pouIds, escIds){
         { lab:'Disponible dans le bac à haché', sub:'reste de la veille + achat + découpes', h:dispo === null ? '<b>—</b>' : v(dispo) }, { lab:'Pris dans le bac pour hacher', h:v(L.pris) },
         { lab:'Différence', h:dif === null ? '<b>—</b>' : '<b class="' + (dif < -0.005 ? 'rg' : 'vt') + '">' + (dif > 0 ? '+' : '') + esc(ck_fmt(dif)) + un + '</b>' }] });
     }
+    if(kd !== 'poulet') g.unshift(sumGrp());
     if(!g.length) g.push({ lines:[{ lab:'Aucune saisie', e:null, f:['q'] }] });
     const a = gfin(dP, dPrev, false), b = gfin(dT, D, true);
     const adds = [];
@@ -8517,7 +8524,7 @@ function sx_escPanel(L, D, dT, dP, dPrev, pouIds, escIds){
   const eadds = [{ lab:'Découpe · Sushi', id:L.id, p:'Sushi', t:'dc', fields:[['b', 'brut pris'], ['n', 'net obtenu']] }, { lab:'Découpe · Wok', id:L.id, p:'Wok', t:'dc', fields:[['b', 'brut pris'], ['n', 'net obtenu']] }, { lab:'Opérations de crispy', id:L.id, p:'Sushi', t:'fr', fields:[['q', 'crispy']] }];
   if(L.id === escIds[0] && pouIds.length) eadds.splice(2, 0, { lab:'Brut pris pour le hachage', id:pouIds[0], p:'Wok', t:'hc', fields:[['b', 'brut pris']] });
   return sec(L.id + '|j1', 'J-1 · Fin de service', ck_frDate(dPrev) + (j1.who ? ' · ' + j1.who : ''), [{ lines:j1.lines }], [], dPrev, '22:00') +
-         sec(L.id + '|jp', 'J · Pendant le service', '', jp, eadds, D, hmJ('12:00')) +
+         sec(L.id + '|jp', 'J · Pendant le service', '', [sumGrp()].concat(jp), eadds, D, hmJ('12:00')) +
          sec(L.id + '|jf', 'J · Fin de service', jf.who, [{ lines:jf.lines }], [], D, hmJ('22:00'));
 }
 let stk_det = '';
@@ -8642,7 +8649,7 @@ function stk_ingTable(only){
       const specs = [[L.id, ['dc', 'fr', 'hc', 'wd', 'pq', 'fin2']]].concat(L.es && L.id === escIds[0] ? pouIds.map(i=>[i, ['hc']]) : []).concat(L.po ? escIds.map(i=>[i, ['dc']]) : []);
       const list = sx_get(dP, dPrev, [[L.id, ['fin2']]]).concat(sx_get(dT, D, specs)).map(e=>Object.assign(e, { ctx:L.id })).sort((a, b)=>String(a.r.at).localeCompare(String(b.r.at)));
       const all = `<div class="bl-all"><button class="ck-btn sm" onclick="ckc_open(${ck_a(L.id)},'veille')">Saisir / corriger la veille</button><button class="ck-btn sm" onclick="ckc_open(${ck_a(L.id)},'final')">Saisir / corriger la fin de service</button></div>`;
-      tr += `<tr class="bl-d"><td colspan="8"><div class="bl-pn"><div class="bl-cd"><h5><span>Calcul</span><span>${esc(L.u)}</span></h5>${c}</div><div class="bl-cd"><h5><span>Saisies des cuisiniers</span><span></span></h5>${sx_escPanel(L, D, dT, dP, dPrev, pouIds, escIds)}${form('veille')}${form('final')}</div></div></td></tr>`;
+      tr += `<tr class="bl-d"><td colspan="8"><div class="bl-pn" style="grid-template-columns:1fr"><div class="bl-cd"><h5><span>Saisies des cuisiniers</span><span></span></h5>${sx_escPanel(L, D, dT, dP, dPrev, pouIds, escIds)}${form('veille')}${form('final')}</div></div></td></tr>`;
     }
     return { W:lv, quiet:L.quiet, name:L.name, id:L.id, html:tr };
   });
