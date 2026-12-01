@@ -1269,6 +1269,47 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 
+/* ===== Mesure des lectures Firestore (compteur par appareil, envoyé dans « diag_lectures ») ===== */
+const RD = { c:{}, day:'', dirty:false, id:'', err:'', patched:false };
+const rd_today = ()=>{ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function rd_off(){ try{ return !!(ck_cfg && ck_cfg.settings && ck_cfg.settings.diagOff); }catch(e){ return false; } }
+function rd_label(){ try{ const t = window.innerWidth >= 700 ? 'Tablette' : 'Téléphone'; const who = (typeof ck_who !== 'undefined' && ck_who) ? ck_empName(ck_who) : ((session && session.username) || ''); return t + (who ? ' · ' + who : ''); }catch(e){ return 'Appareil'; } }
+try{
+  RD.id = localStorage.getItem('rd-dev') || ''; if(!RD.id){ RD.id = Math.random().toString(36).slice(2, 8); localStorage.setItem('rd-dev', RD.id); }
+  const s = JSON.parse(localStorage.getItem('rd-cnt') || 'null'); if(s && s.day){ RD.day = s.day; RD.c = s.c || {}; RD.dirty = Object.keys(RD.c).length > 0; }
+}catch(e){ if(!RD.id) RD.id = 'x' + Math.random().toString(36).slice(2, 6); }
+function rd_save(){ try{ localStorage.setItem('rd-cnt', JSON.stringify({ day:RD.day, c:RD.c })); }catch(e){} }
+function rd_flush(){
+  if(!RD.dirty || rd_off() || !RD.day) return Promise.resolve();
+  const p = { day:RD.day, dev:RD.id, label:rd_label(), c:Object.assign({}, RD.c), at:new Date().toISOString() };
+  RD.dirty = false;
+  return db.collection('diag_lectures').doc(p.day + '_' + RD.id).set(p).then(()=>{ RD.err = ''; }).catch(e=>{ RD.dirty = true; RD.err = (e && e.code) || 'erreur'; });
+}
+function rd_add(col, n){
+  if(!col || col === 'diag_lectures' || !(n > 0) || rd_off()) return;
+  const t = rd_today(); if(RD.day !== t){ if(RD.day) rd_flush(); RD.day = t; RD.c = {}; }
+  RD.c[col] = (RD.c[col] || 0) + n; RD.dirty = true; rd_save();
+}
+try{
+  const F = firebase.firestore, Q = F.Query && F.Query.prototype, D = F.DocumentReference && F.DocumentReference.prototype;
+  const colOf = (d)=>{ try{ return d.ref.parent.id; }catch(e){ return ''; } };
+  const cnt = (s, first)=>{ try{
+    if(s.metadata && (s.metadata.hasPendingWrites || s.metadata.fromCache)) return;
+    if('docs' in s){ const docs = first ? s.docs : s.docChanges().map(c=>c.doc), by = {}; docs.forEach(d=>{ const c = colOf(d); if(c) by[c] = (by[c] || 0) + 1; }); Object.keys(by).forEach(c=>rd_add(c, by[c])); }
+    else rd_add(colOf(s), 1);
+  }catch(e){} };
+  const wrapSnap = (proto)=>{ const o = proto && proto.onSnapshot; if(!o) return false; proto.onSnapshot = function(){
+    const a = Array.prototype.slice.call(arguments), i = a.findIndex(x=>typeof x === 'function');
+    if(i >= 0){ const f = a[i]; let first = true; a[i] = function(s){ cnt(s, first); first = false; return f.apply(this, arguments); }; }
+    else { const j = a.findIndex(x=>x && typeof x === 'object' && typeof x.next === 'function'); if(j >= 0){ const ob = a[j]; let first = true; a[j] = Object.assign({}, ob, { next(s){ cnt(s, first); first = false; return ob.next(s); } }); } }
+    return o.apply(this, a); }; return true; };
+  const wrapGet = (proto)=>{ const o = proto && proto.get; if(!o) return false; proto.get = function(){ const p = o.apply(this, arguments); try{ p.then(s=>cnt(s, true)).catch(()=>{}); }catch(e){} return p; }; return true; };
+  RD.patched = wrapSnap(Q) && wrapSnap(D) && wrapGet(Q) && wrapGet(D);
+}catch(e){ console.warn('Compteur de lectures indisponible', e); }
+setInterval(()=>{ rd_flush(); }, 900000);
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush(); });
+window.addEventListener('pagehide', ()=>{ rd_flush(); });
+
 const USER_KEY = 'allosushi-user';
 let currentUser = '';
 function askUserName(){ /* obsolète : l'utilisateur est désormais défini via la connexion */ }
@@ -9564,6 +9605,46 @@ function pw_regHtml(){
     <div class="ck-box"><h3>Fiche technique · marge acceptée</h3><div class="ck-fr"><label>Marge par défaut</label><input class="ck-in" inputmode="decimal" style="width:70px" value="${esc(ck_fmt(isFinite(pc) && pc > 0 ? pc : 5))}" onchange="ck_setSet('pmPct',this.value)"><label>% du poids</label></div><div class="ck-sub" style="margin:6px 0">Pour fixer une marge en grammes pour un ingrédient, remplis sa case ; laissée vide, le pourcentage par défaut s’applique.</div>${ingRows}</div>`;
 }
 
+/* ----- Réglages › Général : mesure des lectures (tous les appareils) ----- */
+let rd_per = 'today', rd_docs = null, rd_loading = false, rd_msg = '';
+function rd_group(c){
+  if(c === 'caisse_sessions') return 'Caisse (historique)'; if(/^depenses_/.test(c)) return c === 'depenses_config' ? 'Comptes et configuration' : 'Dépenses';
+  if(/^pointage_/.test(c) || c === 'paie_vues') return 'Pointage'; if(c === 'mise_en_place') return 'Cuisine'; if(/^restopro_/.test(c)) return 'Resto Pro';
+  if(c === 'app_users') return 'Comptes et configuration'; if(c === 'dettes_perso') return 'Dettes'; return c;
+}
+async function rd_load(){
+  rd_loading = true; rd_msg = ''; ck_render();
+  try{
+    await rd_flush();
+    const t = rd_today(), y = ck_addDays(t, -1), from = rd_per === 'today' ? t : rd_per === 'yday' ? y : ck_addDays(t, -6), to = rd_per === 'yday' ? y : t;
+    const snap = await db.collection('diag_lectures').where('day', '>=', from).get();
+    rd_docs = snap.docs.map(d=>d.data() || {}).filter(x=>x.day <= to);
+    if(RD.err) rd_msg = 'Cet appareil n’a pas pu envoyer ses chiffres (' + RD.err + '). Les règles Firestore doivent autoriser la collection « diag_lectures ».';
+  }catch(e){ rd_docs = null; rd_msg = 'Lecture impossible (' + ((e && e.code) || 'erreur') + '). Si c’est « permission-denied », autorise la collection « diag_lectures » dans les règles Firestore.'; }
+  rd_loading = false; ck_render();
+}
+function rd_setPer(p){ rd_per = p; rd_docs = null; rd_load(); }
+function rd_toggle(){ if(!ck_cfg.settings) ck_cfg.settings = {}; if(ck_cfg.settings.diagOff) delete ck_cfg.settings.diagOff; else ck_cfg.settings.diagOff = true; ck_cfgSave(); ck_render(); }
+function rd_regHtml(){
+  const off = !!(ck_cfg.settings || {}).diagOff, per = (k, l)=>`<button class="ck-btn sm ${rd_per === k ? 'on' : ''}" onclick="rd_setPer('${k}')">${l}</button>`;
+  let body = '';
+  if(rd_loading) body = '<div class="ck-sub">Lecture en cours…</div>';
+  else if(rd_docs){
+    const bySrc = {}, byDev = {}; let total = 0;
+    rd_docs.forEach(x=>{ const k = x.dev || '?', d = byDev[k] || (byDev[k] = { label:x.label || 'Appareil', at:'', n:0, src:{} });
+      if((x.at || '') >= d.at){ d.at = x.at || ''; d.label = x.label || d.label; }
+      Object.keys(x.c || {}).forEach(c=>{ const n = Number(x.c[c]) || 0, g = rd_group(c); total += n; d.n += n; bySrc[g] = (bySrc[g] || 0) + n; d.src[g] = (d.src[g] || 0) + n; }); });
+    const srcs = Object.keys(bySrc).sort((a, b)=>bySrc[b] - bySrc[a]), devs = Object.keys(byDev).sort((a, b)=>byDev[b].n - byDev[a].n), days = rd_per === 'week' ? 7 : 1, mx = srcs.length ? bySrc[srcs[0]] : 1;
+    const f = (n)=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    const pct = days === 1 ? Math.round(total / 500) : null;
+    body = `<div class="ck-fr" style="gap:18px;flex-wrap:wrap"><div><div class="ck-sub" style="margin:0">Total estimé</div><b style="font-size:22px;color:#7DD3FC">${f(total)}</b></div>${days === 1 ? `<div><div class="ck-sub" style="margin:0">Quota gratuit : 50 000 par jour</div><b style="font-size:22px;color:${pct >= 80 ? '#f87171' : '#4ade80'}">${pct} %</b></div>` : `<div><div class="ck-sub" style="margin:0">Moyenne par jour</div><b style="font-size:22px">${f(total / days)}</b></div>`}</div>
+      <div class="ck-sub" style="margin:10px 0 4px">Par source</div>${srcs.length ? srcs.map(g=>`<div style="margin-bottom:6px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${esc(g)}</span><span>${f(bySrc[g])}</span></div><div style="height:7px;background:rgba(127,127,127,.2);border-radius:4px"><div style="width:${Math.max(2, Math.round(bySrc[g] / mx * 100))}%;height:7px;background:#38bdf8;border-radius:4px"></div></div></div>`).join('') : '<div class="ck-sub">Aucune mesure reçue pour cette période.</div>'}
+      <div class="ck-sub" style="margin:10px 0 4px">Par appareil</div>${devs.map(k=>{ const d = byDev[k], top = Object.keys(d.src).sort((a, b)=>d.src[b] - d.src[a])[0] || ''; return `<div class="ck-fr"><span style="flex:1;min-width:140px">${esc(d.label)}</span><span class="ck-sub" style="margin:0">${esc(top)}</span><b style="${total && d.n / total > .25 ? 'color:#f87171' : ''}">${f(d.n)}</b></div>`; }).join('') || '<div class="ck-sub">Aucun appareil n’a encore envoyé de chiffres.</div>'}`;
+  } else body = '<div class="ck-sub">Appuie sur « Actualiser » pour lire les chiffres de tous les appareils.</div>';
+  return `<div class="ck-box"><h3>Mesure des lectures</h3><div class="ck-sub" style="margin-bottom:8px">Chaque appareil compte les documents qu’il lit et envoie ses chiffres toutes les 15 minutes. Estimation : le total officiel reste celui de la console Firebase.</div>
+    <div class="ck-fr" style="flex-wrap:wrap">${per('today', 'Aujourd’hui')}${per('yday', 'Hier')}${per('week', '7 jours')}<button class="ck-btn sm" onclick="rd_load()">Actualiser</button><button class="ck-tg ${off ? '' : 'on'}" onclick="rd_toggle()">${off ? 'Mesure : désactivée' : '✓ Mesure : activée'}</button></div>
+    ${RD.patched ? '' : '<div class="ck-sub" style="color:#f87171">Le compteur n’a pas pu s’installer sur cet appareil.</div>'}${rd_msg ? `<div class="ck-sub" style="color:#f87171;margin-top:6px">${esc(rd_msg)}</div>` : ''}<div style="margin-top:10px">${body}</div></div>`;
+}
 /* ==================== ADMINISTRATION ==================== */
 function ck_adminHtml(){
   const tabs = [['stock', 'Suivi du stock'], ['fiche', 'Fiche technique'], ['reg', 'Réglages']].map(t=>`<button class="ck-btn ${ck_tab === t[0] ? 'on' : ''}" onclick="ck_tab='${t[0]}';ck_syncSub();ck_render()">${t[1]}</button>`).join('');
@@ -9802,7 +9883,7 @@ function ck_regHtml(){
   const bar = `<div class="ck-fr" style="justify-content:space-between;flex-wrap:wrap;margin-bottom:10px"><div class="ck-tabs" style="margin:0">${TABS.map(t=>`<button class="ck-btn ${sub === t[0] ? 'on' : ''}" onclick="ck_rsub='${t[0]}';ck_render()">${t[1]}</button>`).join('')}</div><span id="ck-saved" class="ck-sub" style="margin:0;color:#4ADE80">${esc(ck_savedTxt())}</span></div>`;
   const al = (unas.length ? `<div class="ck-fr"><span class="ck-pill ko">À attribuer</span><span>${esc(unas.map(i=>i.n).join(', '))} ${unas.length > 1 ? 'sont suivis mais attribués' : 'est suivi mais attribué'} à personne.</span><button class="ck-btn sm" onclick="ck_rsub='team';ck_render()">Attribuer</button></div>` : '') + (mf ? `<div class="ck-fr"><span class="ck-pill wa">Fiches à compléter</span><span>${mf} produit${mf > 1 ? 's' : ''} vendu${mf > 1 ? 's' : ''} sans fiche technique.</span><button class="ck-btn sm" onclick="ck_tab='fiche';ck_syncSub();ck_render()">Remplir les fiches</button></div>` : '');
   const alerts = al ? `<div class="ck-box">${al}</div>` : '';
-  const body = sub === 'team' ? add + grid + cookBoxes : sub === 'ing' ? ingBoxes : sub === 'stk' ? stk_regHtml() : sub === 'fi' ? fi_regBox() + pw_regHtml() : general + stk_startHtml() + tolBox;
+  const body = sub === 'team' ? add + grid + cookBoxes : sub === 'ing' ? ingBoxes : sub === 'stk' ? stk_regHtml() : sub === 'fi' ? fi_regBox() + pw_regHtml() : general + rd_regHtml() + stk_startHtml() + tolBox;
   return bar + alerts + body;
 }
 let ck_rsub = 'gen', ck_prevCook = '', ck_savedAt = 0;
