@@ -1312,7 +1312,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261201-1700';
+const APP_VERSION = '20261201-1730';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -8401,6 +8401,7 @@ function sxs_save(key){
     const f = Object.assign({}, old.f || {}); let changed = false;
     for(const k of Object.keys(by[id].f)){ const raw = by[id].f[k], v = ck_num(raw); if(raw === '' && f[k] === undefined) continue; if(raw === '' || v === null) return sxs_err(key, 'Remplis toutes les cases (0 est accepté).'); if(f[k] === undefined || Number(f[k]) !== v) changed = true; f[k] = v; }
     if(old.t === 'dc' && f.n > f.b + 1e-9) return sxs_err(key, 'Le net ne peut pas dépasser le brut.');
+    if(old.t === 'hc' && ck_kind(a[2]) === 'poulet' && f.gy !== undefined && f.ne !== undefined && Math.abs((Number(f.q) || 0) + (Number(f.b) || 0) - f.gy - f.ne) >= 0.005) return sxs_err(key, 'Gyoza + nems doivent être égaux au bac + brut.');
     if(!changed) continue;
     const rec = sx_stamp({ t:old.t, f, p:ck2_P(old.p), at:old.at || ck_nowIso(), del:false }); rec.prevF = old.adm && old.prevF ? old.prevF : old.f;
     jobs.push([ck_docId(a[0], a[1]), { ckdate:a[0], emp:String(a[1]), name:doc.name || ck_empName(a[1]), poste:doc.poste || '', recs:{ [a[2]]:{ [a[3]]:rec } } }]);
@@ -8413,6 +8414,7 @@ function sxs_save(key){
     const t = a[3], f = {};
     for(const k of ks){ if(fv[k] === '' && t === 'hc'){ f[k] = 0; continue; } const v = ck_num(fv[k]); if(fv[k] === '' || v === null) return sxs_err(key, 'Remplis toutes les cases de la ligne ajoutée (0 est accepté).'); f[k] = v; }
     if(t === 'dc' && f.n > f.b + 1e-9) return sxs_err(key, 'Le net ne peut pas dépasser le brut.');
+    if(t === 'hc' && ck_kind(a[1]) === 'poulet' && Math.abs((f.q || 0) + (f.b || 0) - (f.gy || 0) - (f.ne || 0)) >= 0.005) return sxs_err(key, 'Gyoza + nems doivent être égaux au bac + brut.');
     if(t === 'pq'){ const sel = root.querySelector('select[data-sxas="' + id + '"]'); f.s = sel ? sel.value : 'b'; }
     if(!code) return sxs_err(key, 'Choisis le cuisinier de la ligne ajoutée.');
     const date = a[0], rid = t === 'fin2' ? ck2_fid(a[2]) : 'adm_' + Date.now().toString(36) + (n++), cook = ck_cook(code) || { name:ck_empName(code), poste:'' };
@@ -8473,11 +8475,11 @@ function sx_escPanel(L, D, dT, dP, dPrev, pouIds, escIds){
       if(withP && cutI){ const pq = sx_get(docs, date, [[L.id, ['pq']]]); if(pq.length) pq.forEach(e=>lines.push({ lab:'Perte', sub:sb(e) + ck2_stLab(e.r), e, f:['q'] })); else lines.push({ lab:'Perte', e:null, f:['q'], zero:true, add:{ id:L.id, p:defP, t:'pq', key:'q', row:'pq' } }); }
       return { lines, who:who(fs) };
     };
-    const grp = (head, types, mk)=>{ const l = sx_get(dT, D, [[L.id, types]]).map(mk); return l.length ? { head, lines:l } : null; };
+    const grp = (head, types, mk, ex)=>{ const l = []; sx_get(dT, D, [[L.id, types]]).forEach(e=>{ const ln = mk(e); (ex ? ex(e, ln) : [ln]).forEach(x=>l.push(x)); }); return l.length ? { head, lines:l } : null; };
     const kd = ck_kind(L.id), cut = kd === 'saumon' || kd === 'boeuf' || kd === 'crevette';
     const g = [
       grp(cut ? 'Brut pris et net obtenu' : 'Découpe · pris dans le bac', ['dc'], e=>({ lab:ck2_P(e.r.p) || 'Découpe', sub:sb(e), e, f:['b', 'n'], fmt:x=>(cut ? 'brut pris ' : 'brut ') + nn(x.r.f.b) + (cut ? ' → net obtenu ' : ' → net ') + nn(x.r.f.n) })),
-      grp('Poulet haché', ['hc'], e=>({ lab:ck2_P(e.r.p) || 'Haché', sub:sb(e), e, f:['q', 'b'], sep:' + brut ', fmt:x=>'bac ' + nn(x.r.f.q) + (Number(x.r.f.b) > 0 ? ' + brut ' + nn(x.r.f.b) : '') })),
+      grp('Poulet haché', ['hc'], e=>({ lab:ck2_P(e.r.p) || 'Haché', sub:sb(e), e, f:['q', 'b'], sep:' + brut ', fmt:x=>'bac ' + nn(x.r.f.q) + (Number(x.r.f.b) > 0 ? ' + brut ' + nn(x.r.f.b) : '') }), (e, ln)=>kd === 'poulet' ? [ln, { lab:(ck2_P(e.r.p) || 'Haché') + ' · réparti', e, f:['gy', 'ne'], sep:' · nems ', fmt:x=>'gyoza ' + nn(x.r.f.gy) + ' · nems ' + nn(x.r.f.ne) }] : [ln]),
       grp(kd === 'crevette' ? 'Opérations de crispy' : 'Opérations de friture', ['fr'], e=>({ lab:ck2_P(e.r.p) || 'Friture', sub:sb(e), e, f:['q'] })),
       grp(kd === 'avocat' ? 'Déchets pesés par le Sushi' : 'Déchets', ['wd'], e=>({ lab:ck2_P(e.r.p) || 'Déchet', sub:sb(e), e, f:['q'] })),
       grp('Pertes', ['pq'], e=>({ lab:ck2_P(e.r.p) || 'Perte', sub:sb(e) + ck2_stLab(e.r), e, f:['q'] }))
@@ -8487,7 +8489,7 @@ function sx_escPanel(L, D, dT, dP, dPrev, pouIds, escIds){
     const a = gfin(dP, dPrev, false), b = gfin(dT, D, true);
     const adds = [];
     if(kd === 'avocat') adds.push({ lab:'Déchets pesés par le Sushi', id:L.id, p:defP, t:'wd', fields:[['q', 'quantité']] });
-    else if(kd === 'poulet') adds.push({ lab:'Poulet haché', id:L.id, p:'Wok', t:'hc', fields:[['q', 'bac'], ['b', 'brut pris']] });
+    else if(kd === 'poulet') adds.push({ lab:'Poulet haché', id:L.id, p:'Wok', t:'hc', fields:[['q', 'bac'], ['b', 'brut pris'], ['gy', 'gyoza'], ['ne', 'nems']] });
     adds.push({ lab:'Perte', id:L.id, p:defP, t:'pq', fields:[['q', 'quantité']], stages:ck2_stages(L.id, defP) });
     if(kd !== 'avocat' && kd !== 'poulet'){ adds.push({ lab:cut ? 'Brut pris et net obtenu' : 'Découpe', id:L.id, p:defP, t:'dc', fields:[['b', cut ? 'brut pris' : 'brut'], ['n', cut ? 'net obtenu' : 'net']] }); if(kd === 'crevette') adds.push({ lab:'Opérations de crispy', id:L.id, p:defP, t:'fr', fields:[['q', 'crispy']] }); }
     return sec(L.id + '|j1', 'J-1 · Fin de service', ck_frDate(dPrev) + (a.who ? ' · ' + a.who : ''), [{ lines:a.lines }], [], dPrev, '22:00') +
