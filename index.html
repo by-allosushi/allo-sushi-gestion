@@ -1312,7 +1312,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261201-1600';
+const APP_VERSION = '20261201-1700';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -8163,12 +8163,13 @@ function stk_tol(id){ const t = ((ck_cfg.ings || {})[id] || {}).tol; return t ==
 function ck_ingNum(id, key, v, mx){ const n = ck_num(v); if(!ck_cfg.ings[id]) ck_cfg.ings[id] = {}; if(String(v).trim() === '' || n === null) delete ck_cfg.ings[id][key]; else ck_cfg.ings[id][key] = Math.max(0, Math.min(mx, n)); ck_cfgSave(); ck_render(); }
 function ck_ingTol(id, v){ const n = ck_num(v); if(!ck_cfg.ings[id]) ck_cfg.ings[id] = {}; if(String(v).trim() === '' || n === null) delete ck_cfg.ings[id].tol; else ck_cfg.ings[id].tol = Math.max(0, Math.min(50, n)); ck_cfgSave(); ck_render(); }
 const stk_nemRe = /\bnems?\b/i;
-function stk_nemMin(id, D){ const g = []; Object.keys(fi_all()).forEach(fk=>{ if(!stk_nemRe.test(fk)) return; const ig = fi_ing(fk, D), x = ig ? (Number(ig[id]) || 0) : 0; if(x > 0) g.push(x); }); return g.length ? Math.min.apply(null, g) : null; }
-function stk_gamNem(id, D, S){   // nems de la fiche : gamba par nem (lu dans la fiche technique) et gamba vendue dans les nems (ventes du jour)
-  const g = [], tot = { q:0, g:0 };
-  Object.keys(fi_all()).forEach(fk=>{ if(!stk_nemRe.test(fk)) return; const ig = fi_ing(fk, D), x = ig ? (Number(ig[id]) || 0) : 0; if(x > 0) g.push(x); });
-  Object.keys((S && S.prods) || {}).forEach(pk=>{ const o = S.prods[pk], nm = String(o.name || pk); if(!stk_nemRe.test(nm)) return; const ig = fi_ing(pk, D), x = ig ? (Number(ig[id]) || 0) : 0; if(x > 0){ tot.q += o.q; tot.g += o.q * x; } });
-  return { ng:g.length ? Math.min.apply(null, g) : null, soldG:tot.g, soldQ:tot.q };   // poids d’un nem = la plus petite quantité parmi les plats de nems (le plat à 1 nem)
+function stk_nemMin(id, D){ const g = [], g2 = []; Object.keys(fi_all()).forEach(fk=>{ const ig = fi_ing(fk, D); if(!ig) return; const y = Number(ig[id + '|Nem']) || 0; if(y > 0) g2.push(y); if(!stk_nemRe.test(fk)) return; const x = Number(ig[id]) || 0; if(x > 0) g.push(x); }); const a = g2.length ? g2 : g; return a.length ? Math.min.apply(null, a) : null; }   // poids d’un nem : plus petite quantité de la ligne « nems » des fiches (sinon plats dont le nom contient nem)
+function stk_gamNem(id, D, S){   // nems de la fiche : gamba par nem (ligne « nems » de la fiche, sinon plats dont le nom contient nem) et gamba vendue dans les nems (ventes du jour)
+  const g = stk_nemMin(id, D), tot = { q:0, g:0, p:0 };
+  Object.keys((S && S.prods) || {}).forEach(pk=>{ const o = S.prods[pk], nm = String(o.name || pk), ig = fi_ing(pk, D), sl = ig ? (Number(ig[id + '|Nem']) || 0) : 0;
+    if(sl > 0){ tot.q += o.q; tot.g += o.q * sl; return; }
+    if(!stk_nemRe.test(nm)) return; const x = ig ? (Number(ig[id]) || 0) : 0; if(x > 0){ tot.q += o.q; tot.g += o.q * x; tot.p += o.q * x; } });
+  return { ng:g, soldG:tot.g, soldP:tot.p, soldQ:tot.q };   // soldP : la part déjà comptée dans la ligne principale de la fiche (à ne pas retirer deux fois de la consommation)
 }
 /* ----- carnet des lots de nems (gamba) : chaque jour de préparation = un lot (grammes de décortiquée + rendement de ce jour) ----- */
 const stk_lcache = {};   // date -> { id: lots de fin de journée } recalculés pour les jours sautés
@@ -8285,7 +8286,8 @@ function stk_ledger(D){
     if(po){ const cf = (ck_cfg.ings || {})[id] || {}, fp = (cf.farcePct === undefined || cf.farcePct === '' || !isFinite(Number(cf.farcePct))) ? 0.6 : Number(cf.farcePct) / 100, ng = (cf.nemG !== undefined && cf.nemG !== '' && Number(cf.nemG) > 0) ? fi_toUnit(id, Number(cf.nemG)) : (stk_nemMin(id, D) !== null ? fi_toUnit(id, stk_nemMin(id, D)) : null);
       const mG = ck2_sumP(docs, id, 'hc', null, 'gy'), mN = ck2_sumP(docs, id, 'hc', null, 'ne');
       let gv = 0, nv = 0, gM = false, nM = false;
-      Object.keys(S.prods || {}).forEach(pk=>{ const o = S.prods[pk], nm = String(o.name || pk), isG = /gyoza/i.test(nm), isN = !isG && /\bnems?\b/i.test(nm); if(!isG && !isN) return; const ig = fi_ing(pk, D), g = ig ? (Number(ig[id]) || 0) : 0; if(isG) gv += o.q * g; else nv += o.q * g; if(!(g > 0)){ if(isG) gM = true; else nM = true; } });
+      Object.keys(S.prods || {}).forEach(pk=>{ const o = S.prods[pk], nm = String(o.name || pk), ig0 = fi_ing(pk, D), sg = ig0 ? (Number(ig0[id + '|Gyoza']) || 0) : 0, sn = ig0 ? (Number(ig0[id + '|Nem']) || 0) : 0; if(sg > 0 || sn > 0){ gv += o.q * sg; nv += o.q * sn; return; }   // plat composé : poulet des gyoza et des nems saisi à part dans la fiche
+      const isG = /gyoza/i.test(nm), isN = !isG && /\bnems?\b/i.test(nm); if(!isG && !isN) return; const ig = ig0, g = ig ? (Number(ig[id]) || 0) : 0; if(isG) gv += o.q * g; else nv += o.q * g; if(!(g > 0)){ if(isG) gM = true; else nM = true; } });
       gv = rd(fi_toUnit(id, gv)); nv = rd(fi_toUnit(id, nv));
       const vf = day0 ? 0 : (sumF(prev, id, 'fg', pp) || 0), vm = day0 ? 0 : (sumF(prev, id, 'fm', pp) || 0), rf = sumF(docs, id, 'fg', ps), rm = sumF(docs, id, 'fm', ps);
       const fpn = (cf.farceNemPct === undefined || cf.farceNemPct === '' || !isFinite(Number(cf.farceNemPct))) ? 0.6 : Number(cf.farceNemPct) / 100, vff = day0 ? 0 : (sumF(prev, id, 'ff', pp) || 0), rff = sumF(docs, id, 'ff', ps);
@@ -8310,7 +8312,7 @@ function stk_ledger(D){
           N = { perdu:r.pB, veille:r.vB, mis:r.mB, vendu:r.sB, th:r.thB, reel:r.reB, ec:r.reB === null ? null : ck_r(r.reB - r.thB), base:ck_r(r.vB + r.mB), miss:false, ng, pcs:rm, farce:rff, fpct:fpn, needNg:false, yT:r.yT, yMiss:r.yMiss || (boot && ybM), lt:r.lt, boot, d:r.d }; }
         gn = { gb:true, N }; } }
     const dec = (es || po || av) ? 0 : cr ? ck_r(dcB - qF - ck2_sumP(docs, id, 'dc', 'Wok', 'n')) : ck_r(dcB - dcN);
-    const cs = es ? [['Sushi', cv(fi_toUnit(id, S.g[id + '|Sushi'] || 0))], ['Wok', sold(id + '|Wok')]] : po ? [] : gb ? [['', Math.max(0, ck_r(sold(id) - rd(fi_toUnit(id, stk_gamNem(id, D, S).soldG))))]] : cr ? [['Sushi', sold(id)], ['Wok', sold(id + '|Wok')]] : [['', sold(id)]], conso = ck_r(cs.reduce((a, x)=>a + x[1], 0));
+    const cs = es ? [['Sushi', cv(fi_toUnit(id, S.g[id + '|Sushi'] || 0))], ['Wok', sold(id + '|Wok')]] : po ? [] : gb ? [['', Math.max(0, ck_r(sold(id) - rd(fi_toUnit(id, stk_gamNem(id, D, S).soldP))))]] : cr ? [['Sushi', sold(id)], ['Wok', sold(id + '|Wok')]] : [['', sold(id)]], conso = ck_r(cs.reduce((a, x)=>a + x[1], 0));
     const pqB = ck2_pqS(docs, id, null, 'b'), pqN = ck2_pqS(docs, id, null, 'n'), pqC = ck2_pqS(docs, id, null, 'c'), wd = av ? ck2_sumP(docs, id, 'wd', null, 'q') : 0, fcS = es ? (ck2_finP(docs, id, 'Sushi', 'fc') || 0) : 0;
     const fV = vi ? ck_r(ck2_pqS(docs, id, null, 'f') * fpv) : 0, pl = [['qualité', ck_r(pqB + pqN + (es ? cv(pqC) : pqC))]].concat(fV > 0 ? [['perte farce gyoza', fV]] : []).concat([['reste crispy', es ? cv(fcS) : 0], ['déchets', wd]]), pertes = ck_r(pl.reduce((a, x)=>a + x[1], 0));
     const th = veille === null ? null : rdf(veille + ach + hIn - transf - pris - dec - nemOut - conso - pertes), ec = (th === null || reel === null) ? null : rdf(reel - th);
@@ -8552,6 +8554,7 @@ function stk_ingTable(only){
       if(L.conso) c += ln('− Consommation', esc(ck_fmt(L.conso)), '', L.cs.length > 1 ? 'bons de vente : ' + L.cs.map(x=>x[0] + ' ' + ck_fmt(x[1])).join(' + ') : 'bons de vente', 'con', svList('conso'));
       if(L.pertes) c += ln('− Pertes', esc(ck_fmt(L.pertes)), '', L.pl.filter(x=>x[1]).map(x=>x[0] + ' ' + ck_fmt(x[1])).join(' · '), 'per', svList('pertes'));
       c += ln('Théorique', num(L.th), 't') + ln('Réel (fin de service)', num(L.reel), 't', parts(L.rP), 'ree', svList('reel'));
+      if(L.po && L.gn && L.gn.G && L.gn.N && (L.gn.G.vendu > 0 || L.gn.N.vendu > 0)) c += `<div class="bl-sub">Ventes · poulet utilisé dans les plats</div>` + ln('Gyoza vendus', esc(ck_fmt(L.gn.G.vendu)), '', 'information : déjà sorti du bac au hachage') + ln('Nems vendus', esc(ck_fmt(L.gn.N.vendu)), '', 'information : déjà sorti du bac au hachage');
       if(L.inc) c += `<div class="bl-n">Résultat incomplet : des fiches techniques manquent.</div>`;
       if(L.es) c += `<div class="bl-rd"><small>Rendement réel Sushi · net → crispy</small><b>${L.taux ? esc(ck_fmt(Math.round(L.taux * 1000) / 10)) + ' %' : '—'}</b>${L.taux ? `<small>${esc(ck_fmt(L.frS))} ÷ ${esc(ck_fmt(L.frit))}</small>` : ''}</div>`;
       let calc = '';
@@ -8704,6 +8707,8 @@ const fi_toUnit = (id, g)=>{ const f = stk_unitF(ck_unit(id)); return f ? g / f 
 function fi_slots(id){
   if(ck_kind(id) === 'escalope') return [{ s:id + '|Sushi', lab:'Sushi (crispy)' }, { s:id + '|Wok', lab:'Wok (net)' }];
   if(ck_kind(id) === 'crevette') return [{ s:id, lab:'Sushi (crispy)' }, { s:id + '|Wok', lab:'Wok (net)' }];
+  if(ck_kind(id) === 'poulet') return [{ s:id + '|Nem', lab:'nems' }, { s:id + '|Gyoza', lab:'gyoza' }, { s:id, lab:'ancien : selon le nom du plat' }];
+  if(ck_kind(id) === 'gamba') return [{ s:id, lab:'' }, { s:id + '|Nem', lab:'nems' }];
   return [{ s:id, lab:'' }];
 }
 const FI_MES = { saumon:'net', gamba:'net', viande:'net', boeuf:'net', simple:'net', crevette:'crispy', avocat:'net utilisé', poulet:'pris pour hachage' };
@@ -8754,7 +8759,7 @@ function stk_services(D, L){
         sv.rows.push(mk('Brut', dB, ach, ck_r(pr + pqB), fv(sv, 'fb'))); sv.rows.push(mk('Crispy', dC, fait, ck_r(ven + pqC), fv(sv, 'fc'), ck_r((dC || 0) + fait)));
         sv.dep = ck_r((dB || 0) + (dC || 0)); sv.reel = ck_r((fv(sv, 'fb') || 0) + (fv(sv, 'fc') || 0)); sv.conso = ven; sv.pertes = ck_r(pqB + pqC); sv.ach = ach;
       } else if(k === 'saumon' || k === 'gamba'){
-        const dB = depOf(sv, pst, 'fb'), dN = depOf(sv, pst, 'fn'), ach = (sv.i === 0 && pi === 0) ? ach0 : 0, pr = sumW(id, 'dc', pst, 'b', w), neW = k === 'gamba' ? sumW(id, 'dc', pst, 'ne', w) : 0, nObt = ck_r(sumW(id, 'dc', pst, 'n', w) - neW), pqB = sumW(id, 'pq', pst, 'q', w, 'b'), pqN = sumW(id, 'pq', pst, 'q', w, 'n'), ven = pi === 0 ? (k === 'gamba' ? Math.max(0, ck_r(vend(Sw, id) - rd(fi_toUnit(id, stk_gamNem(id, D, Sw).soldG)))) : vend(Sw, id)) : 0;
+        const dB = depOf(sv, pst, 'fb'), dN = depOf(sv, pst, 'fn'), ach = (sv.i === 0 && pi === 0) ? ach0 : 0, pr = sumW(id, 'dc', pst, 'b', w), neW = k === 'gamba' ? sumW(id, 'dc', pst, 'ne', w) : 0, nObt = ck_r(sumW(id, 'dc', pst, 'n', w) - neW), pqB = sumW(id, 'pq', pst, 'q', w, 'b'), pqN = sumW(id, 'pq', pst, 'q', w, 'n'), ven = pi === 0 ? (k === 'gamba' ? Math.max(0, ck_r(vend(Sw, id) - rd(fi_toUnit(id, stk_gamNem(id, D, Sw).soldP)))) : vend(Sw, id)) : 0;
         sv.rows.push(mk('Brut', dB, ach, ck_r(pr + pqB), fv(sv, 'fb'))); sv.rows.push(mk(k === 'gamba' ? 'Décortiquée' : 'Net', dN, nObt, ck_r(ven + pqN), fv(sv, 'fn')));
         sv.dep = ck_r((dB || 0) + (dN || 0)); sv.reel = ck_r((fv(sv, 'fb') || 0) + (fv(sv, 'fn') || 0)); sv.conso = ven; sv.pertes = ck_r(pqB + pqN); sv.ach = ach; sv.nemOut = neW;
       } else if(k === 'poulet'){
@@ -8763,7 +8768,7 @@ function stk_services(D, L){
       } });
     const PAS = (stk_doc(D) || {}).pas || {}, pT = (kk)=>{ const t = Date.parse(PAS[kk]); return isNaN(t) ? null : t; };   // heures de passage corrigées à la main (admin)
     const conF = (Sw)=>{ if(k === 'escalope') return pst === 'Sushi' ? cv(vend(Sw, id + '|Sushi')) : vend(Sw, id + '|Wok'); if(k === 'poulet') return 0; if(pi !== 0) return 0;
-      if(k === 'gamba') return Math.max(0, ck_r(vend(Sw, id) - rd(fi_toUnit(id, stk_gamNem(id, D, Sw).soldG)))); return vend(Sw, id); };
+      if(k === 'gamba') return Math.max(0, ck_r(vend(Sw, id) - rd(fi_toUnit(id, stk_gamNem(id, D, Sw).soldP)))); return vend(Sw, id); };
     const mkPart = (cook, t0, t1, to)=>({ cook, from:isFinite(t0) ? t0 : null, to:isFinite(t1) ? t1 : to, conso:conF(fi_sales(D, { t0, t1 })) });
     svs.forEach(sv=>{   // plusieurs cuisiniers sur un service : la consommation est séparée à l’heure de passage (dernière validation « Autres articles » du cuisinier sans fin de service), corrigeable par l’admin
       if(!sv.cooks || sv.cooks.length < 2) return;
@@ -8957,7 +8962,7 @@ function fi_stages(D){
     const veilleOf = (key, plist)=>day0 ? 0 : (plist.length ? sum(prev, id, key, plist) : null);
     if(k === 'saumon' || k === 'gamba'){
       if(!(ps.length || pp.length || cks.some(c=>c.ings.includes(id)))) return;
-      mk({ lab:k === 'gamba' ? 'décortiquée' : 'net', veille:veilleOf('fn', pp), obt:ck_r(ck2_sumP(docs, id, 'dc', null, 'n') - (k === 'gamba' ? ck2_sumP(docs, id, 'dc', null, 'ne') : 0)), vend:k === 'gamba' ? Math.max(0, ck_r(sold(id) - ck_r(fi_toUnit(id, stk_gamNem(id, D, S).soldG)))) : sold(id), perte:ck2_pqS(docs, id, null, 'n'), pese:sum(docs, id, 'fn', ps) });
+      mk({ lab:k === 'gamba' ? 'décortiquée' : 'net', veille:veilleOf('fn', pp), obt:ck_r(ck2_sumP(docs, id, 'dc', null, 'n') - (k === 'gamba' ? ck2_sumP(docs, id, 'dc', null, 'ne') : 0)), vend:k === 'gamba' ? Math.max(0, ck_r(sold(id) - ck_r(fi_toUnit(id, stk_gamNem(id, D, S).soldP)))) : sold(id), perte:ck2_pqS(docs, id, null, 'n'), pese:sum(docs, id, 'fn', ps) });
     }
     else if(k === 'escalope'){
       ['Sushi', 'Wok'].forEach(K=>{
