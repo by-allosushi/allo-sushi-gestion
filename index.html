@@ -1105,7 +1105,7 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     #module-cuisine .rf-t td small{display:block;color:var(--ink-muted);font-size:11px;}#module-cuisine .rf-g{font-style:normal;font-size:10px;color:var(--ink-muted);border:1px solid var(--line);border-radius:8px;padding:0 5px;margin-inline-start:4px;white-space:nowrap;}
     #module-cuisine .rf-t tr.sum td{font-weight:700;background:rgba(127,127,127,.08);}#module-cuisine .rf-t tr.dif td{font-weight:700;}#module-cuisine .rf-h td{background:rgba(127,127,127,.14);font-weight:700;text-align:left!important;font-size:12px;text-transform:uppercase;letter-spacing:.04em;}
     #module-cuisine .rf-tx{color:var(--ink-muted);font-style:italic;font-size:12px;}#module-cuisine .rf-d{display:inline-block;padding:2px 10px;border-radius:10px;}#module-cuisine .rf-d.ok{background:rgba(74,222,128,.18);color:#4ADE80;}#module-cuisine .rf-d.wa{background:rgba(251,191,36,.18);color:#FCD34D;}#module-cuisine .rf-d.ko{background:rgba(248,113,113,.18);color:#FCA5A5;}
-    #module-cuisine .rf-bk{margin-top:12px;}#module-cuisine .rf-bk h6{margin:0 0 4px;font-size:13px;}#module-cuisine .rf-n{color:var(--ink-muted);font-size:12px;margin-top:6px;line-height:1.4;}#module-cuisine .rf-act{margin-top:10px;}#module-cuisine .rf-dt{margin-top:8px;}
+    #module-cuisine .rf-bk{margin-top:12px;}#module-cuisine .rf-bk h6{margin:0 0 4px;font-size:13px;}#module-cuisine .rf-n{color:var(--ink-muted);font-size:12px;margin-top:6px;line-height:1.4;}#module-cuisine .rf-act{margin-top:10px;}#module-cuisine .rf-bt{background:#2f6fe0;border-color:#2f6fe0;color:#fff;}#module-cuisine .rf-bt.on{background:rgba(47,111,224,.25);color:#6aa8ff;}#module-cuisine .rf-dt{margin-top:8px;}
     #module-cuisine .rf-mn{position:absolute;inset-inline-end:8px;top:44px;z-index:5;background:var(--bg-2,#1f2430);border:1px solid var(--line);border-radius:10px;padding:4px;display:flex;flex-direction:column;min-width:180px;box-shadow:0 6px 20px rgba(0,0,0,.35);}#module-cuisine .rf-mn button{background:none;border:0;color:inherit;text-align:left;padding:9px 10px;border-radius:8px;font:inherit;cursor:pointer;}#module-cuisine .rf-mn button:hover{background:rgba(127,127,127,.18);}
     #module-cuisine .rf-vw{padding:6px 4px 10px 22px;border-top:1px dashed var(--line);}#module-cuisine .rf-jr{margin-top:14px;border-top:1px solid var(--line);padding-top:8px;}#module-cuisine .rf-jr h6{margin:0 0 6px;font-size:13px;}#module-cuisine .rf-jl{font-size:12px;color:var(--ink-muted);padding:3px 0;}
     #module-cuisine .pw-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:4px;}
@@ -1314,7 +1314,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261201-2000';
+const APP_VERSION = '20261201-2100';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -8652,14 +8652,7 @@ function stk_ingTable(only){
       const specs = [[L.id, ['dc', 'fr', 'hc', 'wd', 'pq', 'fin2']]].concat(L.es && L.id === escIds[0] ? pouIds.map(i=>[i, ['hc']]) : []).concat(L.po ? escIds.map(i=>[i, ['dc']]) : []);
       const list = sx_get(dP, dPrev, [[L.id, ['fin2']]]).concat(sx_get(dT, D, specs)).map(e=>Object.assign(e, { ctx:L.id })).sort((a, b)=>String(a.r.at).localeCompare(String(b.r.at)));
       const all = `<div class="bl-all"><button class="ck-btn sm" onclick="ckc_open(${ck_a(L.id)},'veille')">Saisir / corriger la veille</button><button class="ck-btn sm" onclick="ckc_open(${ck_a(L.id)},'final')">Saisir / corriger la fin de service</button></div>`;
-      const cmp = []; const addC = (lab, att, ree, ec)=>cmp.push({ lab, att, ree, ec });
-      if(L.po){ addC('Bac à haché', L.th, L.reel, L.ec); if(L.gn && L.gn.G && L.gn.G.th !== null) addC('Farce gyoza', L.gn.G.th, L.gn.G.reel, L.gn.G.ec); if(L.gn && L.gn.N && L.gn.N.th !== null) addC('Farce nem + nems', L.gn.N.th, L.gn.N.reel, L.gn.N.ec); }
-      else { addC(L.name, L.th, L.reel, L.ec);
-        if(L.gn && L.gn.gb && L.gn.N && L.gn.N.th !== null) addC('Nems (équiv. brut)', L.gn.N.th, L.gn.N.reel, L.gn.N.ec);
-        const crx = L.bru && L.bru.cr; if(crx && crx.ec !== null && crx.ec !== undefined && crx.reste !== null && crx.reste !== undefined) addC('Crispy', ck_r(crx.reste - crx.ec), crx.reste, crx.ec); }
-      if(L.po && cmp.length > 1){ const sm = (k)=>ck_r(cmp.reduce((a, r)=>a + (r[k] === null || r[k] === undefined ? 0 : r[k]), 0)); addC('Total', sm('att'), sm('ree'), sm('ec')); cmp[cmp.length - 1].tt = true; }
-      const cmpH = `<div class="bl-cd"><h5><span>Attendu et réel</span><span>${esc(L.u)}</span></h5><table class="bl-cmp"><tr><th></th><th>Attendu</th><th>Réel</th><th>Écart</th></tr>${cmp.map(r=>{ const lb = r.ec === null || r.ec === undefined ? null : lvl(r.ec, r.att, L.id); return `<tr class="${r.tt ? 'tt' : ''}"><td>${esc(r.lab)}</td><td>${num(r.att)}</td><td>${num(r.ree)}</td><td class="${lb ? (lb.k === 'ko' ? 'rg' : lb.k === 'wa' ? 'or' : 'vt') : ''}">${lb ? sg(r.ec) + fm(r.ec) : z}</td></tr>`; }).join('')}</table></div>`;
-      tr += `<tr class="bl-d"><td colspan="8"><div class="bl-pn" style="grid-template-columns:1fr">${cmpH}<div class="bl-cd"><h5><span>Saisies des cuisiniers</span><span></span></h5>${sx_escPanel(L, D, dT, dP, dPrev, pouIds, escIds)}${form('veille')}${form('final')}</div></div></td></tr>`;
+      tr += `<tr class="bl-d"><td colspan="8"><div class="bl-pn" style="grid-template-columns:1fr"><div class="bl-cd"><h5><span>Saisies des cuisiniers</span><span></span></h5>${sx_escPanel(L, D, dT, dP, dPrev, pouIds, escIds)}${form('veille')}${form('final')}</div></div></td></tr>`;
     }
     return { W:lv, quiet:L.quiet, name:L.name, id:L.id, html:tr };
   });
@@ -9641,6 +9634,10 @@ function rf_fiche(L, D){
     row('Attendu dans le bac', [L.th], { cls:'sum' });
     row('Différence du bac', [dc(L.ec, L.th)], { cls:'dif' });
     diff('Bac', L.ec, L.th);
+    const cr = [], addC = (lab, a, r, e)=>cr.push({ lab, att:a, ree:r, ec:e });
+    if(G && G.th !== null) addC('Farce de gyozas', G.th, G.reel, G.ec); if(N && N.th !== null) addC('Nems (pièces + farce)', N.th, N.reel, N.ec); addC('Bac à haché', L.th, L.reel, L.ec);
+    const sm = (k)=>ck_r(cr.reduce((a, r)=>a + (r[k] === null || r[k] === undefined ? 0 : r[k]), 0)), eOk = cr.filter(r=>r.ec !== null && r.ec !== undefined);
+    F.cmp = cr.map(r=>({ lab:r.lab, att:r.att, ree:r.ree, d:dc(r.ec === undefined ? null : r.ec, r.att) })).concat([{ lab:'Total', att:sm('att'), ree:sm('ree'), d:dc(eOk.length ? ck_r(eOk.reduce((a, r)=>a + r.ec, 0)) : null, sm('att')), tt:true }]);
   } else if(L.k === 'saumon' || L.k === 'gamba'){
     const gb = L.k === 'gamba', vB = L.vP[0] ? L.vP[0].v : null, vN = L.vP[1] ? L.vP[1].v : null, rB = L.rP[0] ? L.rP[0].v : null, rN = L.rP[1] ? L.rP[1].v : null, pB = pq(null, 'b'), pN = pq(null, 'n'), ne = gb ? L.nemOut : 0, Nn = gb && L.gn ? L.gn.N : null;
     const exB = vB === null ? null : ck_r(vB + L.ach - dcB - pB), exN = vN === null ? null : ck_r(vN + dcN - ne - L.conso - pN);
@@ -9698,6 +9695,12 @@ function rf_worst(id, F){
   return w;
 }
 function rf_ficheHtml(F, L){
+  if(F.cmp){   // poulet haché : attendu et réel par composant, puis total
+    const bd = F.cmp.map(r=>`<tr class="${r.tt ? 'sum' : ''}"><td>${esc(r.lab)}</td><td>${rf_cell(r.att)}</td><td>${rf_cell(r.ree)}</td><td>${rf_cell(r.d)}</td></tr>`).join('');
+    return `<div class="bl-tb"><table class="rf-t"><thead><tr><th>${esc(L.u)}</th><th>Attendu</th><th>Réel</th><th>Différence</th></tr></thead><tbody>${bd}</tbody></table></div>`;
+  }
+  const iS = F.rows.findIndex(r=>r.cls === 'sum'), cmpRows = iS < 0 ? null : [Object.assign({}, F.rows[iS], { lab:'Attendu', tag:'', sub:'' })].concat(F.rows[iS + 1] && !F.rows[iS + 1].cls ? [Object.assign({}, F.rows[iS + 1], { lab:'Réel', tag:'', sub:'' })] : []).concat(F.rows.filter(r=>r.cls === 'dif').map(r=>Object.assign({}, r, { tag:'', sub:'' })));
+  if(cmpRows){ F = Object.assign({}, F, { rows:cmpRows, notes:[] }); }
   const nc = F.cols.length + 1, tag = (r)=>(r.tag ? ` <em class="rf-g">${esc(r.tag)}</em>` : '') + (r.sub ? `<small>${esc(r.sub)}</small>` : '');
   const body = F.rows.map(r=>r.h ? `<tr class="rf-h"><td colspan="${nc}">${esc(r.lab)}</td></tr>` : `<tr class="${r.cls || ''}"><td>${esc(r.lab)}${tag(r)}</td>${r.v.map(x=>`<td>${rf_cell(x)}</td>`).join('')}</tr>`).join('');
   const t = `<div class="bl-tb"><table class="rf-t"><thead><tr><th>${esc(L.u)}</th>${F.cols.length > 1 ? F.cols.map(c=>`<th>${esc(c)}</th>`).join('') : '<th></th>'}</tr></thead><tbody>${body}</tbody></table></div>`;
@@ -9722,7 +9725,7 @@ function rf_html(){
     let h = `<div class="rf-it ${open ? 'op' : ''}" onclick="rf_tog(${ck_a(L.id)})"><i class="rf-dot ${k}"></i><span class="rf-nm">${esc(L.name)}${lab}</span>${right}<i class="bl-ch">${open ? '▴' : '▾'}</i></div>`;
     if(open){
       const t = rf_thr(L.id);
-      h += `<div class="rf-n2" onclick="event.stopPropagation()">${L.inc ? '<div class="bl-n">Résultat incomplet : des fiches techniques manquent (« sans fiche »).</div>' : ''}${rf_ficheHtml(x.F, L)}<div class="rf-n">Voyant : vert jusqu’à ${esc(ck_fmt(t.a))} %, orange jusqu’à ${esc(ck_fmt(t.b))} % de l’attendu, rouge au-delà (réglable dans Réglages › Ingrédients).</div><div class="rf-act"><button class="ck-btn sm ${rf_det === L.id ? 'on' : ''}" onclick="rf_detTog(${ck_a(L.id)})">${rf_det === L.id ? '▾' : '▸'} Saisies, corrections et heures de passage</button></div>${rf_det === L.id ? `<div class="rf-dt">${stk_ingTable(L.id)}</div>` : ''}</div>`;
+      h += `<div class="rf-n2" onclick="event.stopPropagation()">${L.inc ? '<div class="bl-n">Résultat incomplet : des fiches techniques manquent (« sans fiche »).</div>' : ''}${rf_ficheHtml(x.F, L)}<div class="rf-n">Voyant : vert jusqu’à ${esc(ck_fmt(t.a))} %, orange jusqu’à ${esc(ck_fmt(t.b))} % de l’attendu, rouge au-delà (réglable dans Réglages › Ingrédients).</div><div class="rf-act"><button class="ck-btn sm rf-bt ${rf_det === L.id ? 'on' : ''}" onclick="rf_detTog(${ck_a(L.id)})">${rf_det === L.id ? '▾' : '▸'} Saisies, corrections et heures de passage</button></div>${rf_det === L.id ? `<div class="rf-dt">${stk_ingTable(L.id)}</div>` : ''}</div>`;
     }
     return h;
   };
