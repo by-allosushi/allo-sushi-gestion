@@ -1312,7 +1312,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261201-1300';
+const APP_VERSION = '20261201-1530';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -7770,12 +7770,12 @@ Object.assign(CK_T, {
   stk_capC:['Combien en reste-t-il ce soir ?', 'كم تبقى هذا المساء؟'], stk_capL:['Pertes du jour : cassé, offert, périmé', 'خسائر اليوم: مكسور، مقدّم، منتهي'], stk_none:['Aucun article à compter. L’administrateur les ajoute dans Réglages.', 'لا توجد مواد للجرد.']
 });
 let stkS = null;
-const stk = { date:'', adm:false, docs:{}, buy:[], rp:null, un:[] };
+const stk = { date:'', adm:false, docs:{}, buy:[], rp:null, rpReady:false, un:[] };
 const stk_autIds = (me)=>{ if(!me) return []; const all = stk_items('autre').map(i=>i.id); return Array.isArray(me.art) ? me.art.filter(id=>all.includes(id)) : ((me.stk || []).includes('autre') ? all : []); };
 const stk_has = (me)=>!!me && ((me.stk || []).includes('can') || stk_autIds(me).length > 0);
 const stk_itemsAll = (k)=>((ck_cfg.stk || {}).items || []).filter(i=>i && i.k === k);
 const stk_items = (k)=>stk_itemsAll(k).filter(i=>String(i.n || '').trim());   // un article sans nom n’est affiché nulle part (sauf dans Réglages, pour le nommer ou le retirer)
-function stk_stop(){ stk.un.forEach(u=>{ try{ u(); }catch(e){} }); stk.un = []; stk.date = ''; stk.docs = {}; stk.buy = []; stk.rp = null; }
+function stk_stop(){ stk.un.forEach(u=>{ try{ u(); }catch(e){} }); stk.un = []; stk.date = ''; stk.docs = {}; stk.buy = []; stk.rp = null; stk.rpReady = false; }
 function stk_sync(){
   const adm = ck_isAdmin() && ck_view === 'admin' && (ck_tab === 'stock' || ck_tab === 'suivi' || ck_tab === 'fiche' || ck_tab === 'reg'), me = ck_who ? ck_cook(ck_who) : null, need = adm || stk_has(me);
   if(!need){ if(stk.un.length) stk_stop(); return; }
@@ -7786,7 +7786,7 @@ function stk_sync(){
   stk.un.push(ref(prev), ref(date));
   if(adm){
     stk.un.push(db.collection('depenses_mouvements').where('date', '==', date).onSnapshot(snap=>{ stk.buy = snap.docs.map(d=>d.data() || {}); ck_refresh(); }, e=>console.warn(e)));
-    stk.un.push(db.collection('restopro_jours').doc(date).onSnapshot(snap=>{ stk.rp = snap.exists ? (snap.data() || {}) : null; ck_refresh(); }, e=>console.warn(e)));
+    stk.un.push(db.collection('restopro_jours').doc(date).onSnapshot(snap=>{ stk.rp = snap.exists ? (snap.data() || {}) : null; stk.rpReady = true; ck_refresh(); }, e=>console.warn(e)));
   }
 }
 function stk_doc(d){ const id = 'stk_' + d, o = ck_ob[id]; return o ? ck_deepMerge(JSON.parse(JSON.stringify(stk.docs[id] || {})), o.data) : (stk.docs[id] || {}); }
@@ -8163,11 +8163,85 @@ function stk_tol(id){ const t = ((ck_cfg.ings || {})[id] || {}).tol; return t ==
 function ck_ingNum(id, key, v, mx){ const n = ck_num(v); if(!ck_cfg.ings[id]) ck_cfg.ings[id] = {}; if(String(v).trim() === '' || n === null) delete ck_cfg.ings[id][key]; else ck_cfg.ings[id][key] = Math.max(0, Math.min(mx, n)); ck_cfgSave(); ck_render(); }
 function ck_ingTol(id, v){ const n = ck_num(v); if(!ck_cfg.ings[id]) ck_cfg.ings[id] = {}; if(String(v).trim() === '' || n === null) delete ck_cfg.ings[id].tol; else ck_cfg.ings[id].tol = Math.max(0, Math.min(50, n)); ck_cfgSave(); ck_render(); }
 const stk_nemRe = /\bnems?\b/i;
+function stk_nemMin(id, D){ const g = []; Object.keys(fi_all()).forEach(fk=>{ if(!stk_nemRe.test(fk)) return; const ig = fi_ing(fk, D), x = ig ? (Number(ig[id]) || 0) : 0; if(x > 0) g.push(x); }); return g.length ? Math.min.apply(null, g) : null; }
 function stk_gamNem(id, D, S){   // nems de la fiche : gamba par nem (lu dans la fiche technique) et gamba vendue dans les nems (ventes du jour)
   const g = [], tot = { q:0, g:0 };
   Object.keys(fi_all()).forEach(fk=>{ if(!stk_nemRe.test(fk)) return; const ig = fi_ing(fk, D), x = ig ? (Number(ig[id]) || 0) : 0; if(x > 0) g.push(x); });
   Object.keys((S && S.prods) || {}).forEach(pk=>{ const o = S.prods[pk], nm = String(o.name || pk); if(!stk_nemRe.test(nm)) return; const ig = fi_ing(pk, D), x = ig ? (Number(ig[id]) || 0) : 0; if(x > 0){ tot.q += o.q; tot.g += o.q * x; } });
-  return { ng:g.length ? g.reduce((a, b)=>a + b, 0) / g.length : null, soldG:tot.g, soldQ:tot.q };
+  return { ng:g.length ? Math.min.apply(null, g) : null, soldG:tot.g, soldQ:tot.q };   // poids d’un nem = la plus petite quantité parmi les plats de nems (le plat à 1 nem)
+}
+/* ----- carnet des lots de nems (gamba) : chaque jour de préparation = un lot (grammes de décortiquée + rendement de ce jour) ----- */
+const stk_lcache = {};   // date -> { id: lots de fin de journée } recalculés pour les jours sautés
+let stk_lcBusy = false, stk_lcDone = '', stk_lotT = null; const stk_lotQ = {};
+const stk_r2 = (x)=>Math.round(x * 100) / 100, stk_r4 = (x)=>Math.round(x * 10000) / 10000;
+function stk_sumF(d, id, key, pl){ const l = pl.filter(p=>ck2_finP(d, id, p, key) !== null); return l.length ? ck_r(l.reduce((a, p)=>a + ck2_finP(d, id, p, key), 0)) : null; }
+function stk_yDay(docs, id){ const b = ck2_sumP(docs, id, 'dc', null, 'b'), n = ck2_sumP(docs, id, 'dc', null, 'n'); return b > 0 && n > 0 ? n / b : null; }   // rendement du jour : décortiquée ÷ brute, calculé sur les saisies
+function stk_lotsParse(s){ try{ const o = typeof s === 'string' ? JSON.parse(s) : s; return o && Array.isArray(o.l) ? { f:!!o.f, l:o.l.filter(x=>x && Number(x.g) > 0 && Number(x.y) > 0).map(x=>({ d:String(x.d), g:Number(x.g), y:Number(x.y) })) } : null; }catch(e){ return null; } }
+function stk_lotsStart(D, id){   // lots restants à la fin de la veille : enregistrés (journée terminée) ou recalculés ; null = inconnus
+  const pv = ck_addDays(D, -1), o = stk_lotsParse((stk_doc(pv).nl || {})[id]);
+  if(o && o.f) return { l:o.l, src:'saved' };
+  if(stk_lcache[pv] && stk_lcache[pv][id]) return { l:stk_lcache[pv][id], src:'cache' };
+  return null;
+}
+function stk_lotsFit(lots, total, yDef, dDef){   // le stock compté est attribué aux lots les plus récents
+  const th = lots.filter(x=>x.g > 0.0001); let fill = total; const R = [];
+  for(let i = th.length - 1; i >= 0; i--){ const a = Math.min(th[i].g, fill); fill -= a; if(a > 0.0001) R.unshift({ d:th[i].d, g:a, y:th[i].y }); }
+  if(fill > 0.0001){ if(R.length) R[R.length - 1].g += fill; else R.push({ d:dDef, g:fill, y:th.length ? th[th.length - 1].y : yDef }); }
+  return R;
+}
+function stk_lotIn(id, d, docs, S){   // les chiffres d’une journée pour le carnet des lots
+  const u = ck_unit(id), d0 = ['kg', 'l'].indexOf(String(u).toLowerCase()) < 0, rd = (x)=>d0 ? Math.round(x) : Math.round(x * 100) / 100;
+  const gm = stk_gamNem(id, d, S), ng = gm.ng === null ? null : fi_toUnit(id, gm.ng), ps = ck2_ps(docs, id), cfg = (ck_cfg.ings || {})[id] || {};
+  const fpn = (cfg.farceNemPct === undefined || cfg.farceNemPct === '' || !isFinite(Number(cfg.farceNemPct))) ? 0.6 : Number(cfg.farceNemPct) / 100, rm = stk_sumF(docs, id, 'fm', ps), rff = stk_sumF(docs, id, 'ff', ps);
+  return { ng, fpn, rm, rff, sold:rd(fi_toUnit(id, gm.soldG)), nemOut:ck2_sumP(docs, id, 'dc', null, 'ne'), loss:ng === null ? 0 : ck_r(ck2_pqS(docs, id, null, 'e') * ng + ck2_pqS(docs, id, null, 'm')), re:(ng === null || (rm === null && rff === null)) ? null : ck_r((rm || 0) * ng + (rff || 0) * fpn), yT:stk_yDay(docs, id) };
+}
+function stk_lotDay(o){   // o : { d, start:[lots], nemOut, yT, sold, loss, re } → bilan en équivalent brut + lots de fin de journée (ventes puis pertes sortent le lot le plus ancien d’abord)
+  const L = o.start.map(x=>({ d:x.d, g:x.g, y:x.y })).filter(x=>x.g > 0.0001), gV = ck_r(L.reduce((a, x)=>a + x.g, 0)), vB = ck_r(L.reduce((a, x)=>a + x.g / x.y, 0));
+  let yT = o.yT, yMiss = false; if(!(yT > 0)) yT = L.length ? L[L.length - 1].y : null; if(yT === null){ yMiss = true; yT = 1; }
+  const mB = ck_r(o.nemOut / yT); if(o.nemOut > 0) L.push({ d:o.d, g:o.nemOut, y:yT });
+  const lt = L.map(x=>ck_fmt(stk_r2(x.g)) + ' à ' + ck_fmt(Math.round(x.y * 1000) / 10) + ' % (' + stk_dm(x.d) + ')');
+  const take = (q)=>{ let b = 0, left = q; for(let i = 0; i < L.length && left > 0.0001; i++){ const a = Math.min(L[i].g, left); L[i].g -= a; left -= a; b += a / L[i].y; } if(left > 0.0001) b += left / (L.length ? L[L.length - 1].y : yT); return b; };
+  const sB = ck_r(take(o.sold)), pB = ck_r(take(o.loss)), thB = ck_r(vB + mB - sB - pB), th = L.filter(x=>x.g > 0.0001);
+  let end = th, reB = null; if(o.re !== null){ end = stk_lotsFit(th, o.re, yT, o.d); reB = ck_r(end.reduce((a, x)=>a + x.g / x.y, 0)); }
+  end = end.map(x=>({ d:x.d, g:stk_r2(x.g), y:stk_r4(x.y) })).filter(x=>x.g > 0);
+  return { vB, mB, sB, pB, thB, reB, end, yT, yMiss, lt, d:{ veille:gV, mis:o.nemOut, vendu:o.sold, perdu:o.loss, reel:o.re, th:ck_r(gV + o.nemOut - o.sold - o.loss) } };
+}
+function stk_lotNote(D, id, end){ stk_lotQ[id] = { D, end }; clearTimeout(stk_lotT); stk_lotT = setTimeout(stk_lotFlush, 400); }
+function stk_lotFlush(){   // enregistre les lots restants du soir dans le document du jour (administrateur, données du jour complètes)
+  if(!(ck_isAdmin() && ck_view === 'admin')) return;
+  Object.keys(stk_lotQ).forEach(id=>{
+    const q = stk_lotQ[id]; delete stk_lotQ[id]; const D = q.D, pv = ck_addDays(D, -1);
+    if(stk.date !== D || !stk.rpReady || !ck_docsReady || !ck_prevReady || stk.docs['stk_' + D] === undefined || stk.docs['stk_' + pv] === undefined) return;
+    const s = JSON.stringify({ f:D < ck_service() ? 1 : 0, l:q.end });
+    if((stk_doc(D).nl || {})[id] === s) return;
+    ck_write('stk_' + D, { sdate:D, nl:{ [id]:s } });
+  });
+}
+async function stk_lotsCatch(D){   // jours sautés : relit les ventes et les saisies des jours manquants et refait les lots dans l’ordre
+  if(stk_lcBusy || stk_lcDone === D || !ck_isAdmin() || stk.date !== D) return;
+  const pv = ck_addDays(D, -1), st = stk_start(); if(stk.docs['stk_' + pv] === undefined) return;
+  const ids = ck_ingList().filter(t=>ck_kind(t.id) === 'gamba').map(t=>t.id).filter(id=>!stk_lotsStart(D, id)); if(!ids.length) return;
+  stk_lcBusy = true;
+  try{
+    const chain = [pv]; let base = null;
+    for(let k = 2; k <= 7 && !base; k++){
+      const dd = ck_addDays(D, -k); if(st && dd < st.date) break;
+      const sn = await CK_COL.doc('stk_' + dd).get(), nl = sn.exists ? ((sn.data() || {}).nl || {}) : {};
+      if(ids.every(id=>{ const o = stk_lotsParse(nl[id]); return o && o.f; })) base = { nl }; else chain.push(dd);
+    }
+    if(!base && st && chain[chain.length - 1] === st.date) base = { nl:null };   // on remonte jusqu’au début du suivi : départ à zéro
+    if(base){
+      const carry = {}; ids.forEach(id=>{ carry[id] = base.nl ? stk_lotsParse(base.nl[id]).l : []; });
+      for(const d of chain.reverse()){
+        let docs; if(d === pv && ck_prevReady && ck_prevDate === pv) docs = ck_prevSrv; else { const sn = await CK_COL.where('ckdate', '==', d).get(); docs = {}; sn.forEach(x=>{ docs[x.id] = x.data() || {}; }); }
+        const rs = await db.collection('restopro_jours').doc(d).get(), S = fi_sales(d, null, rs.exists ? (rs.data() || {}) : { tickets:[] }); docs = stk_docsFrom(docs, d);
+        ids.forEach(id=>{ const li = stk_lotIn(id, d, docs, S); if(li.ng === null) return;
+          const r = stk_lotDay({ d, start:carry[id], nemOut:li.nemOut, yT:li.yT, sold:li.sold, loss:li.loss, re:li.re }); carry[id] = r.end;
+          (stk_lcache[d] = stk_lcache[d] || {})[id] = r.end; ck_write('stk_' + d, { sdate:d, nl:{ [id]:JSON.stringify({ f:1, l:r.end }) } }); });
+      }
+    }
+  }catch(e){ console.warn('lots nems', e); }
+  stk_lcBusy = false; stk_lcDone = D; ck_refresh();
 }
 function stk_ledger(D){
   const st = stk_start(), day0 = !!(st && D === st.date), docs = stk_docsFrom(ck_docs(), D), prev = ck_prevSrv, S = (st && D < st.date) ? { tot:0, ok:0, no:0, g:{}, prods:{} } : fi_sales(D), cks = ck_cooks(), out = [];
@@ -8208,7 +8282,7 @@ function stk_ledger(D){
       const rr = (o)=>({ b:ck_r(o.b), n:ck_r(o.n), r:o.b > 0 ? o.n / o.b : null });
       const rend = { tot:rr({ b:dcB, n:dcN }), K:[], c:Object.keys(cd).map(ck=>Object.assign({ name:cd[ck].name }, rr(cd[ck]))).sort((a, b)=>String(a.name).localeCompare(String(b.name), 'fr')), cr:{ fait:qF, net:dcN, r:(qF > 0 && dcN > 0) ? qF / dcN : null } };
       bru = { veille:vB, ach, pS:dcB, pW:0, hb:0, th:thB, reel:fB, rend, ec:(thB === null || fB === null) ? null : ck_r(fB - thB), cr:{ fait:qF, vente:vend, reste:rest, base:ck_r((vei || 0) + qF), ec:(rest === null || rest === undefined || vei === null || vei === undefined || !(qF > 0)) ? null : ck_r(rest - (vei + qF - vend - pqc)) } }; }
-    if(po){ const cf = (ck_cfg.ings || {})[id] || {}, fp = (cf.farcePct === undefined || cf.farcePct === '' || !isFinite(Number(cf.farcePct))) ? 0.6 : Number(cf.farcePct) / 100, ng = (cf.nemG !== undefined && cf.nemG !== '' && Number(cf.nemG) > 0) ? fi_toUnit(id, Number(cf.nemG)) : null;
+    if(po){ const cf = (ck_cfg.ings || {})[id] || {}, fp = (cf.farcePct === undefined || cf.farcePct === '' || !isFinite(Number(cf.farcePct))) ? 0.6 : Number(cf.farcePct) / 100, ng = (cf.nemG !== undefined && cf.nemG !== '' && Number(cf.nemG) > 0) ? fi_toUnit(id, Number(cf.nemG)) : (stk_nemMin(id, D) !== null ? fi_toUnit(id, stk_nemMin(id, D)) : null);
       const mG = ck2_sumP(docs, id, 'hc', null, 'gy'), mN = ck2_sumP(docs, id, 'hc', null, 'ne');
       let gv = 0, nv = 0, gM = false, nM = false;
       Object.keys(S.prods || {}).forEach(pk=>{ const o = S.prods[pk], nm = String(o.name || pk), isG = /gyoza/i.test(nm), isN = !isG && /\bnems?\b/i.test(nm); if(!isG && !isN) return; const ig = fi_ing(pk, D), g = ig ? (Number(ig[id]) || 0) : 0; if(isG) gv += o.q * g; else nv += o.q * g; if(!(g > 0)){ if(isG) gM = true; else nM = true; } });
@@ -8221,11 +8295,20 @@ function stk_ledger(D){
         gn = { G:{ perdu:gPer, veille:gVe, mis:mG, vendu:gv, th:gTh, reel:gRe, ec:gRe === null ? null : ck_r(gRe - gTh), base:ck_r(gVe + mG), miss:gM, pct:fp, farce:rf }, N:{ perdu:nPer, veille:nVe, mis:mN, vendu:nv, th:nTh, reel:nRe, ec:nRe === null ? null : ck_r(nRe - nTh), base:ng === null ? null : ck_r(nVe + mN), miss:nM, ng, pcs:rm, farce:rff, fpct:fpn, needNg:ng === null } }; }
     }
     const gb = k === 'gamba', nemOut = gb ? ck2_sumP(docs, id, 'dc', null, 'ne') : 0;
-    if(gb){ const gm = stk_gamNem(id, D, S), ng = gm.ng === null ? null : fi_toUnit(id, gm.ng), nvU = rd(fi_toUnit(id, gm.soldG));
-      const vm = day0 ? 0 : (sumF(prev, id, 'fm', pp) || 0), rm = sumF(docs, id, 'fm', ps), cfg = (ck_cfg.ings || {})[id] || {}, fpn = (cfg.farceNemPct === undefined || cfg.farceNemPct === '' || !isFinite(Number(cfg.farceNemPct))) ? 0.6 : Number(cfg.farceNemPct) / 100, vff = day0 ? 0 : (sumF(prev, id, 'ff', pp) || 0), rff = sumF(docs, id, 'ff', ps);
+    if(gb){ const li = stk_lotIn(id, D, docs, S), ng = li.ng, fpn = li.fpn, rm = li.rm, rff = li.rff;
+      const vm = day0 ? 0 : (sumF(prev, id, 'fm', pp) || 0), vff = day0 ? 0 : (sumF(prev, id, 'ff', pp) || 0), pCnt = !day0 && (sumF(prev, id, 'fm', pp) !== null || sumF(prev, id, 'ff', pp) !== null);
       if(nemOut > 0 || rm !== null || rff !== null || vm > 0 || vff > 0 || ck2_pqS(docs, id, null, 'e') > 0){
-        const nVe = ng === null ? null : ck_r(vm * ng + vff * fpn), nPerG = ng === null ? 0 : ck_r(ck2_pqS(docs, id, null, 'e') * ng), nTh = ng === null ? null : ck_r(nVe + nemOut - nvU - ck2_pqS(docs, id, null, 'm') - nPerG), nRe = (ng === null || (rm === null && rff === null)) ? null : ck_r((rm || 0) * ng + (rff || 0) * fpn);
-        gn = { gb:true, N:{ perdu:ck_r((ng === null ? 0 : nPerG) + ck2_pqS(docs, id, null, 'm')), veille:nVe, mis:nemOut, vendu:nvU, th:nTh, reel:nRe, ec:nRe === null ? null : ck_r(nRe - nTh), base:ng === null ? null : ck_r(nVe + nemOut), miss:false, ng, pcs:rm, farce:rff, fpct:fpn, needNg:ng === null } }; } }
+        let N;
+        if(ng === null) N = { perdu:0, veille:null, mis:nemOut, vendu:rd(li.sold), th:null, reel:null, ec:null, base:null, miss:false, ng, pcs:rm, farce:rff, fpct:fpn, needNg:true };
+        else {   // nems en équivalent brut : chaque lot garde le rendement du jour où il a été préparé ; ventes et pertes sortent d’abord le lot le plus ancien
+          const nVe = ck_r(vm * ng + vff * fpn), pvD = ck_addDays(D, -1), sl = day0 ? { l:[], src:'saved' } : stk_lotsStart(D, id), yb0 = stk_yDay(prev, id), ybM = yb0 === null && li.yT === null, yb = yb0 !== null ? yb0 : (li.yT !== null ? li.yT : 1);
+          let start, boot = false;
+          if(sl){ start = sl.l; if(pCnt) start = stk_lotsFit(start, nVe, yb, pvD); }   // le reste de la veille compté (ou corrigé) fait foi
+          else { boot = true; start = nVe > 0 ? [{ d:pvD, g:nVe, y:yb }] : []; }
+          const r = stk_lotDay({ d:D, start, nemOut, yT:li.yT, sold:li.sold, loss:li.loss, re:li.re });
+          if(boot && stk_lcDone !== D) setTimeout(()=>stk_lotsCatch(D), 0); else if(D === stk.date) stk_lotNote(D, id, r.end);
+          N = { perdu:r.pB, veille:r.vB, mis:r.mB, vendu:r.sB, th:r.thB, reel:r.reB, ec:r.reB === null ? null : ck_r(r.reB - r.thB), base:ck_r(r.vB + r.mB), miss:false, ng, pcs:rm, farce:rff, fpct:fpn, needNg:false, yT:r.yT, yMiss:r.yMiss || (boot && ybM), lt:r.lt, boot, d:r.d }; }
+        gn = { gb:true, N }; } }
     const dec = (es || po || av) ? 0 : cr ? ck_r(dcB - qF - ck2_sumP(docs, id, 'dc', 'Wok', 'n')) : ck_r(dcB - dcN);
     const cs = es ? [['Sushi', cv(fi_toUnit(id, S.g[id + '|Sushi'] || 0))], ['Wok', sold(id + '|Wok')]] : po ? [] : gb ? [['', Math.max(0, ck_r(sold(id) - rd(fi_toUnit(id, stk_gamNem(id, D, S).soldG))))]] : cr ? [['Sushi', sold(id)], ['Wok', sold(id + '|Wok')]] : [['', sold(id)]], conso = ck_r(cs.reduce((a, x)=>a + x[1], 0));
     const pqB = ck2_pqS(docs, id, null, 'b'), pqN = ck2_pqS(docs, id, null, 'n'), pqC = ck2_pqS(docs, id, null, 'c'), wd = av ? ck2_sumP(docs, id, 'wd', null, 'q') : 0, fcS = es ? (ck2_finP(docs, id, 'Sushi', 'fc') || 0) : 0;
@@ -8537,7 +8620,7 @@ function stk_ingTable(only){
           return `<div class="bl-ec ${k}"><div class="el"><span>${lab}</span><span class="ip">${st}</span></div><div class="ev">${sg(X.ec) || ''}${esc(fm(X.ec))}<small>${un}</small></div><div class="es">${esc(ck_fmt(pc))} % ${esc(sub)}${X.miss ? ' · fiche sans ' + mat : ''}</div><div class="calc2">${calc}</div></div>`; };
         const f2 = (x)=>esc(ck_fmt(x));
         const cg = (!G || G.reel === null) ? '' : `Départ ${f2(G.veille)} + mis ${f2(G.mis)} − vendu ${f2(G.vendu)}${G.perdu > 0 ? ' − perdu ' + f2(G.perdu) : ''} = ${f2(G.th)} attendus<br>Reste pesé : ${f2(G.farce)} de farce × ${f2(Math.round(G.pct * 1000) / 10)} % = ${f2(G.reel)}`;
-        const cn = N.reel === null ? '' : `Départ ${f2(N.veille)} + mis ${f2(N.mis)} − vendu ${f2(N.vendu)}${N.perdu > 0 ? ' − perdu ' + f2(N.perdu) : ''} = ${f2(N.th)} attendus<br>Restants : ${f2(N.pcs || 0)} pcs × ${f2(Math.round(N.ng * 100) / 100)}${N.farce ? ' + ' + f2(N.farce) + ' de farce × ' + f2(Math.round(N.fpct * 1000) / 10) + ' %' : ''} = ${f2(N.reel)}`;
+        const pyy = (y)=>f2(Math.round((y || 0) * 1000) / 10), cn = (L.gn.gb && N.reel !== null && N.d) ? `Départ ${f2(N.d.veille)} + mis ${f2(N.d.mis)} − vendu ${f2(N.d.vendu)}${N.d.perdu > 0 ? ' − perdu ' + f2(N.d.perdu) : ''} = ${f2(N.d.th)} de décortiquée<br>Lots (chacun avec son rendement) : ${(N.lt || []).map(x=>esc(x)).join(' + ') || '—'}<br>En équivalent brut : ${f2(N.th)} attendus<br>Restants : ${f2(N.pcs || 0)} pcs × ${f2(Math.round(N.ng * 100) / 100)} g${N.farce ? ' + ' + f2(N.farce) + ' de farce × ' + f2(Math.round(N.fpct * 1000) / 10) + ' %' : ''} = ${f2(N.d.reel)} de décortiquée = ${f2(N.reel)} en brut` : N.reel === null ? '' : `Départ ${f2(N.veille)} + mis ${f2(N.mis)} − vendu ${f2(N.vendu)}${N.perdu > 0 ? ' − perdu ' + f2(N.perdu) : ''} = ${f2(N.th)} attendus<br>Restants : ${f2(N.pcs || 0)} pcs × ${f2(Math.round(N.ng * 100) / 100)}${N.farce ? ' + ' + f2(N.farce) + ' de farce × ' + f2(Math.round(N.fpct * 1000) / 10) + ' %' : ''} = ${f2(N.reel)}`;
         c += L.gn.gb ? `<div class="bl-brut"><h6 class="bl-t">Indicateurs · nems</h6><div class="bl-g2 bl-g1">${ecg('Écart nems', N, 'de la gamba mise dans les nems', cn)}</div></div>` : `<div class="bl-brut"><h6 class="bl-t">Indicateurs · gyoza et nems</h6><div class="bl-g2">${ecg('Écart gyoza', G, 'du poulet mis dans la farce', cg)}${ecg('Écart nems', N, 'du poulet mis dans les nems', cn)}</div></div>`;
       }
       const specs = [[L.id, ['dc', 'fr', 'hc', 'wd', 'pq', 'fin2']]].concat(L.es && L.id === escIds[0] ? pouIds.map(i=>[i, ['hc']]) : []).concat(L.po ? escIds.map(i=>[i, ['dc']]) : []);
@@ -8710,9 +8793,9 @@ function fi_ing(k, D){   // fiche en vigueur le jour D (null = pas de fiche ; {}
 }
 const fi_isDrink = (k)=>stk_items('can').some(i=>stk_rpList(i).some(l=>rp_normName(l.n) === k));   // les boissons sont déjà suivies dans « Canettes et eau »
 function stk_tkMs(D, tk){ const h = String(tk && tk.h || '').slice(0, 5).padStart(5, '0'), m = /^(\d\d):(\d\d)$/.exec(h); if(!m) return NaN; const c = Number((ck_cfg.settings || {}).cutoff), cut = isNaN(c) ? 5 : c; return new Date((Number(m[1]) < cut ? ck_addDays(D, 1) : D) + 'T' + h + ':00').getTime(); }
-function fi_sales(D, w){
+function fi_sales(D, w, rp){   // rp : ventes d’un autre jour, déjà lues (rattrapage des lots de nems)
   const st = stk_start(), out = { prods:{}, tot:0, ok:0, no:0, g:{} };
-  const tks = (stk.rp && stk.date === D) ? (stk.rp.tickets || []) : [];
+  const tks = rp ? (rp.tickets || []) : (stk.rp && stk.date === D) ? (stk.rp.tickets || []) : [];
   tks.forEach(tk=>{
     if(st && D === st.date && tk.h && String(tk.h).slice(0, 5).padStart(5, '0') < st.hm.padStart(5, '0')) return;
     if(w){ const tm = stk_tkMs(D, tk); if(isNaN(tm) ? w.t1 !== Infinity : !(tm > w.t0 && tm <= w.t1)) return; }
@@ -8984,7 +9067,7 @@ Object.assign(CK_T, {
   k2_endSvc:['Terminer mon service', 'إنهاء خدمتي'], k2_missing:['Il reste {n} ingrédient(s) sans fin de service.', 'بقي {n} مكوّن بدون نهاية خدمة.']
 });
 Object.assign(CK_T, {
-  k2_fnG:['Gamba décortiquée restante', 'الغمبا المقشّرة المتبقية'], k2_stCap:['Perte sur :', 'الخسارة من:'], k2_stB:['Brut', 'خام'], k2_stN:['Net', 'صافي'], k2_stC:['Crispy', 'كريسبي'], k2_stM:['Nems', 'نيم'], k2_stF:['Farce', 'حشوة'], k2_stE:['Nem', 'نيم'], k2_pcsU:['pcs', 'قطعة'], k2_pqHf:['Farce {q} × {p} % de {m} = {r} perdus', 'حشوة {q} × {p}٪ من {m} = {r} ضائعة'], k2_pqHe:['{q} nems × {g} de {m} = {r} perdus', '{q} نيم × {g} من {m} = {r} ضائعة'], k2_pqHeg:['{q} nems × {g} de gamba = {r} · soit {b} de brut', '{q} نيم × {g} غمبا = {r} · أي {b} خام'], k2_pqHn:['{q} décortiquée ÷ {p} % de rendement = {r} de brut', '{q} مقشّرة ÷ {p}٪ مردود = {r} خام'], k2_pqHy:['Rendement du jour pas encore connu : la perte reste telle quelle.', 'مردود اليوم غير معروف بعد: تبقى الخسارة كما هي.'], k2_pqHng:['Poids par nem non réglé : préviens l’administrateur.', 'وزن النيم غير مضبوط: أخبر المسؤول.']
+  k2_fnG:['Gamba décortiquée restante', 'الغمبا المقشّرة المتبقية'], k2_stCap:['Perte sur :', 'الخسارة من:'], k2_stB:['Brut', 'خام'], k2_stN:['Net', 'صافي'], k2_stC:['Crispy', 'كريسبي'], k2_stM:['Nems', 'نيم'], k2_stF:['Farce', 'حشوة'], k2_stE:['Nem', 'نيم'], k2_pcsU:['pcs', 'قطعة'], k2_pqHf:['Farce {q} × {p} % de {m} = {r} perdus', 'حشوة {q} × {p}٪ من {m} = {r} ضائعة'], k2_pqHe:['{q} nems × {g} de {m} = {r} perdus', '{q} نيم × {g} من {m} = {r} ضائعة'], k2_pqHeg:['{q} nems × {g} de gamba = {r} · soit {b} de brut', '{q} نيم × {g} غمبا = {r} · أي {b} خام'], k2_pqHn:['{q} décortiquée ÷ {p} % de rendement = {r} de brut', '{q} مقشّرة ÷ {p}٪ مردود = {r} خام'], k2_pqHc:['{q} crispy ÷ {p} % de rendement = {r} de brut', '{q} كريسبي ÷ {p}٪ مردود = {r} خام'], k2_pqHy:['Rendement du jour pas encore connu : la perte reste telle quelle.', 'مردود اليوم غير معروف بعد: تبقى الخسارة كما هي.'], k2_pqHng:['Poids par nem non réglé : préviens l’administrateur.', 'وزن النيم غير مضبوط: أخبر المسؤول.']
 });
 Object.assign(CK_T, {
   k2_nemQ:['Pour les nems', 'للنيم'], k2_nemQh:['Gamba nette mise dans les nems', 'الغمبا الصافية المضافة إلى النيم'], k2_neGtNet:['Les nems ne peuvent pas dépasser le net.', 'النيم لا يمكن أن يتجاوز الصافي.'], k2_wokS:['Wok', 'ووك'], k2_decS:['Déchet', 'النفايات'], k2_nemS:['nems', 'نيم'],
@@ -9036,22 +9119,26 @@ function ck2_setTab(t){
   else c.act = 'q';
   ck_render();
 }
-function ck2_stages(id, p){ const k = ck_kind(id); if(k === 'poulet') return ['b', 'f', 'e']; if(k === 'viande') return ['b', 'f']; if(k === 'avocat') return ['b']; if(k === 'escalope') return ck2_P(p) === 'Wok' ? ['b', 'n'] : ['b', 'n', 'c']; if(k === 'crevette') return ck2_P(p) === 'Wok' ? ['b', 'n'] : ['b', 'c']; if(k === 'gamba') return ['b', 'n', 'e']; return ['b', 'n']; }
+function ck2_stages(id, p){ const k = ck_kind(id); if(k === 'poulet') return ['b', 'f', 'e']; if(k === 'viande') return ['b', 'f']; if(k === 'avocat' || k === 'boeuf') return ['b']; if(k === 'escalope') return ['b']; if(k === 'crevette') return ck2_P(p) === 'Wok' ? ['b', 'n'] : ['b', 'n', 'c']; if(k === 'gamba') return ['b', 'n', 'e']; return ['b', 'n']; }
 function ck2_st(x){ if(ck2){ ck2.st = x; ck_render(); } }
 const ck2_stLab = (r)=>{ const x = r && r.f && r.f.s; return x === 'f' ? ' · ' + ck_s('k2_stF') : x === 'e' ? ' · ' + ck_s('k2_stE') : x === 'm' ? ' · ' + ck_s('k2_stM') : x === 'n' ? ' · ' + ck_s('k2_stN') : x === 'c' ? ' · ' + ck_s('k2_stC') : ''; };
 function ck2_pqS(docs, id, p, st){ let t = 0; Object.keys(docs || {}).forEach(k=>ck_recs(docs[k], id, 'pq').forEach(r=>{ if((p === null || ck2_P(r.p) === p) && (((r.f && r.f.s) || 'b') === st)) t += Number(r.f && r.f.q) || 0; })); return ck_r(t); }
 function ck2_pqCf(id, D, docs, prev){   // facteurs de conversion des pertes : part de viande ou de poulet dans la farce, poids par nem, rendement du jour (gamba)
   const k = ck_kind(id), cf = (ck_cfg.ings || {})[id] || {}, fp = (cf.farcePct === undefined || cf.farcePct === '' || !isFinite(Number(cf.farcePct))) ? 0.6 : Number(cf.farcePct) / 100; let ng = null, yd = null;
-  if(k === 'poulet') ng = (cf.nemG !== undefined && cf.nemG !== '' && Number(cf.nemG) > 0) ? fi_toUnit(id, Number(cf.nemG)) : null;
+  if(k === 'poulet') ng = (cf.nemG !== undefined && cf.nemG !== '' && Number(cf.nemG) > 0) ? fi_toUnit(id, Number(cf.nemG)) : (stk_nemMin(id, D) !== null ? fi_toUnit(id, stk_nemMin(id, D)) : null);
   if(k === 'gamba'){ try{ const gm = stk_gamNem(id, D, null); ng = gm.ng === null ? null : fi_toUnit(id, gm.ng); }catch(e){ ng = null; }
     const ry = (d)=>{ const b = ck2_sumP(d, id, 'dc', null, 'b'), n = ck2_sumP(d, id, 'dc', null, 'n'); return b > 0 && n > 0 ? n / b : null; };
     yd = ry(docs); if(yd === null) yd = ry(prev); }
-  return { fp, ng, yd };
+  let yn = null, yc = null;
+  if(k === 'crevette'){ const rz = (d, key)=>{ const b = ck2_sumP(d, id, 'dc', null, 'b'), v = key === 'n' ? ck2_sumP(d, id, 'dc', null, 'n') : ck2_sumP(d, id, 'fr', null, 'q'); return b > 0 && v > 0 ? v / b : null; };
+    yn = rz(docs, 'n'); if(yn === null) yn = rz(prev, 'n'); yc = rz(docs, 'c'); if(yc === null) yc = rz(prev, 'c'); }
+  return { fp, ng, yd, yn, yc };
 }
 function ck2_pqEq(id, r, F){   // une perte saisie, ramenée à l’unité de l’ingrédient (farce → viande ou poulet ; nem → poulet ; décortiquée et nem → équivalent brut pour la gamba)
   const q = Number(r && r.f && r.f.q) || 0, s = (r && r.f && r.f.s) || 'b', k = ck_kind(id);
   if(s === 'f') return ck_r(q * F.fp);
   if(k === 'poulet' && s === 'e') return F.ng === null ? 0 : ck_r(q * F.ng);
+  if(k === 'crevette'){ if(s === 'n') return F.yn ? ck_r(q / F.yn) : q; if(s === 'c') return F.yc ? ck_r(q / F.yc) : q; }
   if(k === 'gamba'){ if(s === 'n' || s === 'm') return F.yd ? ck_r(q / F.yd) : q; if(s === 'e') return F.ng === null ? 0 : ck_r(q * F.ng / (F.yd || 1)); }
   return q;
 }
@@ -9060,6 +9147,7 @@ function ck2_pqHint(c, F){
   const id = c.id, k = ck_kind(id), s = c.st || 'b', q = ck_num(c.v.q), u = ck_unit(id), f = (x)=>ck_fmt(x) + ' ' + u, pc = (x)=>ck_fmt(Math.round(x * 1000) / 10); if(q === null || q <= 0) return '';
   if(s === 'f') return ck_s('k2_pqHf', { q:f(q), p:pc(F.fp), r:f(ck_r(q * F.fp)), m:ck_ingName(id) });
   if(s === 'e'){ if(F.ng === null) return ck_s('k2_pqHng'); const r = ck_r(q * F.ng); if(k === 'gamba') return F.yd ? ck_s('k2_pqHeg', { q:ck_fmt(q), g:f(F.ng), r:f(r), b:f(ck_r(r / F.yd)) }) : ck_s('k2_pqHe', { q:ck_fmt(q), g:f(F.ng), r:f(r), m:ck_ingName(id) }); return ck_s('k2_pqHe', { q:ck_fmt(q), g:f(F.ng), r:f(r), m:ck_ingName(id) }); }
+  if(k === 'crevette' && (s === 'n' || s === 'c')){ const y = s === 'n' ? F.yn : F.yc; return y ? ck_s(s === 'n' ? 'k2_pqHn' : 'k2_pqHc', { q:f(q), p:pc(y), r:f(ck_r(q / y)) }) : ck_s('k2_pqHy'); }
   if(k === 'gamba' && (s === 'n' || s === 'm')) return F.yd ? ck_s('k2_pqHn', { q:f(q), p:pc(F.yd), r:f(ck_r(q / F.yd)) }) : ck_s('k2_pqHy');
   return '';
 }
@@ -9168,7 +9256,7 @@ function ck2_save(){
   if(c.tab === 'fr' || c.tab === 'wd' || c.tab === 'pq'){
     if(!has('q')) return fail(ck_s('k2_needQ'), 'q');   // 0 toujours accepté (aucune perte, aucun déchet, rien obtenu)
     const old = c.edit ? ck_recOne(ck_myDoc(), id, c.edit) : null, rid = c.edit || ck_rid(), prev = old ? Object.assign({}, old) : null; if(prev) delete prev.id;
-    const rec = { t:c.tab, f:{ q:ck_num(c.v.q) }, p, at:old ? old.at : ck_nowIso() }; if(c.tab === 'pq' && ck2_stages(id, p).length > 1) rec.f.s = c.st || 'b';
+    const rec = { t:c.tab, f:{ q:ck_num(c.v.q) }, p, at:old ? old.at : ck_nowIso() }; if(c.tab === 'pq' && (ck2_stages(id, p).length > 1 || (c.st && c.st !== 'b'))) rec.f.s = c.st || 'b';
     ck_putRec(id, rid, rec);
     ck_setBan({ id, rid, prev, msg:ck_s('saved') });
     c.edit = ''; c.v = {}; c.fresh = {}; c.okv = {}; c.warn = ''; c.act = 'q'; c.err = ''; return ck_render();
@@ -9522,14 +9610,14 @@ function rf_fiche(L, D){
     const gb = L.k === 'gamba', vB = L.vP[0] ? L.vP[0].v : null, vN = L.vP[1] ? L.vP[1].v : null, rB = L.rP[0] ? L.rP[0].v : null, rN = L.rP[1] ? L.rP[1].v : null, pB = pq(null, 'b'), pN = pq(null, 'n'), ne = gb ? L.nemOut : 0, Nn = gb && L.gn ? L.gn.N : null;
     const exB = vB === null ? null : ck_r(vB + L.ach - dcB - pB), exN = vN === null ? null : ck_r(vN + dcN - ne - L.conso - pN);
     const eB = (exB === null || rB === null) ? null : ck_r(rB - exB), eN = (exN === null || rN === null) ? null : ck_r(rN - exN);
-    F.cols = gb ? ['Brute', 'Décortiquée', 'Nems'] : ['Brut', 'Net'];
+    F.cols = gb ? ['Brute', 'Décortiquée', 'Nems (équiv. brut)'] : ['Brut', 'Net'];
     const pad = (a, b, c)=>gb ? [a, b, c === undefined ? null : c] : [a, b];
     row('Reste de la veille', pad(vB, vN, Nn ? Nn.veille : null), { tag:'auto' });
     row('Reçu du jour', pad(rf_P(L.ach), null, null), { tag:'achats' });
     row(gb ? 'Décorticage' : 'Découpe', pad(rf_M(dcB), rf_P(dcN), null), { tag:'saisi' });
     if(gb) row('Mise dans les nems', [null, rf_M(ne), Nn ? rf_P(Nn.mis) : null], { tag:'pesée et saisie' });
     row('Vendu', pad(null, rf_M(L.conso), Nn ? rf_M(Nn.vendu) : null), { tag:'fiches techniques' });
-    row('Pertes saisies', pad(rf_M(pB), rf_M(pN), gb ? rf_M(ck_r(pq(null, 'm') + (Nn && Nn.ng ? ck_r(pq(null, 'e') * Nn.ng) : 0))) : null), { tag:'saisi' });
+    row('Pertes saisies', pad(rf_M(pB), rf_M(pN), gb ? (Nn ? rf_M(Nn.perdu) : rf_M(pq(null, 'm'))) : null), { tag:'saisi' });
     if(gb){ const FQ = ck2_pqCf(id, ck_adate || ck_service(), docs, prev), tq = ck2_pqTot(docs, id, null, FQ); if(tq > 0) row('Pertes en équivalent brut', [rf_M(tq), null, null], { tag:'calculé', sub:FQ.yd ? 'rendement du jour ' + ck_fmt(Math.round(FQ.yd * 1000) / 10) + ' %' : 'rendement inconnu : non converti' }); }
     row('Attendu', pad(exB, exN, Nn ? Nn.th : null), { cls:'sum' });
     row('Pesé', pad(rB, rN, Nn ? Nn.reel : null), { tag:'saisi' });
@@ -9862,7 +9950,7 @@ function ck_crSave(){
   if(x.t === 'hc'){ if(empty === n){ ck_crErr = 'Indique au moins une quantité.'; return ck_render(); } ['q', 'b'].forEach(k=>{ if(f[k] === undefined) f[k] = 0; }); }
   else if(empty){ ck_crErr = 'Remplis toutes les cases (0 est accepté).'; return ck_render(); }
   if(x.t === 'dc' && f.n > f.b + 1e-9){ ck_crErr = 'Le net ne peut pas dépasser le brut.'; return ck_render(); }
-  const sel = document.querySelector('#ck-root .ck-corr-form select[data-st]'); if(x.t === 'pq' && sel && ck2_stages(x.id, x.p).length > 1) f.s = sel.value;
+  const sel = document.querySelector('#ck-root .ck-corr-form select[data-st]'); if(x.t === 'pq' && sel) f.s = sel.value; else if(x.t === 'pq' && old && old.f && old.f.s) f.s = old.f.s;
   const c = ck_cook(code) || { name:ck_empName(code), poste:'' }, rec = sx_stamp({ t:x.t, f, p:x.p, at:old ? old.at : ck_nowIso(), del:false });
   if(old) rec.prevF = old.adm && old.prevF ? old.prevF : old.f;
   ck_write(ck_docId(date, code), { ckdate:date, emp:String(code), name:doc.name || c.name, poste:doc.poste || c.poste, recs:{ [x.id]:{ [x.rid]:rec } } });
@@ -9876,7 +9964,7 @@ function ck_corrHtml(date, code, doc){
   const form = (it, r, t, rid)=>{
     const u = ck_unit(it.id), cur = r && r.f ? r.f : {}, stg = t === 'pq' ? ck2_stages(it.id, it.p) : [];
     const ins = ck_crFields(it.id, it.p, t).map(fl=>`<div class="fi-fr"><label>${esc(fl[1])}</label><input class="ck-in" inputmode="decimal" style="width:100px" data-f="${esc(fl[0])}" value="${cur[fl[0]] !== undefined ? esc(ck_fmt(Number(cur[fl[0]]) || 0)) : ''}" placeholder="0"><span class="ck-sub">${esc(u)}</span></div>`).join('');
-    const stg2 = (stg.length && cur.s && stg.indexOf(cur.s) < 0) ? stg.concat([cur.s]) : stg, st = stg.length > 1 ? `<div class="fi-fr"><label>Perte sur</label><select class="ck-in" data-st="1">${stg2.map(z=>ck_opt(z, ck_s('k2_st' + z.toUpperCase()), cur.s || 'b')).join('')}</select></div>` : '';
+    const stg2 = (stg.length && cur.s && stg.indexOf(cur.s) < 0) ? stg.concat([cur.s]) : stg, st = stg2.length > 1 ? `<div class="fi-fr"><label>Perte sur</label><select class="ck-in" data-st="1">${stg2.map(z=>ck_opt(z, ck_s('k2_st' + z.toUpperCase()), cur.s || 'b')).join('')}</select></div>` : '';
     return `<div class="fi-form ck-corr-form">${ins}${st}<div class="ck-err">${esc(ck_crErr)}</div><div class="ck-fr"><button class="ck-btn on" onclick="ck_crSave()">Enregistrer</button><button class="ck-btn" onclick="ck_crCancel()">Annuler</button></div></div>`;
   };
   const html = items.map(it=>{
