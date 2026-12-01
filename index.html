@@ -1312,7 +1312,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261201-1530';
+const APP_VERSION = '20261201-1600';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -8411,6 +8411,7 @@ function sxs_save(key){
     const t = a[3], f = {};
     for(const k of ks){ if(fv[k] === '' && t === 'hc'){ f[k] = 0; continue; } const v = ck_num(fv[k]); if(fv[k] === '' || v === null) return sxs_err(key, 'Remplis toutes les cases de la ligne ajoutée (0 est accepté).'); f[k] = v; }
     if(t === 'dc' && f.n > f.b + 1e-9) return sxs_err(key, 'Le net ne peut pas dépasser le brut.');
+    if(t === 'pq'){ const sel = root.querySelector('select[data-sxas="' + id + '"]'); f.s = sel ? sel.value : 'b'; }
     if(!code) return sxs_err(key, 'Choisis le cuisinier de la ligne ajoutée.');
     const date = a[0], rid = t === 'fin2' ? ck2_fid(a[2]) : 'adm_' + Date.now().toString(36) + (n++), cook = ck_cook(code) || { name:ck_empName(code), poste:'' };
     const rec = sx_stamp({ t, f, p:a[2], at:sxs_at(date, tm ? tm.value : ''), del:false }, true);
@@ -8452,7 +8453,7 @@ function sx_escPanel(L, D, dT, dP, dPrev, pouIds, escIds){
   };
   const sec = (key, title, sub, groups, adds, date, hm)=>{
     const open = !!sxs[key], hasAdd = (adds || []).length > 0 || groups.some(g=>g.lines.some(l=>l.add && !l.e));
-    const addRows = open && (adds || []).length ? '<div class="bl-sub">Ajouter une saisie oubliée</div>' + adds.map((x, i)=>`<div class="bl-sl"><span>${esc(x.lab)}</span><span class="bl-ed">${x.fields.map(fd=>`<input class="bl-in" inputmode="decimal" placeholder="${esc(fd[1])}" data-sxa="${esc([date, x.id, x.p, x.t, 'r' + i, fd[0]].join('|'))}">`).join(x.fields.length === 2 ? ' → ' : ' · ')}</span></div>`).join('') : '';
+    const addRows = open && (adds || []).length ? '<div class="bl-sub">Ajouter une saisie oubliée</div>' + adds.map((x, i)=>`<div class="bl-sl"><span>${esc(x.lab)}</span><span class="bl-ed">${x.stages && x.stages.length > 1 ? `<select class="bl-sel" data-sxas="${esc([date, x.id, x.p, x.t, 'r' + i].join('|'))}" onchange="var i=this.parentNode.querySelector('input');if(i)i.placeholder=this.value==='e'?'pièces':'quantité'">${x.stages.map(z=>ck_opt(z, ck_s('k2_st' + z.toUpperCase()), 'b')).join('')}</select> ` : ''}${x.fields.map(fd=>`<input class="bl-in" inputmode="decimal" placeholder="${esc(fd[1])}" data-sxa="${esc([date, x.id, x.p, x.t, 'r' + i, fd[0]].join('|'))}">`).join(x.fields.length === 2 ? ' → ' : ' · ')}</span></div>`).join('') : '';
     const who = open && hasAdd ? `<span class="bl-ad">Lignes ajoutées par <select class="bl-sel" data-sxcook>${cookOpts(date, adds, groups)}</select> à <input class="bl-tm" type="time" data-sxtime value="${esc(hm || '')}"></span>` : '';
     return `<div class="bl-sec" data-key="${esc(key)}"><div class="bl-sh"><span><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><button class="bl-bt ${open ? 'on' : ''}" onclick="sxs_tog(${ck_a(key)})">Corriger${open ? ' ▴' : ''}</button></div>` +
       groups.map(g=>(g.head ? `<div class="bl-sub">${esc(g.head)}</div>` : '') + g.lines.map(l=>lineHtml(l, key, date)).join('')).join('') + addRows +
@@ -8485,7 +8486,8 @@ function sx_escPanel(L, D, dT, dP, dPrev, pouIds, escIds){
     const adds = [];
     if(kd === 'avocat') adds.push({ lab:'Déchets pesés par le Sushi', id:L.id, p:defP, t:'wd', fields:[['q', 'quantité']] });
     else if(kd === 'poulet') adds.push({ lab:'Poulet haché', id:L.id, p:'Wok', t:'hc', fields:[['q', 'bac'], ['b', 'brut pris']] });
-    else { adds.push({ lab:cut ? 'Brut pris et net obtenu' : 'Découpe', id:L.id, p:defP, t:'dc', fields:[['b', cut ? 'brut pris' : 'brut'], ['n', cut ? 'net obtenu' : 'net']] }); if(kd === 'crevette') adds.push({ lab:'Opérations de crispy', id:L.id, p:defP, t:'fr', fields:[['q', 'crispy']] }); }
+    adds.push({ lab:'Perte', id:L.id, p:defP, t:'pq', fields:[['q', 'quantité']], stages:ck2_stages(L.id, defP) });
+    if(kd !== 'avocat' && kd !== 'poulet'){ adds.push({ lab:cut ? 'Brut pris et net obtenu' : 'Découpe', id:L.id, p:defP, t:'dc', fields:[['b', cut ? 'brut pris' : 'brut'], ['n', cut ? 'net obtenu' : 'net']] }); if(kd === 'crevette') adds.push({ lab:'Opérations de crispy', id:L.id, p:defP, t:'fr', fields:[['q', 'crispy']] }); }
     return sec(L.id + '|j1', 'J-1 · Fin de service', ck_frDate(dPrev) + (a.who ? ' · ' + a.who : ''), [{ lines:a.lines }], [], dPrev, '22:00') +
            sec(L.id + '|jp', 'J · Pendant le service', '', g, adds, D, hmJ('12:00')) +
            sec(L.id + '|jf', 'J · Fin de service', b.who, [{ lines:b.lines }], [], D, hmJ('22:00'));
