@@ -1312,7 +1312,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261201-1235';
+const APP_VERSION = '20261201-1300';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -8277,6 +8277,7 @@ function sx_save(){
   if(x.t === 'hc'){ if(empty === n){ sxErr = 'Indique au moins une quantité.'; return ck_render(); } ['q', 'b'].forEach(k=>{ if(f[k] === undefined) f[k] = 0; }); }
   else if(empty){ sxErr = 'Remplis toutes les cases (0 est accepté).'; return ck_render(); }
   if(x.t === 'dc' && f.n > f.b + 1e-9){ sxErr = 'Le net ne peut pas dépasser le brut.'; return ck_render(); }
+  { const sel = document.querySelector('#ck-root .sx-form select[data-sxst]'); if(x.t === 'pq' && sel) f.s = sel.value; }
   const rec = sx_stamp({ t:x.t, f, p:x.p, at:old.at || ck_nowIso(), del:false }); rec.prevF = old.adm && old.prevF ? old.prevF : old.f;
   ck_write(ck_docId(x.date, x.code), { ckdate:x.date, emp:String(x.code), name:doc.name || ck_empName(x.code), poste:doc.poste || '', recs:{ [x.id]:{ [x.rid]:rec } } });
   sxe = null; sxErr = ''; ck_render();
@@ -8285,8 +8286,10 @@ function sx_box(key, list, extra, force){
   if(!sxo[key] && !force) return '';
   const row = (e)=>{
     if(sxe && sxe.rid === e.rid && sxe.id === e.id && sxe.date === e.date && sxe.code === e.code){
-      const r = e.r, fl = ck_crFields(e.id, sxe.p, e.r.t).map(a=>`<div class="fi-fr"><label>${esc(a[1])}</label><input class="ck-in" inputmode="decimal" style="width:100px" data-sx="${esc(a[0])}" value="${esc(ck_fmtOrEmpty((r.f || {})[a[0]]))}" placeholder="0"><span class="ck-sub">${esc(ck_unit(e.id))}</span></div>`).join('');
-      return `<div class="sx-r"><div class="fi-form sx-form"><div class="ck-sub" style="margin-bottom:2px">${esc(sx_text(e))}</div>${fl}<div class="ck-err">${esc(sxErr)}</div><div class="ck-fr"><button class="ck-btn on" onclick="sx_save()">Enregistrer</button><button class="ck-btn" onclick="sx_cancel()">Annuler</button></div></div></div>`;
+      const r = e.r, fl = ck_crFields(e.id, sxe.p, e.r.t).map(a=>`<div class="fi-fr"><label>${esc(a[1])}</label><input class="ck-in" inputmode="decimal" style="width:100px" data-sx="${esc(a[0])}" value="${esc(ck_fmtOrEmpty((r.f || {})[a[0]]))}" placeholder="0"><span class="ck-sub sx-u">${esc(r.t === 'pq' && (r.f || {}).s === 'e' ? 'pcs' : ck_unit(e.id))}</span></div>`).join('');
+      const sg0 = r.t === 'pq' ? ck2_stages(e.id, sxe.p) : [], sg = (sg0.length && (r.f || {}).s && sg0.indexOf(r.f.s) < 0) ? sg0.concat([r.f.s]) : sg0, un0 = ck_unit(e.id);
+      const stSel = sg.length > 1 ? `<div class="fi-fr"><label>Perte sur</label><select class="ck-in" data-sxst="1" onchange="var u=this.closest('.sx-form').querySelector('.sx-u');if(u)u.textContent=this.value==='e'?'pcs':${esc(JSON.stringify(un0))}">${sg.map(z=>ck_opt(z, ck_s('k2_st' + z.toUpperCase()), (r.f || {}).s || 'b')).join('')}</select></div>` : '';
+      return `<div class="sx-r"><div class="fi-form sx-form"><div class="ck-sub" style="margin-bottom:2px">${esc(sx_text(e))}</div>${fl}${stSel}<div class="ck-err">${esc(sxErr)}</div><div class="ck-fr"><button class="ck-btn on" onclick="sx_save()">Enregistrer</button><button class="ck-btn" onclick="sx_cancel()">Annuler</button></div></div></div>`;
     }
     const a = [ck_a(key), ck_a(e.date), ck_a(e.code), ck_a(e.id), ck_a(e.rid)];
     return `<div class="sx-r"><span class="sx-t">${esc(sx_text(e))}</span><span class="sx-a"><button class="ck-btn sm" onclick="sx_edit(${a.join(',')})">Corriger</button><button class="ck-btn sm" onclick="sx_del(${a.slice(1).join(',')})">Supprimer</button></span></div>`;
