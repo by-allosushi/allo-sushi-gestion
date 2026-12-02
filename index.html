@@ -1334,7 +1334,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261202-0900';
+const APP_VERSION = '20261202-1000';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -5457,6 +5457,8 @@ async function av_sync(){
     Object.keys(existing).forEach(id=>{
       if(wanted[id]) return;
       const ex = existing[id]; if(pt_dayClosed(ex.date, ex.code)) return;
+      if(ex.archivee) return;   // avance dont le mouvement a été archivé dans Dépenses : on la garde
+      { const rp = dp_mouvements.find(m=>m.id === DP_REPORT_ID); if(rp && ex.date && ex.date <= (rp.date || '')) return; }   // période déjà reportée (archivage ou suppression de période)
       batch.delete(pt_entriesCol.doc(id)); ops++;
     });
     if(ops) await batch.commit();
@@ -5466,7 +5468,7 @@ const dp_watchMouv = ()=>dp_mouvCol.onSnapshot((snap)=>{
   dp_mouvements = []; dp_pending = [];
   snap.forEach(doc=>{ const o = { id: doc.id, ...doc.data() }; if(o.statut === 'annule') return; (o.statut === 'attente' ? dp_pending : dp_mouvements).push(o); });
   dp_verificationResult = null; dp_mouvReady = true;
-  dp_render(); av_schedule();
+  dp_render(); av_schedule(); dp_archAuto();
 }, (err)=>console.error(err));
 const dp_watchPointages = ()=>dp_pointagesCol.onSnapshot((snap)=>{
   dp_pointages = [];
@@ -5838,6 +5840,232 @@ function dp_renderJournalMouvements(){
   return header + dp_jpBox(items) + (rows || `<p style="font-size:12.5px;color:var(--ink-muted);">Aucune activité${(dp_journalStart||dp_journalEnd) ? ' sur cette période' : ' ' + ({jour:'aujourd’hui',hier:'hier',semaine:'cette semaine'})[dp_jPeriod]}.</p>`);
 }
 
+/* ==================== ARCHIVAGE AUTOMATIQUE DES DÉPENSES ====================
+   Tous les N jours (10 par défaut, réglable), à l'ouverture de Dépenses par l'administratrice, les mouvements plus vieux que
+   « jours de détail » (10 par défaut, réglable) sont archivés : 1) fichier Excel créé, 2) envoyé par mail (script Google, réponse attendue),
+   3) copié dans la base (depenses_archives), 4) copie des achats par jour (pour la Cuisine), résumé par mois, avances du Pointage protégées,
+   5) SEULEMENT ensuite : suppression par lots + « Report de solde » (le solde théorique ne change pas). Échec = rien n'est supprimé + bandeau « Réessayer maintenant ». */
+const DP_ARCH_COL = db.collection('depenses_archives');
+let dp_arch = { loaded:false, loading:false, cfg:{ freq:10, keep:10, mailUrl:'', mailKey:'' }, res:{ mois:{}, until:'', lastRun:'', runs:[] }, busy:false, step:'', err:'', info:'', open:false, setup:false, copied:false, testMsg:'', testOk:null };
+const dp_rnd = (n)=>Math.round((Number(n) || 0) * 100) / 100;
+const dp_sleep = (ms)=>new Promise(r=>setTimeout(r, ms));
+async function dp_archLoad(){
+  if(!(session && session.isAdmin) || dp_arch.loaded || dp_arch.loading) return;
+  dp_arch.loading = true;
+  try{
+    const [a, b] = await Promise.all([DP_ARCH_COL.doc('reglages').get(), DP_ARCH_COL.doc('resume').get()]);
+    const c = a.exists ? (a.data() || {}) : {}, r = b.exists ? (b.data() || {}) : {};
+    dp_arch.cfg = { freq:Math.max(1, Number(c.freq) || 10), keep:Math.max(1, Number(c.keep) || 10), mailUrl:c.mailUrl || '', mailKey:c.mailKey || '' };
+    dp_arch.res = { mois:r.mois || {}, until:r.until || '', lastRun:r.lastRun || '', runs:r.runs || [] };
+    if(!dp_arch.cfg.mailKey){ dp_arch.cfg.mailKey = Array.from(crypto.getRandomValues(new Uint8Array(12))).map(x=>x.toString(36).padStart(2, '0')).join(''); DP_ARCH_COL.doc('reglages').set({ mailKey:dp_arch.cfg.mailKey }, { merge:true }).catch(()=>{}); }
+    dp_arch.loaded = true;
+  }catch(e){ console.warn('Archivage', e); dp_arch.err = 'Lecture des réglages d’archivage impossible : ' + (e.message || e); }
+  dp_arch.loading = false; dp_render(); dp_archAuto();
+}
+function dp_archSetCfg(k, v){
+  if(k === 'freq' || k === 'keep'){ v = Math.round(Number(v) || 0); if(v < 1) v = 10; }
+  dp_arch.cfg[k] = v; if(k === 'mailUrl') dp_arch.testMsg = '';
+  DP_ARCH_COL.doc('reglages').set({ [k]:v }, { merge:true }).catch(e=>alert('Erreur d’enregistrement : ' + (e.message || e)));
+  dp_render();
+}
+function dp_archScript(){
+  return [
+    "const CLE = '" + dp_arch.cfg.mailKey + "';",
+    "const DEST = '" + DP_PURGE_MAIL + "';",
+    "function doPost(e){",
+    "  try{",
+    "    const d = JSON.parse(e.postData.contents);",
+    "    if(d.key !== CLE) return sortie({ ok:false, err:'cle' });",
+    "    const opt = {};",
+    "    if(d.b64) opt.attachments = [Utilities.newBlob(Utilities.base64Decode(d.b64), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', d.filename || 'archive.xlsx')];",
+    "    MailApp.sendEmail(DEST, d.subject || 'Allo Sushi', d.text || '', opt);",
+    "    return sortie({ ok:true });",
+    "  }catch(err){ return sortie({ ok:false, err:String(err) }); }",
+    "}",
+    "function doGet(){ return sortie({ ok:true, info:'Allo Sushi archivage' }); }",
+    "function sortie(o){ return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }"
+  ].join('\n');
+}
+async function dp_archCopy(){ try{ await navigator.clipboard.writeText(dp_archScript()); dp_arch.copied = true; }catch(e){ dp_arch.copied = false; alert('Copie impossible : sélectionne le texte du script et copie-le à la main.'); } dp_render(); }
+async function dp_archMail(payload){
+  const url = dp_arch.cfg.mailUrl; if(!url) throw new Error('L’adresse du script Google n’est pas renseignée.');
+  const ctl = new AbortController(), t = setTimeout(()=>ctl.abort(), 60000);
+  let r;
+  try{ r = await fetch(url, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify({ key:dp_arch.cfg.mailKey, ...payload }), signal:ctl.signal }); }
+  catch(e){ throw new Error('Le script Google ne répond pas (' + ((e && e.message) || e) + ').'); }
+  finally{ clearTimeout(t); }
+  let j = null; try{ j = await r.json(); }catch(e){}
+  if(!j || !j.ok) throw new Error('Envoi du mail non confirmé' + (j && j.err ? ' (' + j.err + ')' : '') + '.');
+  return true;
+}
+async function dp_archTest(){
+  if(dp_arch.busy) return;
+  dp_arch.testMsg = 'Test en cours…'; dp_arch.testOk = null; dp_render();
+  try{ await dp_archMail({ subject:'Allo Sushi — test du script', text:'Le script Google fonctionne : les archives seront envoyées à cette adresse.' }); dp_arch.testMsg = 'Mail de test envoyé : vérifie la boîte ' + DP_PURGE_MAIL + '.'; dp_arch.testOk = true; }
+  catch(e){ dp_arch.testMsg = e.message; dp_arch.testOk = false; }
+  dp_render();
+}
+async function dp_archB64(file){ const u = new Uint8Array(await file.arrayBuffer()); let s = ''; for(let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); }
+function dp_archPlan(){
+  const d0 = new Date(); d0.setDate(d0.getDate() - dp_arch.cfg.keep); let au = dp_isoLocal(d0);
+  const pend = dp_pending.map(x=>x.date || '').filter(Boolean).sort()[0];   // un retrait de caisse en attente bloque l'archivage à partir de sa date
+  if(pend){ const d = new Date(pend + 'T00:00:00'); d.setDate(d.getDate() - 1); const lim = dp_isoLocal(d); if(lim < au) au = lim; }
+  const rows = dp_mouvements.filter(m=>(m.date || '') && m.date <= au), dels = rows.filter(m=>m.id !== DP_REPORT_ID);
+  if(!dels.length) return { none:true, au };
+  return { au, du:dels.map(m=>m.date).sort()[0], rows, dels, nb:dels.length, net:dp_rnd(dp_computeSolde(dels)) };
+}
+function dp_archDue(){
+  const A = dp_arch; if(!A.loaded || A.busy || A.err || !A.cfg.mailUrl || !A.res.lastRun) return false;   // 1er archivage : toujours lancé à la main
+  return Math.round((new Date(todayISO() + 'T00:00:00') - new Date(A.res.lastRun + 'T00:00:00')) / 86400000) >= A.cfg.freq;
+}
+function dp_archAuto(){
+  if(!(session && session.isAdmin) || !dp_mouvReady || activeModule !== 'depenses' || !dp_archDue()) return;
+  if(dp_archPlan().none) return;
+  dp_archRun(false, true);
+}
+async function dp_archPt(){   // le Pointage doit être lu et les avances de Dépenses doivent y être recopiées AVANT toute suppression
+  const ready = ()=>Object.keys(pt_ready).every(k=>pt_ready[k]);
+  if(typeof pt_start === 'function') pt_start();
+  for(let i = 0; i < 80 && !ready(); i++) await dp_sleep(500);
+  if(!ready()) throw new Error('Le Pointage n’a pas pu être lu : les avances ne sont pas protégées, rien n’est supprimé.');
+  for(let i = 0; i < 40 && av_busy; i++) await dp_sleep(250);
+  await av_sync();
+  for(let i = 0; i < 40 && av_busy; i++) await dp_sleep(250);
+}
+async function dp_archRun(manual, skipConfirm){
+  const A = dp_arch; if(A.busy) return;
+  if(!(session && session.isAdmin)){ alert('Réservé à l’administratrice.'); return; }
+  if(!currentUser){ askUserName(false); if(!currentUser) return; }
+  if(!A.cfg.mailUrl){ A.err = 'L’envoi du mail n’est pas encore configuré (ouvre « Réglages de l’archivage »).'; dp_render(); return; }
+  const plan = dp_archPlan();
+  if(plan.none){ A.err = ''; A.info = 'Rien à archiver pour le moment (jusqu’au ' + fmtDateShort(plan.au) + ').'; dp_render(); return; }
+  if(manual && !skipConfirm && !confirm(`${plan.nb} mouvement(s) du ${fmtDateShort(plan.du)} au ${fmtDateShort(plan.au)} vont être archivés : fichier envoyé par mail et copié dans la base, puis remplacés par un Report de solde de ${dp_fmtMoney(plan.net)}.\n\nLe solde théorique ne change pas. Continuer ?`)) return;
+  A.busy = true; A.err = ''; A.info = ''; A.step = 'Préparation…'; dp_render();
+  const lockRef = DP_ARCH_COL.doc('verrou'); let locked = false;
+  try{
+    await db.runTransaction(async tx=>{ const s = await tx.get(lockRef), d = s.exists ? (s.data() || {}) : {}; if(d.at && Date.now() - Number(d.at) < 900000) throw new Error('Un archivage est déjà en cours sur un autre appareil. Réessaie dans quelques minutes.'); tx.set(lockRef, { at:Date.now(), par:currentUser }); });
+    locked = true;
+    const now = new Date().toISOString(), FV = firebase.firestore.FieldValue;
+    A.step = 'Création du fichier…'; dp_render();
+    const file = dp_purgeBuildFile({ rows:plan.rows, du:plan.du, au:plan.au }), b64 = await dp_archB64(file);
+    A.step = 'Envoi du mail…'; dp_render();
+    await dp_archMail({ subject:'Allo Sushi — archive des dépenses du ' + plan.du + ' au ' + plan.au, text:'Sauvegarde ' + (manual ? 'manuelle' : 'automatique') + ' : ' + plan.nb + ' mouvement(s) du ' + plan.du + ' au ' + plan.au + '. Solde archivé : ' + plan.net + ' DA. Archive faite par ' + currentUser + '.', filename:file.name, b64 });
+    A.step = 'Copie dans la base de données…'; dp_render();
+    const tag = plan.au + '_' + Date.now(), CH = 600000, n = Math.ceil(b64.length / CH);
+    for(let i = 0; i < n; i++) await DP_ARCH_COL.doc('fichier_' + tag + '_' + i).set({ kind:'fichier', du:plan.du, au:plan.au, name:file.name, i, n, b64:b64.slice(i * CH, (i + 1) * CH), at:now, par:currentUser });
+    const byDay = {};   // achats par jour : la Cuisine continue de les lire pour le suivi du stock
+    plan.dels.forEach(m=>{ if(m.type !== 'Achat') return; (byDay[m.date] = byDay[m.date] || []).push({ type:'Achat', articleNom:m.articleNom || '', quantite:Number(m.quantite) || 0, unite:m.unite || '', heure:m.heure || '', montant:Number(m.montant) || 0, fournisseur:m.fournisseur || '', date:m.date }); });
+    const days = Object.keys(byDay);
+    for(let i = 0; i < days.length; i += 400){ const b = db.batch(); days.slice(i, i + 400).forEach(d=>b.set(DP_ARCH_COL.doc('achats_' + d), { date:d, items:FV.arrayUnion(...byDay[d]) }, { merge:true })); await b.commit(); }
+    const avs = plan.dels.filter(m=>m.type === 'Charge' && m.estAvanceSalaire);
+    if(avs.length){
+      A.step = 'Avances du Pointage…'; dp_render();
+      await dp_archPt();
+      const snaps = await Promise.all(avs.map(m=>pt_entriesCol.doc('avc_' + m.id).get())), b = db.batch(); let k = 0;
+      snaps.forEach(s=>{ if(s.exists){ b.set(s.ref, { archivee:true, archiveeLe:now }, { merge:true }); k++; } });
+      if(k) await b.commit();
+    }
+    A.step = 'Report de solde…'; dp_render();
+    const old = dp_mouvements.find(m=>m.id === DP_REPORT_ID);
+    let run = old ? (Number(old.montant) || 0) : 0;
+    const run0 = { le:now, par:currentUser, du:plan.du, au:plan.au, nb:plan.nb, net:plan.net, auto:!manual };
+    const purges = ((old && old.purges) || []).concat([run0]), repDate = (old && old.date && old.date > plan.au) ? old.date : plan.au;
+    const dels = plan.dels.slice().sort((a, b)=>(a.date || '').localeCompare(b.date || ''));
+    for(let i = 0; i < dels.length; i += 300){
+      const lot = dels.slice(i, i + 300), batch = db.batch(), mois = {};
+      lot.forEach(m=>{
+        batch.delete(dp_mouvCol.doc(m.id));
+        const sg = dp_typeMeta(m.type).sign, v = Number(m.montant) || 0; run += sg * v;
+        const k = String(m.date).slice(0, 7), o = mois[k] = mois[k] || { dep:0, rec:0, av:0, n:0 };
+        o.n++; if(sg > 0) o.rec += v; else if(m.estAvanceSalaire) o.av += v; else o.dep += v;
+      });
+      run = dp_rnd(run);
+      batch.set(dp_mouvCol.doc(DP_REPORT_ID), { id:DP_REPORT_ID, type:'Report', date:repDate, montant:run, libelle:'Report de solde', creePar:(old && old.creePar) || currentUser, creeLe:(old && old.creeLe) || now, modifiePar:currentUser, modifieLe:now, purges });
+      const mm = {}; Object.keys(mois).forEach(k=>{ const o = mois[k]; mm[k] = { dep:FV.increment(dp_rnd(o.dep)), rec:FV.increment(dp_rnd(o.rec)), av:FV.increment(dp_rnd(o.av)), n:FV.increment(o.n) }; });
+      const last = i + 300 >= dels.length;
+      batch.set(DP_ARCH_COL.doc('resume'), { mois:mm, ...(last ? { until:plan.au, lastRun:todayISO(), runs:FV.arrayUnion(run0) } : {}) }, { merge:true });
+      await batch.commit();
+    }
+    const r = await DP_ARCH_COL.doc('resume').get(), rd = r.exists ? (r.data() || {}) : {};
+    A.res = { mois:rd.mois || {}, until:rd.until || '', lastRun:rd.lastRun || '', runs:rd.runs || [] };
+    A.err = ''; A.info = 'Archivé jusqu’au ' + fmtDateShort(plan.au) + ' (' + plan.nb + ' mouvements).';
+  }catch(e){ console.error(e); A.err = (e && e.message) || String(e); }
+  finally{ if(locked) { try{ await lockRef.set({ at:0 }); }catch(e){} } A.busy = false; A.step = ''; dp_render(); }
+}
+function dp_archBox(){
+  if(!(session && session.isAdmin)) return '';
+  const A = dp_arch; if(!A.loaded && !A.err) return '';
+  const monthName = (k)=>new Date(k + '-01T12:00:00').toLocaleDateString('fr-FR', { month:'long', year:'numeric' });
+  const banner = A.err ? `<div class="ticket" style="padding:12px 14px;border-color:var(--rust);background:var(--rust-bg);">
+    <div style="font-size:13px;font-weight:700;color:var(--rust);margin-bottom:4px;">⚠️ Archivage non terminé</div>
+    <div style="font-size:12.5px;line-height:1.5;margin-bottom:8px;">${esc(A.err)}<br><span style="color:var(--ink-muted);">Rien n’a été supprimé tant que l’archivage n’est pas réussi.</span></div>
+    <button class="btn small" style="background:var(--rust);border-color:var(--rust);" onclick="dp_archRun(true, true)" ${A.busy ? 'disabled' : ''}>🔄 Réessayer maintenant</button></div>` : '';
+  if(!A.loaded) return banner;
+  const ms = Object.keys(A.res.mois || {}).sort().reverse();
+  let next = '';
+  if(A.res.lastRun){ const d = new Date(A.res.lastRun + 'T12:00:00'); d.setDate(d.getDate() + A.cfg.freq); next = dp_isoLocal(d); }
+  const status = A.busy ? `⏳ ${esc(A.step || 'En cours…')}` : (!A.cfg.mailUrl ? '⚠️ L’envoi du mail n’est pas encore configuré : ouvre les réglages ci-dessous.' : (A.res.lastRun ? `Dernier archivage : ${fmtDateShort(A.res.lastRun)} · archivé jusqu’au ${A.res.until ? fmtDateShort(A.res.until) : '—'} · prochain : à partir du ${fmtDateShort(next)}` : 'Aucun archivage fait pour l’instant : lance le premier à la main (ensuite, ce sera automatique).'));
+  const months = A.open ? (ms.length ? `<div style="margin-top:8px;">${ms.map(k=>{ const o = A.res.mois[k] || {}, net = dp_rnd((o.rec || 0) - (o.dep || 0) - (o.av || 0)); return `<div style="padding:6px 0;border-top:1px solid var(--line);font-size:12.5px;"><div style="font-weight:700;text-transform:capitalize;">${monthName(k)} <span style="font-weight:400;color:var(--ink-muted);">· ${o.n || 0} mouvement(s)</span></div><div class="row-between"><span>Total dépensé</span><span class="mono">${dp_fmtMoney(o.dep || 0)}</span></div><div class="row-between"><span>Total reçu</span><span class="mono">${dp_fmtMoney(o.rec || 0)}</span></div><div class="row-between"><span>Total avances</span><span class="mono">${dp_fmtMoney(o.av || 0)}</span></div><div class="row-between" style="font-weight:700;"><span>Net</span><span class="mono">${dp_fmtMoney(net)}</span></div></div>`; }).join('')}</div>` : `<div style="font-size:12.5px;color:var(--ink-muted);margin-top:8px;">Aucun mois archivé pour l’instant.</div>`) : '';
+  const setup = A.setup ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line);">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <div class="field" style="flex:1;min-width:120px;margin:0 0 8px;"><label>Archiver tous les (jours)</label><input type="number" min="1" value="${A.cfg.freq}" onchange="dp_archSetCfg('freq', this.value)" /></div>
+      <div class="field" style="flex:1;min-width:120px;margin:0 0 8px;"><label>Jours de détail gardés</label><input type="number" min="1" value="${A.cfg.keep}" onchange="dp_archSetCfg('keep', this.value)" /></div>
+    </div>
+    <div style="font-size:13px;font-weight:700;margin:6px 0;">Envoi du mail (script Google), 4 étapes</div>
+    <div style="font-size:12.5px;line-height:1.6;">
+      <b>1.</b> Ouvre <b>script.google.com</b> avec le compte <b>${DP_PURGE_MAIL}</b> et clique « Nouveau projet ».<br>
+      <b>2.</b> Efface tout le code, colle le script ci-dessous (bouton « Copier le script »), puis enregistre (💾).<br>
+      <b>3.</b> Clique « Déployer » › « Nouveau déploiement » › roue ⚙️ › « Application Web ». Mets <b>Exécuter en tant que : Moi</b> et <b>Qui a accès : Tout le monde</b>, puis « Déployer » et « Autoriser l’accès » (compte › Paramètres avancés › Accéder au projet › Autoriser).<br>
+      <b>4.</b> Copie l’« URL de l’application Web » (elle finit par <b>/exec</b>), colle-la ci-dessous, puis clique « Envoyer un test ».
+    </div>
+    <pre style="font-size:11px;line-height:1.4;background:var(--paper-2, #f4f1ea);border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;white-space:pre-wrap;word-break:break-all;user-select:all;">${esc(dp_archScript())}</pre>
+    <button class="btn ghost small" onclick="dp_archCopy()">${A.copied ? '✓ Script copié' : '📋 Copier le script'}</button>
+    <div class="field" style="margin:10px 0 8px;"><label>URL de l’application Web (…/exec)</label><input type="text" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(A.cfg.mailUrl)}" onchange="dp_archSetCfg('mailUrl', this.value.trim())" /></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><button class="btn small" onclick="dp_archTest()" ${(!A.cfg.mailUrl || A.busy) ? 'disabled' : ''}>✉️ Envoyer un test</button>${A.testMsg ? `<span style="font-size:12.5px;color:${A.testOk === false ? 'var(--rust)' : 'var(--forest)'};">${esc(A.testMsg)}</span>` : ''}</div>
+  </div>` : '';
+  return banner + `<div class="ticket" style="padding:12px 14px;">
+    <div class="row-between" style="margin-bottom:6px;"><div style="font-size:13px;font-weight:700;">📦 Archivage automatique des dépenses</div>
+      <div style="display:flex;gap:6px;"><button class="btn ghost small" onclick="dp_arch.open=!dp_arch.open;dp_render()">${A.open ? 'Masquer' : 'Mois archivés'}</button><button class="btn ghost small" onclick="dp_arch.setup=!dp_arch.setup;dp_render()">⚙️ Réglages</button></div></div>
+    <div style="font-size:12.5px;line-height:1.5;color:var(--ink-muted);">${status}${A.info && !A.busy ? '<br><span style="color:var(--forest);">' + esc(A.info) + '</span>' : ''}</div>
+    <div style="margin-top:8px;"><button class="btn small" onclick="dp_archRun(true)" ${(A.busy || !A.cfg.mailUrl) ? 'disabled' : ''}>📦 Archiver maintenant</button></div>
+    ${months}${setup}
+  </div>`;
+}
+/* Avances archivées : la copie reste dans le Pointage (pointage_entries, archivee:true) ; on peut la corriger ou la supprimer ici (le solde de Dépenses ne bouge pas). */
+let dp_archAv = { list:null, loading:false };
+function dp_archAvLoad(force){
+  if(dp_archAv.loading || (dp_archAv.list && !force)) return;
+  dp_archAv.loading = true;
+  pt_entriesCol.where('archivee', '==', true).get().then(sn=>{ dp_archAv.list = sn.docs.map(d=>({ id:d.id, ...d.data() })).filter(e=>e.kind === 'avance'); })
+    .catch(e=>{ console.warn(e); dp_archAv.list = []; }).then(()=>{ dp_archAv.loading = false; dp_render(); });
+}
+function dp_archAvName(code){ const e = dp_ptEmp[code] || dp_ptEmp[String(code)]; return (e && e.name) || (typeof PT_DEFAULT_NAMES !== 'undefined' && PT_DEFAULT_NAMES[code]) || ('Code ' + code); }
+function dp_archAvHtml(){
+  if(!(session && session.isAdmin)) return '';
+  dp_archAvLoad();
+  let L = (dp_archAv.list || []).slice().sort((a, b)=>String(b.date || '').localeCompare(String(a.date || '')));
+  if(dp_avanceNomFilter !== 'Tous') L = L.filter(e=>dp_archAvName(e.code) === dp_avanceNomFilter);
+  if(dp_avanceDateStart) L = L.filter(e=>e.date >= dp_avanceDateStart);
+  if(dp_avanceDateEnd) L = L.filter(e=>e.date <= dp_avanceDateEnd);
+  if(!L.length) return '';
+  const tot = L.reduce((s, e)=>s + (Number(e.amount) || 0), 0);
+  return `<h2 class="section">Avances archivées</h2><div class="ticket" style="padding:12px 14px;">
+    <div class="row-between" style="margin-bottom:6px;font-size:12.5px;color:var(--ink-muted);"><span>Gardées dans le Pointage · le solde de Dépenses ne change pas</span><span class="mono" style="font-weight:700;color:var(--rust);">${dp_fmtMoney(tot)}</span></div>
+    ${L.map(e=>`<div class="movement-row" style="padding:6px 0;"><div><div style="font-weight:500;">👤 ${esc(dp_archAvName(e.code))}</div><div class="sub" style="margin:0;">${fmtDateShort(e.date)} · archivée</div></div>
+      <div style="display:flex;align-items:center;gap:6px;"><div class="mono" style="font-weight:600;color:var(--rust);">${dp_fmtMoney(e.amount)}</div>
+      <button class="x-btn" style="color:var(--forest);font-size:13px;" onclick="dp_archAvEdit('${e.id}')">✏️</button><button class="x-btn" onclick="dp_archAvDel('${e.id}')">✕</button></div></div>`).join('')}
+  </div>`;
+}
+async function dp_archAvEdit(id){
+  const e = (dp_archAv.list || []).find(x=>x.id === id); if(!e) return;
+  const v = prompt('Nouveau montant de l’avance (DA) :', String(e.amount || '')); if(v === null) return;
+  const n = dp_parseNum(v); if(!(n > 0)){ alert('Montant invalide.'); return; }
+  try{ await pt_entriesCol.doc(id).set({ amount:n, modifieLe:new Date().toISOString(), modifiePar:currentUser || '' }, { merge:true }); e.amount = n; dp_render(); }catch(err){ alert('Erreur : ' + (err.message || err)); }
+}
+async function dp_archAvDel(id){
+  if(!confirm('Supprimer cette avance archivée ? Elle sera retirée de la paie du Pointage (le solde de Dépenses ne change pas).')) return;
+  try{ await pt_entriesCol.doc(id).delete(); dp_archAv.list = (dp_archAv.list || []).filter(x=>x.id !== id); dp_render(); }catch(err){ alert('Erreur : ' + (err.message || err)); }
+}
 async function dp_deleteMouvement(id){
   const m = dp_mouvements.find(x=>x.id===id);
   if(m && m.type==='Report'){ alert('Pour supprimer le « Report de solde », utilise le bouton « Supprimer le report » sur sa ligne (administratrice).'); return; }
@@ -6371,9 +6599,9 @@ function dp_renderMouvementsTab(){
       </div>`;
     }).join('');
 
-  if(dp_typeFilter === 'avance') return dp_pendingBox() + soldeBox + addBar + form + draftBox + dp_purgeBox() + dp_renderAvancesTab();
+  if(dp_typeFilter === 'avance') return dp_pendingBox() + soldeBox + addBar + form + draftBox + dp_purgeBox() + dp_archBox() + dp_renderAvancesTab() + dp_archAvHtml();
   const more = sorted.length > dp_listMax ? `<button class="btn ghost" style="width:100%;margin-top:10px;" onclick="dp_listMax+=100;dp_render()">Afficher plus (${sorted.length - dp_listMax} restants)</button>` : '';
-  return dp_pendingBox() + soldeBox + addBar + form + draftBox + dp_purgeBox() + filterChips + list + more;
+  return dp_pendingBox() + soldeBox + addBar + form + draftBox + dp_purgeBox() + dp_archBox() + filterChips + list + more;
 }
 
 /* ---------------- Boutons Entrée / Sortie / Avance et formulaires ----------------
@@ -7044,6 +7272,7 @@ function dp_start(){
   if(dp_started) return; dp_started = true;
   dp_watchMouv(); dp_watchPointages(); dp_watchClotures(); dp_watchCfg(); dp_watchPtEmp();
   dp_startVerificationListener(); dp_startJournalListener();   // historique (administratrice) : vérifications + journal des mouvements
+  dp_archLoad();   // archivage automatique (administratrice seulement)
 }
 
 const dt_dettesCol = db.collection('dettes_perso');
@@ -7864,7 +8093,7 @@ function stk_sync(){
   const prev = ck_addDays(date, -1), ref = (d, k)=>CK_COL.doc('stk_' + d).onSnapshot(snap=>{ stk.docs['stk_' + d] = snap.exists ? (snap.data() || {}) : {}; ck_refresh(); }, e=>console.warn(e));
   stk.un.push(ref(prev), ref(date));
   if(adm){
-    stk.un.push(db.collection('depenses_mouvements').where('date', '==', date).onSnapshot(snap=>{ stk.buy = snap.docs.map(d=>d.data() || {}); ck_refresh(); }, e=>console.warn(e)));
+    stk.un.push(db.collection('depenses_mouvements').where('date', '==', date).onSnapshot(snap=>{ const cur = snap.docs.map(d=>d.data() || {}); stk.buy = cur; ck_refresh(); ck_buyArch(date, cur, a=>{ if(stk.date === date){ stk.buy = a; ck_refresh(); } }); }, e=>console.warn(e)));
     stk.un.push(db.collection('restopro_jours').doc(date).onSnapshot(snap=>{ stk.rp = snap.exists ? (snap.data() || {}) : null; stk.rpReady = true; ck_refresh(); }, e=>console.warn(e)));
   }
 }
@@ -7927,7 +8156,7 @@ function rst_sync(){
 function rst_bar(me){   // Bar : pour le théorique des canettes, on suit les ventes et les achats du jour du dernier comptage
   if(!rst_canOn(me)) return; const bd = rst_cntDates(stk_items('can').map(i=>i.id), 1)[0] || ''; if(bd === RST.bd) return;
   RST.un2.forEach(u=>{ try{ u(); }catch(e){} }); RST.un2 = []; RST.bd = bd; RST.rp = null; RST.buy = []; if(!bd) return;
-  RST.un2.push(db.collection('depenses_mouvements').where('date', '==', bd).onSnapshot(snap=>{ RST.buy = snap.docs.map(d=>d.data() || {}); ck_refresh(); }, e=>console.warn(e)));
+  RST.un2.push(db.collection('depenses_mouvements').where('date', '==', bd).onSnapshot(snap=>{ const cur = snap.docs.map(d=>d.data() || {}); RST.buy = cur; ck_refresh(); ck_buyArch(bd, cur, a=>{ if(RST.bd === bd){ RST.buy = a; ck_refresh(); } }); }, e=>console.warn(e)));
   RST.un2.push(db.collection('restopro_jours').doc(bd).onSnapshot(snap=>{ RST.rp = snap.exists ? (snap.data() || {}) : null; ck_refresh(); }, e=>console.warn(e)));
 }
 function rst_theo(it, bd){   // même calcul que le suivi de l’administrateur (canettes et eau), pour la date du dernier comptage
@@ -8176,6 +8405,12 @@ function stk_docsFrom(docs, date){   // le jour du début : on ne garde que les 
   const st = stk_start(); if(!st || date !== st.date) return docs; const o = {};
   Object.keys(docs || {}).forEach(k=>{ const d = JSON.parse(JSON.stringify(docs[k] || {})); Object.keys(d.recs || {}).forEach(id=>Object.keys(d.recs[id]).forEach(rid=>{ const r0 = d.recs[id][rid]; if(r0 && r0.at && new Date(r0.at).getTime() < st.ts) delete d.recs[id][rid]; })); o[k] = d; });
   return o;
+}
+const CK_ARCH = {};   // achats d'un jour ancien, relus dans la copie gardée à l'archivage des Dépenses (depenses_archives/achats_<date>)
+function ck_buyArch(date, cur, done){
+  if(cur.length || !date || date > ck_addDays(todayISO(), -7)) return;   // jour récent, ou Dépenses a encore les achats : rien à relire
+  if(CK_ARCH[date]){ done(CK_ARCH[date]); return; }
+  db.collection('depenses_archives').doc('achats_' + date).get().then(s=>{ CK_ARCH[date] = s.exists ? ((s.data() || {}).items || []) : []; if(CK_ARCH[date].length) done(CK_ARCH[date]); }).catch(e=>console.warn(e));
 }
 function stk_buyOf(name, targetUnit){
   const st = stk_start(), D = ck_adate || ck_service();
