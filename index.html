@@ -1112,7 +1112,7 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     #module-cuisine .ts-gr{display:grid;grid-template-columns:1fr 1fr;gap:8px;}#module-cuisine .ts-bin{background:#fff;border:1px solid #e6e0d6;border-radius:14px;padding:12px;text-align:left;color:#1d1d1f;cursor:pointer;min-height:92px;}#module-cuisine .ts-bin.ok{border-color:#1f8a52;background:#eef9f2;}#module-cuisine .ts-bin small{display:block;font-size:13px;color:#777;}#module-cuisine .ts-bin b{display:block;font-size:24px;margin:2px 0;}
     #module-cuisine .ts-fl{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:62px;margin-bottom:8px;background:#fff;border:2px solid #e6e0d6;border-radius:14px;padding:8px 12px;font-size:15px;color:#1d1d1f;text-align:left;cursor:pointer;}#module-cuisine .ts-fl.a{border-color:#2f6fe0;}#module-cuisine .ts-fl b{font-size:28px;font-weight:600;}#module-cuisine .ts-fl b.e{color:#bbb;}#module-cuisine .ts-fl em{font-style:normal;font-size:13px;color:#777;}
     #module-cuisine .ts-in{margin-top:12px;background:#e8f6ee;color:#176b40;border-radius:12px;padding:10px 12px;font-size:15px;}#module-cuisine .ts-hs{margin-top:14px;background:#fff;border:1px solid #e6e0d6;border-radius:14px;padding:10px 12px;}#module-cuisine .ts-hl{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #eee6da;font-size:14px;}#module-cuisine .ts-hl span:nth-child(2){flex:1;}#module-cuisine .ts-hl button,#module-cuisine .tb-h button{border:0;background:none;color:#d93636;font-size:18px;min-width:40px;min-height:40px;cursor:pointer;}
-    #module-cuisine .ts-hm{display:inline-block;background:#fff0d6;color:#9a5b00;border-radius:8px;padding:3px 8px;font-size:13px;font-weight:600;flex:none;}
+    #module-cuisine .ts-hm{display:inline-block;background:#fff0d6;color:#9a5b00;border-radius:8px;padding:3px 8px;font-size:13px;font-weight:600;flex:none;}#module-cuisine [dir=rtl] .ts-b,#module-cuisine [dir=rtl] .ts-bin,#module-cuisine [dir=rtl] .ts-fl{text-align:right;}#module-cuisine .ts-lg{display:inline-flex;gap:4px;margin-inline-end:6px;vertical-align:middle;}
     #module-cuisine .tb{background:#f6f3ee;color:#1d1d1f;border-radius:14px;padding:12px;font-size:16px;margin-top:8px;}#module-cuisine .tb-hd{border-radius:12px;padding:12px 14px;margin-bottom:8px;background:#fff;border:1px solid #e6e0d6;}#module-cuisine .tb-hd.ko{background:#fdeaea;border-color:#d93636;color:#a02727;}#module-cuisine .tb-hd.wa{background:#fff4e0;border-color:#c77700;color:#8a5200;}#module-cuisine .tb-hd.ok{background:#e8f6ee;border-color:#1f8a52;color:#176b40;}#module-cuisine .tb-hd div{font-size:14px;margin-top:2px;}
     #module-cuisine .tb-box{background:#fff;border:1px solid #e6e0d6;border-radius:12px;margin-bottom:8px;overflow:hidden;}#module-cuisine .tb-pad{padding:12px 14px;}#module-cuisine .tb-r{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #eee6da;min-height:56px;}#module-cuisine .tb-r:last-child{border-bottom:0;}#module-cuisine .tb-r.ko{background:#fdeaea;border-left:5px solid #d93636;}#module-cuisine .tb-r i{font-style:normal;font-size:18px;}#module-cuisine .tb-r div{flex:1;min-width:0;}#module-cuisine .tb-r small,#module-cuisine .tb-h small,#module-cuisine .tb-sb{display:block;font-size:13px;color:#777;}#module-cuisine .tb-v{flex:none;}
     #module-cuisine .tb-fn{font-size:14px;margin-top:6px;}#module-cuisine .tb-ch{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;}#module-cuisine .tb-h{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #eee6da;}#module-cuisine .tb-h span:nth-child(2){flex:1;}#module-cuisine .tb-cf{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;}#module-cuisine .tb-cf span{flex:1;}#module-cuisine .tb-cf input{width:90px;min-height:42px;border:1.5px solid #cfc8bb;border-radius:10px;text-align:center;font-size:16px;background:#fff;color:#1d1d1f;}#module-cuisine .tb-cf em{width:44px;font-style:normal;color:#777;font-size:13px;}
@@ -1335,7 +1335,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261202-1140';
+const APP_VERSION = '20261202-1230';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -9061,9 +9061,9 @@ const fi_key = (n)=>rp_normName(n);
 const fi_all = ()=>{ if(!ck_cfg.fiches || typeof ck_cfg.fiches !== 'object') ck_cfg.fiches = {}; return ck_cfg.fiches; };
 const fi_toUnit = (id, g)=>{ const f = stk_unitF(ck_unit(id)); return f ? g / f : g; };   // les fiches sont saisies en grammes ; le suivi est dans l’unité de l’ingrédient
 function fi_slots(id){
-  if(ck_kind(id) === 'escalope') return [{ s:id + '|Sushi', lab:'Sushi (crispy)' }, { s:id + '|Wok', lab:'Wok (net)' }];
+  if(ck_kind(id) === 'escalope') return [{ s:id + '|Sushi', lab:'Sushi · boudin cuit (crispy)' }, { s:id + '|Wok', lab:'Wok · boudin cru (net)' }];
   if(ck_kind(id) === 'crevette') return [{ s:id, lab:'Sushi (crispy)' }, { s:id + '|Wok', lab:'Wok (net)' }];
-  if(ck_kind(id) === 'poulet') return [{ s:id + '|Nem', lab:'nems' }, { s:id + '|Gyoza', lab:'gyoza' }, { s:id + '|Wok', lab:'Wok (boudins)' }, { s:id, lab:'ancien : selon le nom du plat' }];
+  if(ck_kind(id) === 'poulet') return [{ s:id + '|Nem', lab:'nems' }, { s:id + '|Gyoza', lab:'gyoza' }, { s:id, lab:'ancien : selon le nom du plat' }];
   if(ck_kind(id) === 'gamba') return [{ s:id, lab:'' }, { s:id + '|Nem', lab:'nems' }];
   return [{ s:id, lab:'' }];
 }
@@ -9763,7 +9763,7 @@ function ck_render(){
   else h = ck_gateHtml();
   const cookView = !(ck_view === 'admin' && ck_isAdmin());
   document.body.classList.toggle('ck-saisie', cookView && (ck_view === 'ing2' || ck_view === 'stk') && !!ck_who);
-  root.setAttribute('dir', cookView && ck_lang === 'ar' ? 'rtl' : 'ltr');
+  root.setAttribute('dir', ck_view === 'tst' ? (tst_lang === 'ar' ? 'rtl' : 'ltr') : cookView && ck_lang === 'ar' ? 'rtl' : 'ltr');
   root.innerHTML = h;
   if(ck_view === 'stk' && stkS) stk_layout();
   ck_wakeLock();
@@ -10140,20 +10140,169 @@ function rf_shDel(){
    Section de test, séparée du reste : le cuisinier est guidé étape par étape (découpe, haché, farces, friture, pertes), puis pèse ses bacs en fin de service.
    Le bilan du soir (administration › Test) compare chaque étape de la chaîne et dit où se trouve l'écart.
    Données : un document « tst_<date> » dans la collection « mise_en_place » : { tdate, ev:{ <id>:{ k, c, n, p, x, f, at, del } } } — rien d'existant n'est modifié. */
-const TST_OPS = {
-  dc:{ lab:'J’ai découpé du poulet', ps:['Sushi', 'Wok'], steps:[['b', 'Poulet brut pris', 'g'], ['n', 'Boudins obtenus après découpe', 'g']] },
-  bh:{ lab:'J’ai pris du brut pour le haché', ps:['Wok'], steps:[['q', 'Poulet brut pris pour le haché', 'g']] },
-  fr:{ lab:'J’ai fait frire des boudins', ps:['Sushi'], steps:[['c', 'Boudins cuits pesés', 'g']] },
-  fa:{ lab:'J’ai préparé une farce', ps:['Wok'], choice:[['nem', 'Nems'], ['gyoza', 'Gyoza']], steps:[['q', 'Poulet haché pesé pour cette farce', 'g']] },
-  pe:{ lab:'Perte', ps:['Sushi', 'Wok'], choice:[['bac', 'Reste de découpe ou haché'], ['bd', 'Boudins'], ['fn', 'Farce nem'], ['pn', 'Nems (pièces)'], ['fg', 'Farce gyoza']], steps:[['q', 'Quantité perdue', 'g']] }
+/* ----- langues de la section Test : français, anglais, arabe (cuisinier et administration) ----- */
+let tst_lang = (()=>{ try{ const l = localStorage.getItem('tst_lang'); return l === 'en' || l === 'ar' ? l : 'fr'; }catch(e){ return 'fr'; } })();
+const TST_T = {
+  op_dc:['J’ai découpé du poulet', 'I cut chicken', 'قطّعتُ الدجاج'],
+  op_bh:['J’ai pris du brut pour le haché', 'I took raw chicken for the mince', 'أخذتُ دجاجًا خامًا للفرم'],
+  op_fr:['J’ai fait frire des boudins', 'I fried boudins', 'قليتُ الشرائح'],
+  op_fa:['J’ai préparé une farce', 'I prepared a filling', 'حضّرتُ حشوة'],
+  op_pe:['Perte', 'Loss', 'خسارة'],
+  st_b:['Poulet brut pris', 'Raw chicken taken', 'الدجاج الخام المأخوذ'],
+  st_n:['Boudins obtenus après découpe', 'Boudins obtained after cutting', 'الشرائح الناتجة بعد التقطيع'],
+  st_bh:['Poulet brut pris pour le haché', 'Raw chicken taken for the mince', 'الدجاج الخام المأخوذ للفرم'],
+  st_c:['Boudins cuits pesés', 'Cooked boudins weighed', 'الشرائح المطبوخة الموزونة'],
+  st_fa:['Poulet haché pesé pour cette farce', 'Minced chicken weighed for this filling', 'الدجاج المفروم الموزون لهذه الحشوة'],
+  st_pe:['Quantité perdue', 'Quantity lost', 'الكمية المفقودة'],
+  ch_nem:['Nems', 'Nems', 'النيم'], ch_gyoza:['Gyoza', 'Gyoza', 'الغيوزا'],
+  ch_bac:['Reste de découpe ou haché', 'Cutting leftovers or mince', 'بقايا التقطيع أو المفروم'],
+  ch_bd:['Boudins', 'Boudins', 'الشرائح'],
+  ch_fn:['Farce nem', 'Nem filling', 'حشوة النيم'],
+  ch_pn:['Nems (pièces)', 'Nems (pieces)', 'النيم (قطع)'],
+  ch_fg:['Farce gyoza', 'Gyoza filling', 'حشوة الغيوزا'],
+  bin_bac:['Bac à haché', 'Mince bin', 'حوض المفروم'],
+  bin_fn:['Farce nem', 'Nem filling', 'حشوة النيم'],
+  bin_pn:['Nems restants', 'Nems left', 'النيم المتبقي'],
+  bin_fg:['Farce gyoza', 'Gyoza filling', 'حشوة الغيوزا'],
+  bin_bw:['Boudins restants', 'Boudins left', 'الشرائح المتبقية'],
+  bin_br:['Poulet brut restant', 'Raw chicken left', 'الدجاج الخام المتبقي'],
+  bin_bn:['Boudins crus restants', 'Raw boudins left', 'الشرائح النيّئة المتبقية'],
+  bin_bc:['Boudins cuits restants', 'Cooked boudins left', 'الشرائح المطبوخة المتبقية'],
+  pl_bac:['Qualité ou déchet du bac à haché', 'Mince bin quality or waste', 'جودة أو نفايات حوض المفروم'],
+  pl_bd:['Boudins', 'Boudins', 'الشرائح'],
+  pl_bdS:['Boudin cru', 'Raw boudin', 'شريحة نيّئة'],
+  pl_bdW:['Qualité du boudin', 'Boudin quality', 'جودة الشرائح'],
+  pl_fn:['Farce nem', 'Nem filling', 'حشوة النيم'],
+  pl_pn:['Nems en pièces, pré cuits', 'Nem pieces, pre-cooked', 'قطع النيم المطبوخة مسبقًا'],
+  pl_fg:['Farce gyoza', 'Gyoza filling', 'حشوة الغيوزا'],
+  pl_br:['Poulet brut', 'Raw chicken', 'الدجاج الخام'],
+  pl_bk:['Boudin cuit', 'Cooked boudin', 'شريحة مطبوخة'],
+  ti_fa:['J’ai préparé une farce', 'I prepared a filling', 'حضّرتُ حشوة'],
+  sb_fa:['Poulet haché pesé pour chaque farce', 'Minced chicken weighed for each filling', 'الدجاج المفروم الموزون لكل حشوة'],
+  f_nem:['Farce nems', 'Nem filling', 'حشوة النيم'], f_gyoza:['Farce gyoza', 'Gyoza filling', 'حشوة الغيوزا'],
+  ti_pe:['Perte', 'Loss', 'خسارة'],
+  sb_pe:['Ce que j’ai perdu pendant le service', 'What I lost during the service', 'ما فقدتُه أثناء الخدمة'],
+  mf_fn:['Perte farce nem', 'Nem filling loss', 'خسارة حشوة النيم'],
+  mf_fg:['Perte farce gyoza', 'Gyoza filling loss', 'خسارة حشوة الغيوزا'],
+  mf_pn:['Perte nem en pièces, pré cuit', 'Pre-cooked nem pieces lost', 'خسارة قطع النيم المطبوخة مسبقًا'],
+  mf_bdW:['Perte qualité de son boudin', 'Boudin lost for quality', 'خسارة شرائح بسبب الجودة'],
+  mf_bac:['Perte qualité ou déchet du bac à haché', 'Mince bin loss (quality or waste)', 'خسارة حوض المفروم (جودة أو نفايات)'],
+  mf_br:['Perte poulet brut', 'Raw chicken loss', 'خسارة الدجاج الخام'],
+  mf_bdS:['Perte de son boudin cru', 'Raw boudin loss', 'خسارة الشرائح النيّئة'],
+  mf_bk:['Perte de son boudin cuit', 'Cooked boudin loss', 'خسارة الشرائح المطبوخة'],
+  u_pc:['pièces', 'pcs', 'قطعة'],
+  e_two:['Indique un poids pour les deux farces, ou 0 s’il n’y en a pas.', 'Enter a weight for both fillings, or 0 if there is none.', 'أدخل وزنًا للحشوتين، أو 0 إن لم توجد.'],
+  e_one:['Indique le poids d’au moins une farce.', 'Enter the weight of at least one filling.', 'أدخل وزن حشوة واحدة على الأقل.'],
+  e_loss:['Indique au moins une perte. Les cases vides comptent pour 0.', 'Enter at least one loss. Empty boxes count as 0.', 'أدخل خسارة واحدة على الأقل. الخانات الفارغة تعني 0.'],
+  e_w:['Indique un poids, ou 0 s’il n’y en a pas.', 'Enter a weight, or 0 if there is none.', 'أدخل وزنًا، أو 0 إن لم يوجد.'],
+  e_big:['Les boudins ne peuvent pas peser plus que le poulet pris.', 'The boudins cannot weigh more than the chicken taken.', 'لا يمكن أن يزيد وزن الشرائح عن وزن الدجاج المأخوذ.'],
+  e_bac:['Tu as saisi plus que le bac ne devrait contenir ({x} g). Vérifie.', 'You entered more than the bin should contain ({x} g). Please check.', 'أدخلتَ أكثر مما يجب أن يحتويه الحوض ({x} غ). تحقّق.'],
+  x_had:['Tu avais pris <b>{b} g</b>.', 'You had taken <b>{b} g</b>.', 'كنتَ قد أخذتَ <b>{b} غ</b>.'],
+  x_had2:['Tu avais pris {b} g. Reste de découpe : <b>{r} g</b>', 'You had taken {b} g. Cutting leftovers: <b>{r} g</b>', 'كنتَ قد أخذتَ {b} غ. بقايا التقطيع: <b>{r} غ</b>'],
+  x_yield:['Rendement de cette fournée : <b>{r} %</b>', 'Yield of this batch: <b>{r} %</b>', 'مردود هذه الدفعة: <b>{r} %</b>'],
+  x_bac:['Bac à haché (calculé) : <b>{a} g</b>', 'Mince bin (calculated): <b>{a} g</b>', 'حوض المفروم (محسوب): <b>{a} غ</b>'],
+  x_bacF:[', après cette farce : <b>{r} g</b>', ', after this filling: <b>{r} g</b>', '، بعد هذه الحشوة: <b>{r} غ</b>'],
+  x_bacP:[', après cette perte : <b>{r} g</b>', ', after this loss: <b>{r} g</b>', '، بعد هذه الخسارة: <b>{r} غ</b>'],
+  back:['‹ Retour', '‹ Back', '‹ رجوع'],
+  choose:['Choisis', 'Choose', 'اختر'],
+  step:['Étape {i} sur {n}', 'Step {i} of {n}', 'الخطوة {i} من {n}'],
+  next:['Suivant', 'Next', 'التالي'], ok:['Valider', 'Confirm', 'تأكيد'],
+  pcsLost:['Nombre de pièces perdues', 'Number of pieces lost', 'عدد القطع المفقودة'],
+  endSvc:['Fin de service', 'End of service', 'نهاية الخدمة'],
+  bacsQ:['Qu’y a-t-il dans mes bacs ?', 'What is in my bins?', 'ماذا يوجد في أحواضي؟'],
+  bacsS:['Je touche un bac, je pèse ou je compte.', 'I tap a bin, then weigh or count.', 'ألمس الحوض ثم أزن أو أعدّ.'],
+  weighLoss:['Peser une perte', 'Weigh a loss', 'وزن خسارة'],
+  endDone:['Service déjà terminé · terminer encore', 'Service already ended · end again', 'الخدمة منتهية بالفعل · إنهاء مرة أخرى'],
+  endIt:['J’ai terminé mon service', 'I have finished my service', 'أنهيتُ خدمتي'],
+  svcOf:['Poulet · service du {d}', 'Chicken · service of {d}', 'الدجاج · خدمة يوم {d}'],
+  whatDid:['Que viens-tu de faire ?', 'What have you just done?', 'ماذا فعلتَ للتو؟'],
+  bacCalc:['Dans le bac à haché (calculé) : <b>{a} g</b>', 'In the mince bin (calculated): <b>{a} g</b>', 'في حوض المفروم (محسوب): <b>{a} غ</b>'],
+  mine:['Mes saisies du service', 'My entries for this service', 'مدخلاتي لهذه الخدمة'],
+  nothing:['Rien saisi pour l’instant.', 'Nothing entered yet.', 'لم يُدخَل شيء بعد.'],
+  del:['Supprimer', 'Delete', 'حذف'],
+  tx_dc:['Découpe · brut {b} → boudins {n} (reste {r})', 'Cutting · raw {b} → boudins {n} (leftover {r})', 'تقطيع · خام {b} ← شرائح {n} (بقايا {r})'],
+  tx_bh:['Brut pris pour le haché · {q}', 'Raw taken for the mince · {q}', 'خام مأخوذ للفرم · {q}'],
+  tx_fr:['Friture · {a}{c} cuits', 'Frying · {a}{c} cooked', 'قلي · {a}{c} مطبوخة'],
+  tx_fa:['Farce {x} · haché {q}', '{x} filling · mince {q}', 'حشوة {x} · مفروم {q}'],
+  tx_pe:['Perte · {l} {q} {u}', 'Loss · {l} {q} {u}', 'خسارة · {l} {q} {u}'],
+  tx_fin:['Fin de service · {l}', 'End of service · {l}', 'نهاية الخدمة · {l}'],
+  tx_end:['Service terminé', 'Service ended', 'الخدمة منتهية'],
+  a_try:['Essayer l’écran du cuisinier', 'Try the cook’s screen', 'تجربة شاشة الطبّاخ'],
+  a_trySb:['Ce test n’est visible que pour toi. Tes saisies d’essai restent dans le Test (tu peux les supprimer dans l’historique).', 'This test is only visible to you. Your trial entries stay in the Test (you can delete them in the history).', 'هذا الاختبار ظاهر لك وحدك. تبقى مدخلات التجربة في الاختبار ويمكنك حذفها من السجل.'],
+  a_tryW:['Essayer comme Wok', 'Try as Wok', 'تجربة كـ Wok'], a_tryS:['Essayer comme Sushi', 'Try as Sushi', 'تجربة كـ Sushi'],
+  today:['Aujourd’hui', 'Today', 'اليوم'],
+  r0:['0 · Brut sorti du frigo (Sushi)', '0 · Raw taken out of the fridge (Sushi)', '0 · الخام المُخرَج من الثلاجة (Sushi)'],
+  r0s:['coupé {a} + perdu {b} + restant {c} − restant d’hier {d}', 'cut {a} + lost {b} + left {c} − yesterday’s leftover {d}', 'مقطّع {a} + مفقود {b} + متبقٍ {c} − متبقي الأمس {d}'],
+  r1:['1 · Découpe', '1 · Cutting', '1 · التقطيع'],
+  r1s:['{b} pris − {n} boudins = {r} de reste', '{b} taken − {n} boudins = {r} leftover', '{b} مأخوذ − {n} شرائح = {r} بقايا'],
+  r2:['2 · Friture Sushi', '2 · Sushi frying', '2 · قلي Sushi'],
+  r2n:['boudins crus restants pas pesés en fin de service', 'raw boudins left not weighed at end of service', 'الشرائح النيّئة المتبقية لم تُوزن في نهاية الخدمة'],
+  r2a:['{a} → {c} cuits', '{a} → {c} cooked', '{a} ← {c} مطبوخة'],
+  r2b:['{v} veille + {o} obtenus{l} − {r} restants = {m} mis à frire · {c} cuits', '{v} from yesterday + {o} obtained{l} − {r} left = {m} fried · {c} cooked', '{v} من الأمس + {o} ناتجة{l} − {r} متبقية = {m} للقلي · {c} مطبوخة'],
+  lostP:[' − {x} perdus', ' − {x} lost', ' − {x} مفقودة'],
+  yMeas:[' · rendement à mesurer', ' · yield to be measured', ' · المردود يُقاس'],
+  yRef:[' · référence {r} %', ' · reference {r} %', ' · المرجع {r} %'],
+  noCount:[' · pas compté en fin de service', ' · not counted at end of service', ' · لم يُحصَ في نهاية الخدمة'],
+  noEntry:['Pas de saisie', 'No entry', 'لا إدخال'],
+  noSales:['ventes du jour pas encore lues (Resto Pro)', 'today’s sales not read yet (Resto Pro)', 'مبيعات اليوم لم تُقرأ بعد (Resto Pro)'],
+  r2b2:['2b · Boudins Wok (crus)', '2b · Wok boudins (raw)', '2b · شرائح Wok (نيّئة)'],
+  r2bf:['Fiche technique : colonne « Wok · boudin cru » de l’escalope à remplir', 'Technical sheet: fill in the escalope “Wok · raw boudin” column', 'البطاقة التقنية: يجب ملء عمود «Wok · شريحة نيّئة» للإسكالوب'],
+  r2bs:['{v} veille + {o} obtenus − {s} vendus{l}{w}', '{v} from yesterday + {o} obtained − {s} sold{l}{w}', '{v} من الأمس + {o} ناتجة − {s} مباعة{l}{w}'],
+  weighed:[' · {w} pesés', ' · {w} weighed', ' · {w} موزونة'],
+  r2c:['2c · Boudins cuits Sushi', '2c · Sushi cooked boudins', '2c · شرائح Sushi المطبوخة'],
+  r2cf:['Fiche technique : colonne « Sushi · boudin cuit » de l’escalope à remplir', 'Technical sheet: fill in the escalope “Sushi · cooked boudin” column', 'البطاقة التقنية: يجب ملء عمود «Sushi · شريحة مطبوخة» للإسكالوب'],
+  r2cs:['{c} cuits pesés − {s} vendus{l}{w}', '{c} cooked weighed − {s} sold{l}{w}', '{c} مطبوخة موزونة − {s} مباعة{l}{w}'],
+  r2cn:['boudins cuits pas pesés en fin de service', 'cooked boudins not weighed at end of service', 'الشرائح المطبوخة لم تُوزن في نهاية الخدمة'],
+  r3:['3 · Bac à haché', '3 · Mince bin', '3 · حوض المفروم'],
+  r3s:['disponible {a} · utilisé {u}{l}', 'available {a} · used {u}{l}', 'متاح {a} · مستعمل {u}{l}'],
+  lostD:[' · perdu {x}', ' · lost {x}', ' · مفقود {x}'],
+  r4a:['4a · Nems', '4a · Nems', '4a · النيم'], r4b:['4b · Gyoza', '4b · Gyoza', '4b · الغيوزا'],
+  r4as:['farce {e} · vendus {s}{r}', 'filling {e} · sold {s}{r}', 'حشوة {e} · مباعة {s}{r}'],
+  leftN:[' · restants {x}', ' · left {x}', ' · متبقٍ {x}'],
+  r4bs:['farce {e} · vendus {s}{r}', 'filling {e} · sold {s}{r}', 'حشوة {e} · مباعة {s}{r}'],
+  leftG:[' · reste {x}', ' · left {x}', ' · متبقٍ {x}'],
+  r5:['5 · Pertes saisies (information)', '5 · Losses entered (information)', '5 · الخسائر المسجّلة (معلومة)'],
+  h_none:['Aucune saisie pour cette journée.', 'No entry for this day.', 'لا إدخال لهذا اليوم.'],
+  h_one:['{n} écart à regarder', '{n} gap to look at', 'فارق واحد يستحق المراجعة'],
+  h_many:['{n} écarts à regarder', '{n} gaps to look at', '{n} فوارق تستحق المراجعة'],
+  h_big:['L’écart le plus important est à l’étape « {t} » : {r}.', 'The biggest gap is at the step “{t}”: {r}.', 'أكبر فارق في مرحلة «{t}»: {r}.'],
+  h_ok:['Tout est dans les marges.', 'Everything is within the margins.', 'كل شيء ضمن الهوامش.'],
+  h_ok2:['Aucun écart sur les étapes saisies.', 'No gap on the steps entered.', 'لا فارق في المراحل المُدخلة.'],
+  h_few:['Pas assez de saisies pour contrôler.', 'Not enough entries to check.', 'لا توجد مدخلات كافية للمراقبة.'],
+  fins:['Fin de service', 'End of service', 'نهاية الخدمة'],
+  hist:['Historique par cuisinier', 'History by cook', 'السجل حسب الطبّاخ'],
+  all:['Tous', 'All', 'الكل'],
+  noEnt:['Aucune saisie.', 'No entry.', 'لا إدخال.'],
+  cfg:['Réglages du test', 'Test settings', 'إعدادات الاختبار'],
+  cfgSb:['Les rendements sont mesurés d’abord. Quand tu les connais, saisis-les ici : l’écart se calcule par rapport à eux.', 'Yields are measured first. Once you know them, enter them here: the gap is calculated against them.', 'تُقاس المردودات أولًا. عندما تعرفها أدخلها هنا ويُحسب الفارق بالنسبة إليها.'],
+  c_dc:['Rendement de découpe de référence', 'Reference cutting yield', 'مردود التقطيع المرجعي'],
+  c_fr:['Rendement de friture de référence', 'Reference frying yield', 'مردود القلي المرجعي'],
+  c_tol:['Tolérance', 'Tolerance', 'هامش التسامح'],
+  c_nem:['Poulet par nem', 'Chicken per nem', 'الدجاج لكل نيم'],
+  c_gy:['Poulet par gyoza', 'Chicken per gyoza', 'الدجاج لكل غيوزا'],
+  c_pt:['points', 'points', 'نقاط'],
+  c_ph:['à mesurer', 'to measure', 'يُقاس'],
+  confirmDel:['Supprimer cette saisie ?', 'Delete this entry?', 'حذف هذا الإدخال؟']
 };
-const TST_BINS = { Wok:[['bac', 'Bac à haché', 'g'], ['fn', 'Farce nem', 'g'], ['pn', 'Nems restants', 'pièces'], ['fg', 'Farce gyoza', 'g'], ['bw', 'Boudins restants', 'g']], Sushi:[['br', 'Poulet brut restant', 'g'], ['bn', 'Boudins crus restants', 'g'], ['bc', 'Boudins cuits restants', 'g']] };
-const TST_PL = { bac:'Qualité ou déchet du bac à haché', bd:'Boudins', fn:'Farce nem', pn:'Nems en pièces, pré cuits', fg:'Farce gyoza', br:'Poulet brut', bk:'Boudin cuit' };
+function tsT(k, v){ const t = TST_T[k] || [k, k, k]; return String(t[tst_lang === 'en' ? 1 : tst_lang === 'ar' ? 2 : 0]).replace(/\{(\w+)\}/g, (m, x)=>v && v[x] !== undefined ? v[x] : m); }
+const tsU = (u)=>u === 'pièces' ? tsT('u_pc') : (tst_lang === 'ar' && u === 'g' ? 'غ' : u);
+function tst_setLang(l){ tst_lang = l === 'en' || l === 'ar' ? l : 'fr'; try{ localStorage.setItem('tst_lang', tst_lang); }catch(e){} ck_render(); }
+const tst_langBar = ()=>`<span class="ts-lg" dir="ltr">${[['fr', 'FR'], ['en', 'EN'], ['ar', 'عربي']].map(x=>`<button class="ck-btn sm ${tst_lang === x[0] ? 'on' : ''}" onclick="tst_setLang('${x[0]}')">${x[1]}</button>`).join('')}</span>`;
+const tst_escId = ()=>{ const l = ck_ingList().filter(t=>ck_kind(t.id) === 'escalope'); return (l.find(t=>/poulet|chicken|دجاج/i.test(String(t.n || ''))) || l[0] || {}).id; };
+const TST_OPS = {
+  dc:{ lab:'op_dc', ps:['Sushi', 'Wok'], steps:[['b', 'st_b', 'g'], ['n', 'st_n', 'g']] },
+  bh:{ lab:'op_bh', ps:['Wok'], steps:[['q', 'st_bh', 'g']] },
+  fr:{ lab:'op_fr', ps:['Sushi'], steps:[['c', 'st_c', 'g']] },
+  fa:{ lab:'op_fa', ps:['Wok'], choice:[['nem', 'ch_nem'], ['gyoza', 'ch_gyoza']], steps:[['q', 'st_fa', 'g']] },
+  pe:{ lab:'op_pe', ps:['Sushi', 'Wok'], choice:[['bac', 'ch_bac'], ['bd', 'ch_bd'], ['fn', 'ch_fn'], ['pn', 'ch_pn'], ['fg', 'ch_fg']], steps:[['q', 'st_pe', 'g']] }
+};
+const TST_BINS = { Wok:[['bac', 'bin_bac', 'g'], ['fn', 'bin_fn', 'g'], ['pn', 'bin_pn', 'pièces'], ['fg', 'bin_fg', 'g'], ['bw', 'bin_bw', 'g']], Sushi:[['br', 'bin_br', 'g'], ['bn', 'bin_bn', 'g'], ['bc', 'bin_bc', 'g']] };
+const TST_PL = { bac:'pl_bac', bd:'pl_bd', fn:'pl_fn', pn:'pl_pn', fg:'pl_fg', br:'pl_br', bk:'pl_bk' };
 /* Écrans à saisies multiples : farce (nems + gyoza) et pertes (selon le poste), un clavier commun, une saisie enregistrée par case remplie. */
 const TST_MULTI = {
-  fa:{ ti:'J’ai préparé une farce', sb:'Poulet haché pesé pour chaque farce', all:true, f:[['nem', 'Farce nems', 'g'], ['gyoza', 'Farce gyoza', 'g']] },
-  peWok:{ ti:'Perte', sb:'Ce que j’ai perdu pendant le service', all:false, f:[['fn', 'Perte farce nem', 'g'], ['fg', 'Perte farce gyoza', 'g'], ['pn', 'Perte nem en pièces, pré cuit', 'pièces'], ['bd', 'Perte qualité de son boudin', 'g'], ['bac', 'Perte qualité ou déchet du bac à haché', 'g']] },
-  peSushi:{ ti:'Perte', sb:'Ce que j’ai perdu pendant le service', all:false, f:[['br', 'Perte poulet brut', 'g'], ['bd', 'Perte de son boudin cru', 'g'], ['bk', 'Perte de son boudin cuit', 'g']] }
+  fa:{ ti:'ti_fa', sb:'sb_fa', all:true, f:[['nem', 'f_nem', 'g'], ['gyoza', 'f_gyoza', 'g']] },
+  peWok:{ ti:'ti_pe', sb:'sb_pe', all:false, f:[['fn', 'mf_fn', 'g'], ['fg', 'mf_fg', 'g'], ['pn', 'mf_pn', 'pièces'], ['bd', 'mf_bdW', 'g'], ['bac', 'mf_bac', 'g']] },
+  peSushi:{ ti:'ti_pe', sb:'sb_pe', all:false, f:[['br', 'mf_br', 'g'], ['bd', 'mf_bdS', 'g'], ['bk', 'mf_bk', 'g']] }
 };
 const TST = { un:[], key:'', docs:{} };
 let tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }, tstF = '';
@@ -10178,7 +10327,7 @@ function tst_evs(d){ const e = tst_doc(d).ev || {}; return Object.keys(e).filter
 function tst_put(d, ev){ const id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4); ck_write(tst_id(d), { tdate:d, ev:{ [id]:Object.assign({ at:ck_nowIso(), del:false }, ev) } }); }
 function tst_putMany(d, list){ const ev = {}, base = 't' + Date.now().toString(36), at = ck_nowIso(); list.forEach((x, i)=>{ ev[base + String.fromCharCode(97 + i) + Math.random().toString(36).slice(2, 4)] = Object.assign({ at, del:false }, x); }); ck_write(tst_id(d), { tdate:d, ev }); }
 function tst_del(d, id){ ck_write(tst_id(d), { tdate:d, ev:{ [id]:{ del:true } } }); ck_render(); }
-function tst_admDel(d, id){ if(!confirm('Supprimer cette saisie ?')) return; tst_del(d, id); }
+function tst_admDel(d, id){ if(!confirm(tsT('confirmDel'))) return; tst_del(d, id); }
 function tst_cfg(){ const t = ck_cfg.tst || {}, n = (k, dflt)=>{ const v = Number(t[k]); return v > 0 ? v : dflt; }; return { dc:n('dc', null), fr:n('fr', null), nem:n('nem', 25), gy:n('gy', 15), tol:n('tol', 3) }; }
 function tst_setCfg(k, v){ if(!ck_cfg.tst) ck_cfg.tst = {}; const n = ck_num(v); if(n === null || n <= 0) delete ck_cfg.tst[k]; else ck_cfg.tst[k] = n; ck_cfgSave(); ck_render(); }
 function tst_calc(D){
@@ -10193,13 +10342,13 @@ function tst_calc(D){
 }
 function tst_text(e){
   const f = e.f || {}, n = (x)=>ck_fmt(Number(x) || 0);
-  if(e.k === 'dc') return 'Découpe · brut ' + n(f.b) + ' → boudins ' + n(f.n) + ' (reste ' + n((Number(f.b) || 0) - (Number(f.n) || 0)) + ')';
-  if(e.k === 'bh') return 'Brut pris pour le haché · ' + n(f.q);
-  if(e.k === 'fr') return 'Friture · ' + (Number(f.a) > 0 ? n(f.a) + ' → ' : '') + n(f.c) + ' cuits';
-  if(e.k === 'fa') return 'Farce ' + (e.x === 'nem' ? 'nems' : 'gyoza') + ' · haché ' + n(f.q);
-  if(e.k === 'pe'){ const l = e.x === 'bd' ? (e.p === 'Sushi' ? 'Boudin cru' : e.p === 'Wok' ? 'Qualité du boudin' : 'Boudins') : (TST_PL[e.x] || ''); return 'Perte · ' + l + ' ' + n(f.q) + (e.x === 'pn' ? ' pièces' : ' g'); }
-  if(e.k === 'fin'){ const bs = (TST_BINS[e.p] || []).filter(b=>f[b[0]] !== undefined).map(b=>b[1] + ' ' + n(f[b[0]])); return 'Fin de service · ' + (bs.join(' · ') || '—'); }
-  if(e.k === 'end') return 'Service terminé';
+  if(e.k === 'dc') return tsT('tx_dc', { b:n(f.b), n:n(f.n), r:n((Number(f.b) || 0) - (Number(f.n) || 0)) });
+  if(e.k === 'bh') return tsT('tx_bh', { q:n(f.q) });
+  if(e.k === 'fr') return tsT('tx_fr', { a:Number(f.a) > 0 ? n(f.a) + ' → ' : '', c:n(f.c) });
+  if(e.k === 'fa') return tsT('tx_fa', { x:tsT(e.x === 'nem' ? 'ch_nem' : 'ch_gyoza'), q:n(f.q) });
+  if(e.k === 'pe'){ const l = e.x === 'bd' ? tsT(e.p === 'Sushi' ? 'pl_bdS' : e.p === 'Wok' ? 'pl_bdW' : 'pl_bd') : (TST_PL[e.x] ? tsT(TST_PL[e.x]) : ''); return tsT('tx_pe', { l, q:n(f.q), u:tsU(e.x === 'pn' ? 'pièces' : 'g') }); }
+  if(e.k === 'fin'){ const bs = (TST_BINS[e.p] || []).filter(b=>f[b[0]] !== undefined).map(b=>tsT(b[1]) + ' ' + n(f[b[0]])); return tsT('tx_fin', { l:bs.join(' · ') || '—' }); }
+  if(e.k === 'end') return tsT('tx_end');
   return e.k;
 }
 /* ----- côté cuisinier ----- */
@@ -10217,13 +10366,13 @@ function tst_mextra(){   // bac à haché calculé, mis à jour pendant la saisi
   M.f.forEach((f, i)=>{ if(f[0] === 'nem' || f[0] === 'gyoza' || f[0] === 'bac'){ use += n(i); has = true; } });
   if(!has || !(C.bacDispo > 0)) return '';
   const rest = ck_r(C.bacAtt - use);
-  if(rest < 0) return '<span style="color:#d93636">Tu as saisi plus que le bac ne devrait contenir (' + esc(ck_fmt(Math.max(0, C.bacAtt))) + ' g). Vérifie.</span>';
-  return 'Bac à haché (calculé) : <b>' + esc(ck_fmt(Math.max(0, C.bacAtt))) + ' g</b>' + (use > 0 ? ', après ' + (tstS.op === 'fa' ? 'cette farce' : 'cette perte') + ' : <b>' + esc(ck_fmt(rest)) + ' g</b>' : '');
+  if(rest < 0) return '<span style="color:#d93636">' + esc(tsT('e_bac', { x:ck_fmt(Math.max(0, C.bacAtt)) })) + '</span>';
+  return tsT('x_bac', { a:esc(ck_fmt(Math.max(0, C.bacAtt))) }) + (use > 0 ? tsT(tstS.op === 'fa' ? 'x_bacF' : 'x_bacP', { r:esc(ck_fmt(rest)) }) : '');
 }
 function tst_mok(){
   const D = ck_service(), c = tst_me(), M = tst_mdef(), vals = M.f.map((f, i)=>ck_num(tstS.bufs[i] || ''));
-  if(M.all){ const e = vals.findIndex(v=>v === null); if(e >= 0){ tstS.cur = e; tstS.err = 'Indique un poids pour les deux farces, ou 0 s’il n’y en a pas.'; return ck_render(); } }
-  if(!vals.some(v=>v !== null && v > 0)){ tstS.err = M.all ? 'Indique le poids d’au moins une farce.' : 'Indique au moins une perte. Les cases vides comptent pour 0.'; return ck_render(); }
+  if(M.all){ const e = vals.findIndex(v=>v === null); if(e >= 0){ tstS.cur = e; tstS.err = tsT('e_two'); return ck_render(); } }
+  if(!vals.some(v=>v !== null && v > 0)){ tstS.err = tsT(M.all ? 'e_one' : 'e_loss'); return ck_render(); }
   const evs = []; M.f.forEach((f, i)=>{ if(vals[i] !== null && vals[i] > 0) evs.push({ k:tstS.op, c:String(ck_who), n:c.name, p:c.poste, x:f[0], f:{ q:vals[i] } }); });
   tst_putMany(D, evs); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render();
 }
@@ -10231,8 +10380,8 @@ function tst_pick(x){ tstS.vals.x = x; tstS.st = 0; tstS.buf = ''; tstS.err = ''
 function tst_goBacs(){ tstS = { v:'bacs', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); }
 function tst_binOpen(k){ tstS = { v:'bin', op:'', st:0, vals:{}, buf:'', err:'', bin:k }; ck_render(); }
 function tst_extra(){
-  if(tstS.v === 'op' && tstS.op === 'dc' && tstS.st === 1){ const b = Number(tstS.vals.b) || 0, n = ck_num(tstS.buf); return n === null ? 'Tu avais pris <b>' + esc(ck_fmt(b)) + ' g</b>.' : 'Tu avais pris ' + esc(ck_fmt(b)) + ' g. Reste de découpe : <b>' + esc(ck_fmt(ck_r(b - n))) + ' g</b>'; }
-  if(tstS.v === 'op' && tstS.op === 'fr' && tstS.st === 1){ const a = Number(tstS.vals.a) || 0, c = ck_num(tstS.buf); return c !== null && a > 0 ? 'Rendement de cette fournée : <b>' + esc(ck_fmt(Math.round(c / a * 1000) / 10)) + ' %</b>' : ''; }
+  if(tstS.v === 'op' && tstS.op === 'dc' && tstS.st === 1){ const b = Number(tstS.vals.b) || 0, n = ck_num(tstS.buf); return n === null ? tsT('x_had', { b:esc(ck_fmt(b)) }) : tsT('x_had2', { b:esc(ck_fmt(b)), r:esc(ck_fmt(ck_r(b - n))) }); }
+  if(tstS.v === 'op' && tstS.op === 'fr' && tstS.st === 1){ const a = Number(tstS.vals.a) || 0, c = ck_num(tstS.buf); return c !== null && a > 0 ? tsT('x_yield', { r:esc(ck_fmt(Math.round(c / a * 1000) / 10)) }) : ''; }
   return '';
 }
 function tst_key(k){
@@ -10246,10 +10395,10 @@ function tst_key(k){
 }
 function tst_ok(){
   const D = ck_service(), c = tst_me(), v = ck_num(tstS.buf);
-  if(v === null){ tstS.err = 'Indique un poids, ou 0 s’il n’y en a pas.'; return ck_render(); }
+  if(v === null){ tstS.err = tsT('e_w'); return ck_render(); }
   if(tstS.v === 'bin'){ tst_put(D, { k:'fin', c:String(ck_who), n:c.name, p:c.poste, f:{ [tstS.bin]:v } }); tstS = { v:'bacs', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; return ck_render(); }
   const O = TST_OPS[tstS.op], st = O.steps[tstS.st];
-  if(tstS.op === 'dc' && st[0] === 'n' && v > (Number(tstS.vals.b) || 0) + 1e-9){ tstS.err = 'Les boudins ne peuvent pas peser plus que le poulet pris.'; return ck_render(); }
+  if(tstS.op === 'dc' && st[0] === 'n' && v > (Number(tstS.vals.b) || 0) + 1e-9){ tstS.err = tsT('e_big'); return ck_render(); }
   tstS.vals[st[0]] = v;
   if(tstS.st < O.steps.length - 1){ tstS.st++; tstS.buf = ''; tstS.err = ''; return ck_render(); }
   const f = {}; O.steps.forEach(x=>{ f[x[0]] = tstS.vals[x[0]]; });
@@ -10264,87 +10413,98 @@ function tst_keyScreen(title, unit, sub){
 }
 function tst_html(){
   const code = ck_who, c = tst_me(), D = ck_service();
-  const top = `<div class="ck-top"><button class="ck-btn" onclick="tst_back()">‹ Retour</button><div class="ck-tools"><span class="ck-pill">Test · ${esc(c.name)}${c.poste ? ' · ' + esc(c.poste) : ''}</span></div></div>`;
+  const top = `<div class="ck-top"><button class="ck-btn" onclick="tst_back()">${esc(tsT('back'))}</button><div class="ck-tools">${tst_langBar()}<span class="ck-pill">Test · ${esc(c.name)}${c.poste ? ' · ' + esc(c.poste) : ''}</span></div></div>`;
   let h = '';
   if(tstS.v === 'op'){
     const O = TST_OPS[tstS.op];
-    if(tstS.st < 0) h = `<b class="ts-ti">${esc(O.lab)}</b><div class="ts-sb">Choisis</div><div class="ts-ch">${O.choice.map(o=>`<button class="ts-b" onclick="tst_pick(${ck_a(o[0])})">${esc(o[1])}</button>`).join('')}</div>`;
+    if(tstS.st < 0) h = `<b class="ts-ti">${esc(tsT(O.lab))}</b><div class="ts-sb">${esc(tsT('choose'))}</div><div class="ts-ch">${O.choice.map(o=>`<button class="ts-b" onclick="tst_pick(${ck_a(o[0])})">${esc(tsT(o[1]))}</button>`).join('')}</div>`;
     else {
       const st = O.steps[tstS.st], pn = tstS.op === 'pe' && tstS.vals.x === 'pn', bar = `<div class="ts-pg">${O.steps.map((x, i)=>`<i class="${i < tstS.st ? 'd' : i === tstS.st ? 'a' : ''}"></i>`).join('')}</div>`;
-      h = bar + tst_keyScreen(pn ? 'Nombre de pièces perdues' : st[1], pn ? 'pièces' : st[2], O.steps.length > 1 ? 'Étape ' + (tstS.st + 1) + ' sur ' + O.steps.length : (tstS.vals.x ? (O.choice.find(o=>o[0] === tstS.vals.x) || [])[1] : '')) + `<button class="ts-ok" onclick="tst_ok()">${tstS.st < O.steps.length - 1 ? 'Suivant' : 'Valider'}</button>`;
+      h = bar + tst_keyScreen(pn ? tsT('pcsLost') : tsT(st[1]), tsU(pn ? 'pièces' : st[2]), O.steps.length > 1 ? tsT('step', { i:tstS.st + 1, n:O.steps.length }) : (tstS.vals.x ? tsT((O.choice.find(o=>o[0] === tstS.vals.x) || ['', ''])[1]) : '')) + `<button class="ts-ok" onclick="tst_ok()">${esc(tsT(tstS.st < O.steps.length - 1 ? 'next' : 'ok'))}</button>`;
     }
   } else if(tstS.v === 'multi'){
     const M = tst_mdef();
-    h = `<b class="ts-ti">${esc(M.ti)}</b><div class="ts-sb">${esc(M.sb)}</div>` + M.f.map((f, i)=>{ const b = tstS.bufs[i] || ''; return `<button class="ts-fl ${tstS.cur === i ? 'a' : ''}" onclick="tst_mcur(${i})"><span>${esc(f[1])}</span><span><b id="tm-v${i}" class="${b === '' ? 'e' : ''}">${esc(b === '' ? '0' : b)}</b> <em>${esc(f[2])}</em></span></button>`; }).join('') + `<div class="ts-ex" id="ts-ex">${tst_mextra()}</div><div class="ts-er" id="ts-er">${esc(tstS.err)}</div><div class="ts-kp" dir="ltr">${tst_kp()}</div><button class="ts-ok" onclick="tst_mok()">Valider</button>`;
+    h = `<b class="ts-ti">${esc(tsT(M.ti))}</b><div class="ts-sb">${esc(tsT(M.sb))}</div>` + M.f.map((f, i)=>{ const b = tstS.bufs[i] || ''; return `<button class="ts-fl ${tstS.cur === i ? 'a' : ''}" onclick="tst_mcur(${i})"><span>${esc(tsT(f[1]))}</span><span><b id="tm-v${i}" class="${b === '' ? 'e' : ''}">${esc(b === '' ? '0' : b)}</b> <em>${esc(tsU(f[2]))}</em></span></button>`; }).join('') + `<div class="ts-ex" id="ts-ex">${tst_mextra()}</div><div class="ts-er" id="ts-er">${esc(tstS.err)}</div><div class="ts-kp" dir="ltr">${tst_kp()}</div><button class="ts-ok" onclick="tst_mok()">${esc(tsT('ok'))}</button>`;
   } else if(tstS.v === 'bin'){
     const b = (TST_BINS[c.poste] || []).find(x=>x[0] === tstS.bin) || [tstS.bin, '', 'g'];
-    h = tst_keyScreen(b[1], b[2], 'Fin de service') + `<button class="ts-ok" onclick="tst_ok()">Valider</button>`;
+    h = tst_keyScreen(b[1] ? tsT(b[1]) : '', tsU(b[2]), tsT('endSvc')) + `<button class="ts-ok" onclick="tst_ok()">${esc(tsT('ok'))}</button>`;
   } else if(tstS.v === 'bacs'){
     const C = tst_calc(D), mine = C.F.by[String(code)] || {}, ended = C.ev.some(e=>e.k === 'end' && e.c === String(code));
-    h = `<b class="ts-ti">Qu’y a-t-il dans mes bacs ?</b><div class="ts-sb">Je touche un bac, je pèse ou je compte.</div><div class="ts-gr">${(TST_BINS[c.poste] || []).map(b=>`<button class="ts-bin ${mine[b[0]] !== undefined ? 'ok' : ''}" onclick="tst_binOpen(${ck_a(b[0])})"><small>${esc(b[1])}</small><b>${mine[b[0]] !== undefined ? esc(ck_fmt(mine[b[0]])) : '—'}</b><small>${esc(b[2])}</small></button>`).join('')}</div><button class="ts-b" style="margin-top:10px" onclick="tst_op('pe')">Peser une perte</button><button class="ts-ok" style="margin-top:10px" onclick="tst_end()">${ended ? 'Service déjà terminé · terminer encore' : 'J’ai terminé mon service'}</button>`;
+    h = `<b class="ts-ti">${esc(tsT('bacsQ'))}</b><div class="ts-sb">${esc(tsT('bacsS'))}</div><div class="ts-gr">${(TST_BINS[c.poste] || []).map(b=>`<button class="ts-bin ${mine[b[0]] !== undefined ? 'ok' : ''}" onclick="tst_binOpen(${ck_a(b[0])})"><small>${esc(tsT(b[1]))}</small><b>${mine[b[0]] !== undefined ? esc(ck_fmt(mine[b[0]])) : '—'}</b><small>${esc(tsU(b[2]))}</small></button>`).join('')}</div><button class="ts-b" style="margin-top:10px" onclick="tst_op('pe')">${esc(tsT('weighLoss'))}</button><button class="ts-ok" style="margin-top:10px" onclick="tst_end()">${esc(tsT(ended ? 'endDone' : 'endIt'))}</button>`;
   } else {
     const C = tst_calc(D), ops = Object.keys(TST_OPS).filter(k=>TST_OPS[k].ps.indexOf(c.poste) >= 0);
     const mine = C.ev.filter(e=>e.c === String(code));
-    h = `<div class="ts-sb">Poulet · service du ${esc(ck_frDate(D))}</div><b class="ts-ti">Que viens-tu de faire ?</b><div class="ts-ch">${ops.map(k=>`<button class="ts-b" onclick="tst_op(${ck_a(k)})">${esc(TST_OPS[k].lab)}</button>`).join('')}<button class="ts-b dk" onclick="tst_goBacs()">Fin de service</button></div>`
-      + (c.poste === 'Wok' && (C.bacDispo > 0 || C.faN + C.faG > 0) ? `<div class="ts-in">Dans le bac à haché (calculé) : <b>${esc(ck_fmt(Math.max(0, C.bacAtt)))} g</b></div>` : '')
-      + `<div class="ts-hs"><b>Mes saisies du service</b>${mine.length ? mine.slice().reverse().map(e=>`<div class="ts-hl"><span class="ts-hm">${esc(ck_hm(e.at))}</span><span>${esc(tst_text(e))}</span><button aria-label="Supprimer" onclick="tst_del(${ck_a(D)},${ck_a(e.id)})">✕</button></div>`).join('') : '<div class="ts-sb">Rien saisi pour l’instant.</div>'}</div>`;
+    h = `<div class="ts-sb">${esc(tsT('svcOf', { d:ck_frDate(D) }))}</div><b class="ts-ti">${esc(tsT('whatDid'))}</b><div class="ts-ch">${ops.map(k=>`<button class="ts-b" onclick="tst_op(${ck_a(k)})">${esc(tsT(TST_OPS[k].lab))}</button>`).join('')}<button class="ts-b dk" onclick="tst_goBacs()">${esc(tsT('endSvc'))}</button></div>`
+      + (c.poste === 'Wok' && (C.bacDispo > 0 || C.faN + C.faG > 0) ? `<div class="ts-in">${tsT('bacCalc', { a:esc(ck_fmt(Math.max(0, C.bacAtt))) })}</div>` : '')
+      + `<div class="ts-hs"><b>${esc(tsT('mine'))}</b>${mine.length ? mine.slice().reverse().map(e=>`<div class="ts-hl"><span class="ts-hm">${esc(ck_hm(e.at))}</span><span>${esc(tst_text(e))}</span><button aria-label="${esc(tsT('del'))}" onclick="tst_del(${ck_a(D)},${ck_a(e.id)})">✕</button></div>`).join('') : `<div class="ts-sb">${esc(tsT('nothing'))}</div>`}</div>`;
   }
   return top + ck_alerts() + `<div class="ts">${h}</div>`;
 }
 /* ----- côté administration : bilan du soir ----- */
 function tst_adminHtml(){
-  const D = ck_adate || ck_service(), cfg = tst_cfg(), C = tst_calc(D), n = (x)=>esc(ck_fmt(ck_r(x))), sg = (x)=>x > 0 ? '+' : x < 0 ? '−' : '';
-  const nav = `<div class="ck-date"><button class="ck-btn sm" onclick="ck_adateMove(-1)">‹</button><input type="date" class="ck-in" value="${esc(D)}" onchange="ck_adateSet(this.value)"><button class="ck-btn sm" onclick="ck_adateMove(1)">›</button><button class="ck-btn sm" onclick="ck_adateSet('')">Aujourd’hui</button></div>`;
-  const pid = (ck_ingList().find(t=>ck_kind(t.id) === 'poulet') || {}).id, S = (pid && stk.rp && stk.date === D) ? fi_sales(D) : null;
-  const vN = S ? ck_r(S.g[pid + '|Nem'] || 0) : null, vG = S ? ck_r(S.g[pid + '|Gyoza'] || 0) : null;
+  const D = ck_adate || ck_service(), cfg = tst_cfg(), C = tst_calc(D), n = (x)=>esc(ck_fmt(ck_r(x))), sg = (x)=>x > 0 ? '+' : x < 0 ? '−' : '', f = ck_fmt, G = tsU('g');
+  const nav = `<div class="ck-date"><button class="ck-btn sm" onclick="ck_adateMove(-1)">‹</button><input type="date" class="ck-in" value="${esc(D)}" onchange="ck_adateSet(this.value)"><button class="ck-btn sm" onclick="ck_adateMove(1)">›</button><button class="ck-btn sm" onclick="ck_adateSet('')">${esc(tsT('today'))}</button>${tst_langBar()}</div>`;
+  const pid = (ck_ingList().find(t=>ck_kind(t.id) === 'poulet') || {}).id, eid = tst_escId(), S = (stk.rp && stk.date === D) ? fi_sales(D) : null;
+  const vN = S && pid ? ck_r(S.g[pid + '|Nem'] || 0) : null, vG = S && pid ? ck_r(S.g[pid + '|Gyoza'] || 0) : null;
+  const vW = S && eid ? ck_r(S.g[eid + '|Wok'] || 0) : null, vK = S && eid ? ck_r(S.g[eid + '|Sushi'] || 0) : null;
+  const fiHas = (slot)=>!!eid && Object.keys(fi_all()).some(fk=>{ const ig = fi_ing(fk, D); return !!ig && (Number(ig[eid + slot]) || 0) > 0; });
   const rows = [];
   const lv = (e, base)=>rf_lvl('tst', e, base);
+  const lost = (x)=>x ? tsT('lostP', { x:f(x) }) : '';
   const yld = (num, den, ref, title, sub)=>{
-    if(!(den > 0)) return rows.push({ k:'no', t:title, s:'Pas de saisie', r:'—' });
+    if(!(den > 0)) return rows.push({ k:'no', t:title, s:tsT('noEntry'), r:'—' });
     const r = Math.round(num / den * 1000) / 10;
-    if(ref === null) return rows.push({ k:'me', t:title, s:sub + ' · rendement à mesurer', r:ck_fmt(r) + ' %' });
-    const d = Math.abs(r - ref); rows.push({ k:d <= cfg.tol ? 'ok' : d <= cfg.tol * 2 ? 'wa' : 'ko', t:title, s:sub + ' · référence ' + ck_fmt(ref) + ' %', r:ck_fmt(r) + ' %', gap:ck_r(r - ref) });
+    if(ref === null) return rows.push({ k:'me', t:title, s:sub + tsT('yMeas'), r:f(r) + ' %' });
+    const d = Math.abs(r - ref); rows.push({ k:d <= cfg.tol ? 'ok' : d <= cfg.tol * 2 ? 'wa' : 'ko', t:title, s:sub + tsT('yRef', { r:f(ref) }), r:f(r) + ' %', gap:ck_r(r - ref) });
   };
-  if(C.F.has.br){ const bs = ck_r(C.dcBs + C.pe.br + C.F.t.br - (C.V.t.br || 0)); rows.push({ k:'me', t:'0 · Brut sorti du frigo (Sushi)', s:'coupé ' + ck_fmt(C.dcBs) + ' + perdu ' + ck_fmt(C.pe.br) + ' + restant ' + ck_fmt(C.F.t.br) + ' − restant d’hier ' + ck_fmt(ck_r(C.V.t.br || 0)), r:ck_fmt(bs) + ' g' }); }
-  yld(C.dcN, C.dcB, cfg.dc, '1 · Découpe', ck_fmt(C.dcB) + ' pris − ' + ck_fmt(C.dcN) + ' boudins = ' + ck_fmt(C.reste) + ' de reste');
+  if(C.F.has.br){ const bs = ck_r(C.dcBs + C.pe.br + C.F.t.br - (C.V.t.br || 0)); rows.push({ k:'me', t:tsT('r0'), s:tsT('r0s', { a:f(C.dcBs), b:f(C.pe.br), c:f(C.F.t.br), d:f(ck_r(C.V.t.br || 0)) }), r:f(bs) + ' ' + G }); }
+  yld(C.dcN, C.dcB, cfg.dc, tsT('r1'), tsT('r1s', { b:f(C.dcB), n:f(C.dcN), r:f(C.reste) }));
   const frIn = C.frA > 0 ? C.frA : (C.frCalc !== null && C.frCalc > 0 ? C.frCalc : 0);
-  if(C.frC > 0 && C.frA <= 0 && C.frCalc === null) rows.push({ k:'no', t:'2 · Friture Sushi', s:'boudins crus restants pas pesés en fin de service', r:'—' });
-  else yld(C.frC, frIn, cfg.fr, '2 · Friture Sushi', C.frA > 0 ? ck_fmt(C.frA) + ' → ' + ck_fmt(C.frC) + ' cuits' : ck_fmt(ck_r(C.V.t.bn || 0)) + ' veille + ' + ck_fmt(C.dcNs) + ' obtenus' + (C.peS.bd ? ' − ' + ck_fmt(C.peS.bd) + ' perdus' : '') + ' − ' + ck_fmt(ck_r(C.F.t.bn || 0)) + ' restants = ' + ck_fmt(frIn) + ' mis à frire · ' + ck_fmt(C.frC) + ' cuits');
+  if(C.frC > 0 && C.frA <= 0 && C.frCalc === null) rows.push({ k:'no', t:tsT('r2'), s:tsT('r2n'), r:'—' });
+  else yld(C.frC, frIn, cfg.fr, tsT('r2'), C.frA > 0 ? tsT('r2a', { a:f(C.frA), c:f(C.frC) }) : tsT('r2b', { v:f(ck_r(C.V.t.bn || 0)), o:f(C.dcNs), l:lost(C.peS.bd), r:f(ck_r(C.F.t.bn || 0)), m:f(frIn), c:f(C.frC) }));
   const bal = (title, sub, att, reel, base, unit)=>{
-    if(reel === null) return rows.push({ k:'no', t:title, s:sub + ' · pas compté en fin de service', r:'—' });
-    const e = ck_r(reel - att), l = lv(e, base); rows.push({ k:l ? l.k : 'no', t:title, s:sub, r:(e === 0 ? '0' : sg(e) + ck_fmt(Math.abs(e))) + ' ' + unit, e });
+    if(reel === null) return rows.push({ k:'no', t:title, s:sub + tsT('noCount'), r:'—' });
+    const e = ck_r(reel - att), l = lv(e, base); rows.push({ k:l ? l.k : 'no', t:title, s:sub, r:(e === 0 ? '0' : sg(e) + f(Math.abs(e))) + ' ' + unit, e });
   };
   const hasBw = C.F.has.bw;
   if((C.V.t.bw || 0) > 0 || C.dcNw > 0 || hasBw){
-    const vW = S ? ck_r(S.g[pid + '|Wok'] || 0) : null, fiW = pid ? Object.keys(fi_all()).some(fk=>{ const ig = fi_ing(fk, D); return !!ig && (Number(ig[pid + '|Wok']) || 0) > 0; }) : false;
-    if(vW === null) rows.push({ k:'no', t:'2b · Boudins Wok', s:'ventes du jour pas encore lues (Resto Pro)', r:'—' });
-    else if(!fiW) rows.push({ k:'no', t:'2b · Boudins Wok', s:'Fiche technique : colonne « Wok » du poulet à remplir', r:'—' });
-    else bal('2b · Boudins Wok', ck_fmt(ck_r(C.V.t.bw || 0)) + ' veille + ' + ck_fmt(C.dcNw) + ' obtenus − ' + ck_fmt(vW) + ' vendus' + (C.peW.bd ? ' − ' + ck_fmt(C.peW.bd) + ' perdus' : '') + (hasBw ? ' · ' + ck_fmt(ck_r(C.F.t.bw)) + ' pesés' : ''), ck_r(C.bwAtt - vW), hasBw ? ck_r(C.F.t.bw) : null, ck_r((C.V.t.bw || 0) + C.dcNw), 'g');
+    if(vW === null) rows.push({ k:'no', t:tsT('r2b2'), s:tsT('noSales'), r:'—' });
+    else if(!fiHas('|Wok')) rows.push({ k:'no', t:tsT('r2b2'), s:tsT('r2bf'), r:'—' });
+    else bal(tsT('r2b2'), tsT('r2bs', { v:f(ck_r(C.V.t.bw || 0)), o:f(C.dcNw), s:f(vW), l:lost(C.peW.bd), w:hasBw ? tsT('weighed', { w:f(ck_r(C.F.t.bw)) }) : '' }), ck_r(C.bwAtt - vW), hasBw ? ck_r(C.F.t.bw) : null, ck_r((C.V.t.bw || 0) + C.dcNw), G);
+  }
+  const hasBc = C.F.has.bc;
+  if(C.frC > 0 || hasBc){   // boudins cuits Sushi : cuits pesés − vendus − pertes de cuits, comparé aux restants du soir (les cuits de la veille sont jetés)
+    if(vK === null) rows.push({ k:'no', t:tsT('r2c'), s:tsT('noSales'), r:'—' });
+    else if(!fiHas('|Sushi')) rows.push({ k:'no', t:tsT('r2c'), s:tsT('r2cf'), r:'—' });
+    else if(!hasBc) rows.push({ k:'no', t:tsT('r2c'), s:tsT('r2cn'), r:'—' });
+    else bal(tsT('r2c'), tsT('r2cs', { c:f(C.frC), s:f(vK), l:lost(C.peS.bk), w:tsT('weighed', { w:f(ck_r(C.F.t.bc)) }) }), ck_r(C.frC - vK - C.peS.bk), ck_r(C.F.t.bc), C.frC, G);
   }
   const hasBac = C.F.has.bac;
-  if(C.bacDispo > 0 || C.faN + C.faG > 0) bal('3 · Bac à haché', 'disponible ' + ck_fmt(C.bacDispo) + ' · utilisé ' + ck_fmt(ck_r(C.faN + C.faG)) + (C.pe.bac ? ' · perdu ' + ck_fmt(C.pe.bac) : ''), C.bacAtt, hasBac ? ck_r(C.F.t.bac) : null, C.bacDispo, 'g'); else rows.push({ k:'no', t:'3 · Bac à haché', s:'Pas de saisie', r:'—' });
+  if(C.bacDispo > 0 || C.faN + C.faG > 0) bal(tsT('r3'), tsT('r3s', { a:f(C.bacDispo), u:f(ck_r(C.faN + C.faG)), l:C.pe.bac ? tsT('lostD', { x:f(C.pe.bac) }) : '' }), C.bacAtt, hasBac ? ck_r(C.F.t.bac) : null, C.bacDispo, G); else rows.push({ k:'no', t:tsT('r3'), s:tsT('noEntry'), r:'—' });
   const entN = ck_r((C.V.t.fn || 0) + (C.V.t.pn || 0) * cfg.nem + C.faN);
   if(entN > 0){
-    if(vN === null) rows.push({ k:'no', t:'4a · Nems', s:'ventes du jour pas encore lues (Resto Pro)', r:'—' });
-    else bal('4a · Nems', 'farce ' + ck_fmt(entN) + ' · vendus ' + ck_fmt(vN) + (C.F.has.pn || C.F.has.fn ? ' · restants ' + ck_fmt(ck_r((C.F.t.fn || 0) + (C.F.t.pn || 0) * cfg.nem)) : ''), ck_r(entN - vN - C.pe.fn - C.pe.pn * cfg.nem), (C.F.has.fn || C.F.has.pn) ? ck_r((C.F.t.fn || 0) + (C.F.t.pn || 0) * cfg.nem) : null, entN, 'g');
-  } else rows.push({ k:'no', t:'4a · Nems', s:'Pas de saisie', r:'—' });
+    if(vN === null) rows.push({ k:'no', t:tsT('r4a'), s:tsT('noSales'), r:'—' });
+    else bal(tsT('r4a'), tsT('r4as', { e:f(entN), s:f(vN), r:(C.F.has.pn || C.F.has.fn) ? tsT('leftN', { x:f(ck_r((C.F.t.fn || 0) + (C.F.t.pn || 0) * cfg.nem)) }) : '' }), ck_r(entN - vN - C.pe.fn - C.pe.pn * cfg.nem), (C.F.has.fn || C.F.has.pn) ? ck_r((C.F.t.fn || 0) + (C.F.t.pn || 0) * cfg.nem) : null, entN, G);
+  } else rows.push({ k:'no', t:tsT('r4a'), s:tsT('noEntry'), r:'—' });
   const entG = ck_r((C.V.t.fg || 0) + C.faG);
   if(entG > 0){
-    if(vG === null) rows.push({ k:'no', t:'4b · Gyoza', s:'ventes du jour pas encore lues (Resto Pro)', r:'—' });
-    else bal('4b · Gyoza', 'farce ' + ck_fmt(entG) + ' · vendus ' + ck_fmt(vG) + (C.F.has.fg ? ' · reste ' + ck_fmt(ck_r(C.F.t.fg)) : ''), ck_r(entG - vG - C.pe.fg), C.F.has.fg ? ck_r(C.F.t.fg) : null, entG, 'g');
-  } else rows.push({ k:'no', t:'4b · Gyoza', s:'Pas de saisie', r:'—' });
+    if(vG === null) rows.push({ k:'no', t:tsT('r4b'), s:tsT('noSales'), r:'—' });
+    else bal(tsT('r4b'), tsT('r4bs', { e:f(entG), s:f(vG), r:C.F.has.fg ? tsT('leftG', { x:f(ck_r(C.F.t.fg)) }) : '' }), ck_r(entG - vG - C.pe.fg), C.F.has.fg ? ck_r(C.F.t.fg) : null, entG, G);
+  } else rows.push({ k:'no', t:tsT('r4b'), s:tsT('noEntry'), r:'—' });
+  { const L = [['bk', 'pl_bk', C.pe.bk], ['bdS', 'pl_bdS', C.peS.bd], ['bdW', 'pl_bdW', C.peW.bd], ['br', 'pl_br', C.pe.br], ['bac', 'pl_bac', C.pe.bac], ['fn', 'pl_fn', C.pe.fn], ['fg', 'pl_fg', C.pe.fg]].filter(x=>x[2] > 0), pn = C.pe.pn || 0, tot = ck_r(L.reduce((a, x)=>a + x[2], 0) + pn * cfg.nem);
+    if(tot > 0) rows.push({ k:'me', t:tsT('r5'), s:L.map(x=>tsT(x[1]) + ' ' + f(x[2]) + ' ' + G).concat(pn ? [tsT('pl_pn') + ' ' + f(pn) + ' ' + tsT('u_pc')] : []).join(' · '), r:f(tot) + ' ' + G }); }
   const bad = rows.filter(r=>r.k === 'ko' || r.k === 'wa').sort((a, b)=>(a.k === 'ko' ? 0 : 1) - (b.k === 'ko' ? 0 : 1));
   const any = rows.some(r=>r.k !== 'no');
-  const head = !C.ev.length ? { c:'ne', t:'Aucune saisie pour cette journée.', s:'' } : bad.length ? { c:bad[0].k === 'ko' ? 'ko' : 'wa', t:bad.length + ' écart' + (bad.length > 1 ? 's' : '') + ' à regarder', s:'L’écart le plus important est à l’étape « ' + bad[0].t.replace(/^\S+ · /, '') + ' » : ' + bad[0].r + '.' } : any ? { c:'ok', t:'Tout est dans les marges.', s:'Aucun écart sur les étapes saisies.' } : { c:'ne', t:'Pas assez de saisies pour contrôler.', s:'' };
+  const head = !C.ev.length ? { c:'ne', t:tsT('h_none'), s:'' } : bad.length ? { c:bad[0].k === 'ko' ? 'ko' : 'wa', t:tsT(bad.length > 1 ? 'h_many' : 'h_one', { n:bad.length }), s:tsT('h_big', { t:bad[0].t.replace(/^\S+ · /, ''), r:bad[0].r }) } : any ? { c:'ok', t:tsT('h_ok'), s:tsT('h_ok2') } : { c:'ne', t:tsT('h_few'), s:'' };
   const dot = { ok:'#1f8a52', wa:'#c77700', ko:'#d93636', no:'#aaa', me:'#2f6fe0' };
-  const ctl = rows.map(r=>`<div class="tb-r ${r.k}"><i style="color:${dot[r.k]}">●</i><div><b>${esc(r.t)}</b><small>${esc(r.s)}</small></div><b class="tb-v" style="color:${dot[r.k]}">${esc(r.r)}</b></div>`).join('');
-  const fins = Object.keys(C.F.by).map(code=>{ const c = { poste:((C.ev.find(e=>e.k === 'fin' && e.c === code)) || {}).p || (ck_cook(code) || {}).poste || '' }; const bs = (TST_BINS[c.poste] || []).filter(b=>C.F.by[code][b[0]] !== undefined).map(b=>b[1] + ' ' + ck_fmt(C.F.by[code][b[0]])); return `<div class="tb-fn"><b>${esc(ck_empName(code))}</b> · ${esc(bs.join(' · ') || '—')}</div>`; }).join('');
+  const ctl = rows.map(r=>`<div class="tb-r ${r.k}"><i style="color:${dot[r.k]}">●</i><div><b>${esc(r.t)}</b><small>${esc(r.s)}</small></div><b class="tb-v" dir="ltr" style="color:${dot[r.k]}">${esc(r.r)}</b></div>`).join('');
+  const fins = Object.keys(C.F.by).map(code=>{ const c = { poste:((C.ev.find(e=>e.k === 'fin' && e.c === code)) || {}).p || (ck_cook(code) || {}).poste || '' }; const bs = (TST_BINS[c.poste] || []).filter(b=>C.F.by[code][b[0]] !== undefined).map(b=>tsT(b[1]) + ' ' + ck_fmt(C.F.by[code][b[0]])); return `<div class="tb-fn"><b>${esc(ck_empName(code))}</b> · ${esc(bs.join(' · ') || '—')}</div>`; }).join('');
   const cooks = Array.from(new Set(C.ev.map(e=>e.c)));
-  const chips = cooks.length ? `<div class="tb-ch"><button class="ck-btn sm ${tstF === '' ? 'on' : ''}" onclick="tstF='';ck_render()">Tous</button>${cooks.map(c=>`<button class="ck-btn sm ${tstF === c ? 'on' : ''}" onclick="tstF=${ck_a(c)};ck_render()">${esc(ck_empName(c))}</button>`).join('')}</div>` : '';
-  const hist = C.ev.filter(e=>!tstF || e.c === tstF).map(e=>`<div class="tb-h"><span class="ts-hm">${esc(ck_hm(e.at))}</span><span><b>${esc(e.n || ck_empName(e.c))}</b>${e.p ? ' · ' + esc(e.p) : ''}<small>${esc(tst_text(e))}</small></span><button aria-label="Supprimer" onclick="tst_admDel(${ck_a(D)},${ck_a(e.id)})">✕</button></div>`).join('');
-  const cf = (k, lab, v, un)=>`<label class="tb-cf"><span>${esc(lab)}</span><input inputmode="decimal" value="${v === null ? '' : esc(ck_fmt(v))}" placeholder="à mesurer" onchange="tst_setCfg(${ck_a(k)},this.value)"><em>${esc(un)}</em></label>`;
-  const tryBox = `<div class="tb-box tb-pad"><b>Essayer l’écran du cuisinier</b><div class="tb-sb">Ce test n’est visible que pour toi. Tes saisies d’essai restent dans le Test (tu peux les supprimer dans l’historique).</div><div class="tb-ch"><button class="ck-btn" onclick="tst_try('Wok')">Essayer comme Wok</button><button class="ck-btn" onclick="tst_try('Sushi')">Essayer comme Sushi</button></div></div>`;
-  return `${nav}<div class="tb">${tryBox}<div class="tb-hd ${head.c}"><b>${esc(head.t)}</b>${head.s ? `<div>${esc(head.s)}</div>` : ''}</div><div class="tb-box">${ctl}</div>${fins ? `<div class="tb-box tb-pad"><b>Fin de service</b>${fins}</div>` : ''}<div class="tb-box tb-pad"><b>Historique par cuisinier</b>${chips}${hist || '<div class="tb-sb">Aucune saisie.</div>'}</div><div class="tb-box tb-pad"><b>Réglages du test</b><div class="tb-sb">Les rendements sont mesurés d’abord. Quand tu les connais, saisis-les ici : l’écart se calcule par rapport à eux.</div>${cf('dc', 'Rendement de découpe de référence', cfg.dc, '%')}${cf('fr', 'Rendement de friture de référence', cfg.fr, '%')}${cf('tol', 'Tolérance', cfg.tol, 'points')}${cf('nem', 'Poulet par nem', cfg.nem, 'g')}${cf('gy', 'Poulet par gyoza', cfg.gy, 'g')}</div></div>`;
+  const chips = cooks.length ? `<div class="tb-ch"><button class="ck-btn sm ${tstF === '' ? 'on' : ''}" onclick="tstF='';ck_render()">${esc(tsT('all'))}</button>${cooks.map(c=>`<button class="ck-btn sm ${tstF === c ? 'on' : ''}" onclick="tstF=${ck_a(c)};ck_render()">${esc(ck_empName(c))}</button>`).join('')}</div>` : '';
+  const hist = C.ev.filter(e=>!tstF || e.c === tstF).map(e=>`<div class="tb-h"><span class="ts-hm">${esc(ck_hm(e.at))}</span><span><b>${esc(e.n || ck_empName(e.c))}</b>${e.p ? ' · ' + esc(e.p) : ''}<small>${esc(tst_text(e))}</small></span><button aria-label="${esc(tsT('del'))}" onclick="tst_admDel(${ck_a(D)},${ck_a(e.id)})">✕</button></div>`).join('');
+  const cf = (k, lab, v, un)=>`<label class="tb-cf"><span>${esc(lab)}</span><input inputmode="decimal" dir="ltr" value="${v === null ? '' : esc(ck_fmt(v))}" placeholder="${esc(tsT('c_ph'))}" onchange="tst_setCfg(${ck_a(k)},this.value)"><em>${esc(un)}</em></label>`;
+  const tryBox = `<div class="tb-box tb-pad"><b>${esc(tsT('a_try'))}</b><div class="tb-sb">${esc(tsT('a_trySb'))}</div><div class="tb-ch"><button class="ck-btn" onclick="tst_try('Wok')">${esc(tsT('a_tryW'))}</button><button class="ck-btn" onclick="tst_try('Sushi')">${esc(tsT('a_tryS'))}</button></div></div>`;
+  return `${nav}<div class="tb" dir="${tst_lang === 'ar' ? 'rtl' : 'ltr'}">${tryBox}<div class="tb-hd ${head.c}"><b>${esc(head.t)}</b>${head.s ? `<div>${esc(head.s)}</div>` : ''}</div><div class="tb-box">${ctl}</div>${fins ? `<div class="tb-box tb-pad"><b>${esc(tsT('fins'))}</b>${fins}</div>` : ''}<div class="tb-box tb-pad"><b>${esc(tsT('hist'))}</b>${chips}${hist || `<div class="tb-sb">${esc(tsT('noEnt'))}</div>`}</div><div class="tb-box tb-pad"><b>${esc(tsT('cfg'))}</b><div class="tb-sb">${esc(tsT('cfgSb'))}</div>${cf('dc', tsT('c_dc'), cfg.dc, '%')}${cf('fr', tsT('c_fr'), cfg.fr, '%')}${cf('tol', tsT('c_tol'), cfg.tol, tsT('c_pt'))}${cf('nem', tsT('c_nem'), cfg.nem, G)}${cf('gy', tsT('c_gy'), cfg.gy, G)}</div></div>`;
 }
 function rf_tog(id){ rf_open = rf_open === id ? '' : id; rf_det = ''; ck_render(); }
 function rf_detTog(id){ rf_det = rf_det === id ? '' : id; sxe = null; sxErr = ''; ckc = null; ckcErr = ''; ck_render(); }
