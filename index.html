@@ -1334,7 +1334,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261201-2300';
+const APP_VERSION = '20261201-2310';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -9836,7 +9836,13 @@ const TST_BINS = { Wok:[['bac', 'Bac à haché', 'g'], ['fn', 'Farce nem', 'g'],
 const TST_PL = { bac:'Reste de découpe ou haché', bd:'Boudins', fn:'Farce nem', pn:'Nems (pièces)', fg:'Farce gyoza' };
 const TST = { un:[], key:'', docs:{} };
 let tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }, tstF = '';
+let tstP = '', tstAdm = false;
 const tst_id = (d)=>'tst_' + d;
+function tst_me(){ const c = ck_cook(ck_who) || { name:ck_empName(ck_who), poste:'' }; return tstP ? Object.assign({}, c, { poste:tstP }) : c; }
+function tst_try(poste){   // l’administrateur essaie l’écran cuisinier, sans passer par le mode cuisiniers
+  const cs = ck_cooks(), c = cs.find(x=>x.poste === poste) || cs[0];
+  tstP = poste; tstAdm = true; ck_who = c ? c.code : '0'; tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_view = 'tst'; ck_render();
+}
 function tst_stop(){ TST.un.forEach(u=>{ try{ u(); }catch(e){} }); TST.un = []; TST.key = ''; TST.docs = {}; }
 function tst_sync(){
   const adm = ck_isAdmin() && ck_view === 'admin' && ck_tab === 'test', cook = ck_view === 'tst' && !!ck_who;
@@ -9874,12 +9880,9 @@ function tst_text(e){
   return e.k;
 }
 /* ----- côté cuisinier ----- */
-function tst_tileHtml(me){
-  if(!me || (me.poste !== 'Sushi' && me.poste !== 'Wok')) return '';
-  return `<button class="ck-tile" style="--c:#A78BFA" onclick="tst_open()"><div class="nm"><span class="ico">🧪</span><span>Test · poulet<small class="ck2-k">suivi guidé</small></span></div><div class="st"><b>○</b><span>Nouveau suivi</span></div></button>`;
-}
+function tst_tileHtml(me){ return ''; }   // le test n’est pas proposé aux cuisiniers : il s’essaie depuis l’administration (onglet Test)
 function tst_open(){ tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_view = 'tst'; ck_render(); }
-function tst_back(){ if(tstS.v !== 'home'){ tstS = { v:(tstS.v === 'bin' ? 'bacs' : 'home'), op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); return; } ck_view = 'tiles'; ck_render(); }
+function tst_back(){ if(tstS.v !== 'home'){ tstS = { v:(tstS.v === 'bin' ? 'bacs' : 'home'), op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); return; } if(tstAdm){ tstAdm = false; tstP = ''; ck_who = null; ck_view = 'admin'; ck_tab = 'test'; ck_syncSub(); ck_render(); return; } ck_view = 'tiles'; ck_render(); }
 function tst_op(op){ tstS = { v:'op', op, st:TST_OPS[op].choice ? -1 : 0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); }
 function tst_pick(x){ tstS.vals.x = x; tstS.st = 0; tstS.buf = ''; tstS.err = ''; ck_render(); }
 function tst_goBacs(){ tstS = { v:'bacs', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); }
@@ -9895,7 +9898,7 @@ function tst_key(k){
   if(v){ v.textContent = tstS.buf === '' ? '0' : tstS.buf; v.className = tstS.buf === '' ? 'e' : ''; } if(x) x.innerHTML = tst_extra(); if(e) e.textContent = '';
 }
 function tst_ok(){
-  const D = ck_service(), c = ck_cook(ck_who) || { name:ck_empName(ck_who), poste:'' }, v = ck_num(tstS.buf);
+  const D = ck_service(), c = tst_me(), v = ck_num(tstS.buf);
   if(v === null){ tstS.err = 'Indique un poids, ou 0 s’il n’y en a pas.'; return ck_render(); }
   if(tstS.v === 'bin'){ tst_put(D, { k:'fin', c:String(ck_who), n:c.name, p:c.poste, f:{ [tstS.bin]:v } }); tstS = { v:'bacs', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; return ck_render(); }
   const O = TST_OPS[tstS.op], st = O.steps[tstS.st];
@@ -9906,14 +9909,14 @@ function tst_ok(){
   tst_put(D, { k:tstS.op, c:String(ck_who), n:c.name, p:c.poste, x:tstS.vals.x || '', f });
   tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render();
 }
-function tst_end(){ const c = ck_cook(ck_who) || { name:ck_empName(ck_who), poste:'' }; tst_put(ck_service(), { k:'end', c:String(ck_who), n:c.name, p:c.poste, f:{} }); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); }
+function tst_end(){ const c = tst_me(); tst_put(ck_service(), { k:'end', c:String(ck_who), n:c.name, p:c.poste, f:{} }); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); }
 const tst_kp = ()=>['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'del'].map(k=>`<button onclick="tst_key('${k}')">${k === 'del' ? '⌫' : k}</button>`).join('');
 function tst_keyScreen(title, unit, sub){
   const b = tstS.buf;
   return `<b class="ts-ti">${esc(title)}</b>${sub ? `<div class="ts-sb">${esc(sub)}</div>` : ''}<div class="ts-disp"><b id="ts-val" class="${b === '' ? 'e' : ''}">${esc(b === '' ? '0' : b)}</b><span>${esc(unit)}</span></div><div class="ts-ex" id="ts-ex">${tst_extra()}</div><div class="ts-er" id="ts-er">${esc(tstS.err)}</div><div class="ts-kp" dir="ltr">${tst_kp()}</div>`;
 }
 function tst_html(){
-  const code = ck_who, c = ck_cook(code) || { name:ck_empName(code), poste:'' }, D = ck_service();
+  const code = ck_who, c = tst_me(), D = ck_service();
   const top = `<div class="ck-top"><button class="ck-btn" onclick="tst_back()">‹ Retour</button><div class="ck-tools"><span class="ck-pill">Test · ${esc(c.name)}${c.poste ? ' · ' + esc(c.poste) : ''}</span></div></div>`;
   let h = '';
   if(tstS.v === 'op'){
@@ -9975,12 +9978,13 @@ function tst_adminHtml(){
   const head = !C.ev.length ? { c:'ne', t:'Aucune saisie pour cette journée.', s:'' } : bad.length ? { c:bad[0].k === 'ko' ? 'ko' : 'wa', t:bad.length + ' écart' + (bad.length > 1 ? 's' : '') + ' à regarder', s:'L’écart le plus important est à l’étape « ' + bad[0].t.replace(/^\S+ · /, '') + ' » : ' + bad[0].r + '.' } : any ? { c:'ok', t:'Tout est dans les marges.', s:'Aucun écart sur les étapes saisies.' } : { c:'ne', t:'Pas assez de saisies pour contrôler.', s:'' };
   const dot = { ok:'#1f8a52', wa:'#c77700', ko:'#d93636', no:'#aaa', me:'#2f6fe0' };
   const ctl = rows.map(r=>`<div class="tb-r ${r.k}"><i style="color:${dot[r.k]}">●</i><div><b>${esc(r.t)}</b><small>${esc(r.s)}</small></div><b class="tb-v" style="color:${dot[r.k]}">${esc(r.r)}</b></div>`).join('');
-  const fins = Object.keys(C.F.by).map(code=>{ const c = ck_cook(code) || { poste:'' }; const bs = (TST_BINS[c.poste] || []).filter(b=>C.F.by[code][b[0]] !== undefined).map(b=>b[1] + ' ' + ck_fmt(C.F.by[code][b[0]])); return `<div class="tb-fn"><b>${esc(ck_empName(code))}</b> · ${esc(bs.join(' · ') || '—')}</div>`; }).join('');
+  const fins = Object.keys(C.F.by).map(code=>{ const c = { poste:((C.ev.find(e=>e.k === 'fin' && e.c === code)) || {}).p || (ck_cook(code) || {}).poste || '' }; const bs = (TST_BINS[c.poste] || []).filter(b=>C.F.by[code][b[0]] !== undefined).map(b=>b[1] + ' ' + ck_fmt(C.F.by[code][b[0]])); return `<div class="tb-fn"><b>${esc(ck_empName(code))}</b> · ${esc(bs.join(' · ') || '—')}</div>`; }).join('');
   const cooks = Array.from(new Set(C.ev.map(e=>e.c)));
   const chips = cooks.length ? `<div class="tb-ch"><button class="ck-btn sm ${tstF === '' ? 'on' : ''}" onclick="tstF='';ck_render()">Tous</button>${cooks.map(c=>`<button class="ck-btn sm ${tstF === c ? 'on' : ''}" onclick="tstF=${ck_a(c)};ck_render()">${esc(ck_empName(c))}</button>`).join('')}</div>` : '';
   const hist = C.ev.filter(e=>!tstF || e.c === tstF).map(e=>`<div class="tb-h"><span class="ts-hm">${esc(ck_hm(e.at))}</span><span><b>${esc(e.n || ck_empName(e.c))}</b>${e.p ? ' · ' + esc(e.p) : ''}<small>${esc(tst_text(e))}</small></span><button aria-label="Supprimer" onclick="tst_admDel(${ck_a(D)},${ck_a(e.id)})">✕</button></div>`).join('');
   const cf = (k, lab, v, un)=>`<label class="tb-cf"><span>${esc(lab)}</span><input inputmode="decimal" value="${v === null ? '' : esc(ck_fmt(v))}" placeholder="à mesurer" onchange="tst_setCfg(${ck_a(k)},this.value)"><em>${esc(un)}</em></label>`;
-  return `${nav}<div class="tb"><div class="tb-hd ${head.c}"><b>${esc(head.t)}</b>${head.s ? `<div>${esc(head.s)}</div>` : ''}</div><div class="tb-box">${ctl}</div>${fins ? `<div class="tb-box tb-pad"><b>Fin de service</b>${fins}</div>` : ''}<div class="tb-box tb-pad"><b>Historique par cuisinier</b>${chips}${hist || '<div class="tb-sb">Aucune saisie.</div>'}</div><div class="tb-box tb-pad"><b>Réglages du test</b><div class="tb-sb">Les rendements sont mesurés d’abord. Quand tu les connais, saisis-les ici : l’écart se calcule par rapport à eux.</div>${cf('dc', 'Rendement de découpe de référence', cfg.dc, '%')}${cf('fr', 'Rendement de friture de référence', cfg.fr, '%')}${cf('tol', 'Tolérance', cfg.tol, 'points')}${cf('nem', 'Poulet par nem', cfg.nem, 'g')}${cf('gy', 'Poulet par gyoza', cfg.gy, 'g')}</div></div>`;
+  const tryBox = `<div class="tb-box tb-pad"><b>Essayer l’écran du cuisinier</b><div class="tb-sb">Ce test n’est visible que pour toi. Tes saisies d’essai restent dans le Test (tu peux les supprimer dans l’historique).</div><div class="tb-ch"><button class="ck-btn" onclick="tst_try('Wok')">Essayer comme Wok</button><button class="ck-btn" onclick="tst_try('Sushi')">Essayer comme Sushi</button></div></div>`;
+  return `${nav}<div class="tb">${tryBox}<div class="tb-hd ${head.c}"><b>${esc(head.t)}</b>${head.s ? `<div>${esc(head.s)}</div>` : ''}</div><div class="tb-box">${ctl}</div>${fins ? `<div class="tb-box tb-pad"><b>Fin de service</b>${fins}</div>` : ''}<div class="tb-box tb-pad"><b>Historique par cuisinier</b>${chips}${hist || '<div class="tb-sb">Aucune saisie.</div>'}</div><div class="tb-box tb-pad"><b>Réglages du test</b><div class="tb-sb">Les rendements sont mesurés d’abord. Quand tu les connais, saisis-les ici : l’écart se calcule par rapport à eux.</div>${cf('dc', 'Rendement de découpe de référence', cfg.dc, '%')}${cf('fr', 'Rendement de friture de référence', cfg.fr, '%')}${cf('tol', 'Tolérance', cfg.tol, 'points')}${cf('nem', 'Poulet par nem', cfg.nem, 'g')}${cf('gy', 'Poulet par gyoza', cfg.gy, 'g')}</div></div>`;
 }
 function rf_tog(id){ rf_open = rf_open === id ? '' : id; rf_det = ''; ck_render(); }
 function rf_detTog(id){ rf_det = rf_det === id ? '' : id; sxe = null; sxErr = ''; ckc = null; ckcErr = ''; ck_render(); }
