@@ -1108,6 +1108,7 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     #module-cuisine .ts-ti{display:block;font-size:22px;font-weight:500;margin:2px 0 2px;color:#EAEDE9;}#module-cuisine .ts-sb{font-size:13px;color:#8B958F;margin:0 0 12px;}#module-cuisine .ts-ch{display:flex;flex-direction:column;gap:10px;}
     #module-cuisine .ts button.ts-b{min-height:58px;border:1px solid #262E29;border-radius:14px;background:#151A17;color:#EAEDE9;font-size:16px;font-weight:500;padding:0 16px;text-align:start;cursor:pointer;width:100%;}#module-cuisine .ts button.ts-b.dk{background:#EAEDE9;border-color:#EAEDE9;color:#0B0F0D;}
     #module-cuisine .ts button.ts-ok{width:100%;min-height:54px;margin-top:12px;border:0;border-radius:14px;background:#EAEDE9;color:#0B0F0D;font-size:17px;font-weight:500;cursor:pointer;}
+    #module-cuisine .ts button.ts-op{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;padding:10px 12px;background:#151A17;border:1px solid #262E29;border-radius:14px;color:#EAEDE9;text-align:start;cursor:pointer;}#module-cuisine .ts button.ts-op.fin{border-color:#3a5a45;}#module-cuisine .ts-op .ic{flex:none;width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);background:color-mix(in srgb,var(--fam) 16%,transparent);color:var(--fam);}#module-cuisine .ts-op .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}#module-cuisine .ts-op .tx b{font-size:16px;font-weight:500;}#module-cuisine .ts-op .tx small{font-size:12px;color:#8B958F;}#module-cuisine .ts-op .cv{flex:none;color:#8B958F;display:flex;}#module-cuisine [dir=rtl] .ts-cv{transform:scaleX(-1);}
     #module-cuisine .ts-pg{display:flex;gap:4px;margin-bottom:12px;}#module-cuisine .ts-pg i{flex:1;height:5px;border-radius:3px;background:#262E29;}#module-cuisine .ts-pg i.d{background:#9FD49A;}#module-cuisine .ts-pg i.a{background:var(--fam);}
     #module-cuisine .ts-disp{background:#151A17;border:1.5px solid var(--fam);border-radius:16px;min-height:88px;display:flex;align-items:center;justify-content:center;gap:8px;font-family:'IBM Plex Mono',monospace;font-size:40px;font-weight:500;direction:ltr;}#module-cuisine .ts-disp b{color:var(--fam);font-weight:500;}#module-cuisine .ts-disp b.e{color:#5b655f;}#module-cuisine .ts-disp span{font-family:'Inter',sans-serif;font-size:15px;color:#8B958F;font-weight:400;}
     #module-cuisine .ts-ex{min-height:22px;font-size:14px;color:#8B958F;margin-top:10px;}#module-cuisine .ts-ex:not(:empty){border:1px dashed #3a4540;border-radius:12px;padding:9px 12px;}#module-cuisine .ts-ex b{color:#EAEDE9;font-weight:500;}#module-cuisine .ts-er{min-height:18px;font-size:14px;color:#FF8A7A;margin-top:6px;}
@@ -1341,7 +1342,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261202-1300';
+const APP_VERSION = '20261202-1330';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -10294,6 +10295,17 @@ const TST_T = {
   tl_pn:['Nem pré-cuit', 'Pre-cooked nem', 'نيم مطبوخ مسبقًا'],
   tl_br:['Poulet brut', 'Raw chicken', 'الدجاج الخام'], tl_bdS:['Boudin cru', 'Raw boudin', 'شريحة نيّئة'], tl_bk:['Boudin cuit', 'Cooked boudin', 'شريحة مطبوخة'],
   gr_far:['Farces', 'Fillings', 'الحشوات'], gr_qua:['Qualité', 'Quality', 'الجودة'], gr_pie:['Pièces', 'Pieces', 'القطع'], gr_cru:['Cru', 'Raw', 'نيّئ'], gr_cui:['Cuit', 'Cooked', 'مطبوخ'],
+  gr_bac:['Bac et boudins', 'Bin and boudins', 'الحوض والشرائح'],
+  sb_fin:['Je touche une case, je pèse ou je compte.', 'I tap a box, then weigh or count.', 'ألمس الخانة ثم أزن أو أعدّ.'],
+  e_fin:['Indique une valeur pour chaque case, ou 0 si le bac est vide.', 'Enter a value for every box, or 0 if the bin is empty.', 'أدخل قيمة لكل خانة، أو 0 إذا كان الحوض فارغًا.'],
+  okEnd:['Valider et terminer mon service', 'Confirm and finish my service', 'تأكيد وإنهاء خدمتي'],
+  opd_dc:['Brut pris, boudins obtenus', 'Raw taken, boudins obtained', 'الخام المأخوذ والشرائح الناتجة'],
+  opd_bh:['Poids de poulet brut', 'Weight of raw chicken', 'وزن الدجاج الخام'],
+  opd_fr:['Pesée des boudins cuits', 'Cooked boudins weighed', 'وزن الشرائح المطبوخة'],
+  opd_fa:['Nems et gyoza', 'Nems and gyoza', 'النيم والغيوزا'],
+  opd_pe:['Ce que j’ai jeté ou perdu', 'What I threw away or lost', 'ما رميتُه أو فقدتُه'],
+  opd_fin:['Peser mes bacs et terminer', 'Weigh my bins and finish', 'وزن أحواضي وإنهاء الخدمة'],
+  opd_fin2:['Service terminé · modifier mes pesées', 'Service finished · edit my weights', 'الخدمة منتهية · تعديل أوزاني'],
   confirmDel:['Supprimer cette saisie ?', 'Delete this entry?', 'حذف هذا الإدخال؟']
 };
 function tsT(k, v){ const t = TST_T[k] || [k, k, k]; return String(t[tst_lang === 'en' ? 1 : tst_lang === 'ar' ? 2 : 0]).replace(/\{(\w+)\}/g, (m, x)=>v && v[x] !== undefined ? v[x] : m); }
@@ -10317,7 +10329,21 @@ const TST_MULTI = {
   peSushi:{ ti:'ti_pe', sb:'sb_pe', all:false, f:[['br', 'tl_br', 'g', 'cru'], ['bd', 'tl_bdS', 'g', 'cru'], ['bk', 'tl_bk', 'g', 'cui']] }
 };
 /* familles de couleurs : farces = ambre, qualité = corail, pièces = vert, cru = bleu, cuit = orange */
-const TST_GR = { far:['gr_far', '#F5CB6B'], qua:['gr_qua', '#FFB4A8'], pie:['gr_pie', '#9FD49A'], cru:['gr_cru', '#8AB4F8'], cui:['gr_cui', '#F5A66B'] };
+const TST_FIN = {
+  Wok:[['fn', 'bin_fn', 'g', 'far'], ['fg', 'bin_fg', 'g', 'far'], ['bac', 'bin_bac', 'g', 'bac'], ['bw', 'bin_bw', 'g', 'bac'], ['pn', 'bin_pn', 'pièces', 'pie']],
+  Sushi:[['br', 'bin_br', 'g', 'cru'], ['bn', 'bin_bn', 'g', 'cru'], ['bc', 'bin_bc', 'g', 'cui']]
+};
+const TST_ICP = {
+  dc:'<path d="M7 17m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M17 17m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M9.15 14.85l8.85 -10.85"/><path d="M6 4l8.85 10.85"/>',
+  bh:'<path d="M7 20l10 0"/><path d="M6 6l6 -1l6 1"/><path d="M12 3l0 17"/><path d="M9 12l-3 -6l-3 6a3 3 0 0 0 6 0"/><path d="M21 12l-3 -6l-3 6a3 3 0 0 0 6 0"/>',
+  fr:'<path d="M12 12c2 -2.96 0 -7 -1 -8c0 3.038 -1.773 4.741 -3 6c-1.226 1.26 -2 3.24 -2 5a6 6 0 1 0 12 0c0 -1.532 -1.056 -3.94 -2 -5c-1.786 3 -2.791 3 -4 2z"/>',
+  fa:'<path d="M4 12h16a8 8 0 0 1 -16 0"/><path d="M9 4v3"/><path d="M12 3v4"/><path d="M15 4v3"/>',
+  pe:'<path d="M4 7l16 0"/><path d="M10 11l0 6"/><path d="M14 11l0 6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12"/><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3"/>',
+  fin:'<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M9 12l2 2l4 -4"/>',
+  cv:'<path d="M9 6l6 6l-6 6"/>'
+};
+const tstIc = (k, z)=>`<svg width="${z || 24}" height="${z || 24}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TST_ICP[k]}</svg>`;
+const TST_GR = { bac:['gr_bac', '#8AB4F8'], far:['gr_far', '#F5CB6B'], qua:['gr_qua', '#FFB4A8'], pie:['gr_pie', '#9FD49A'], cru:['gr_cru', '#8AB4F8'], cui:['gr_cui', '#F5A66B'] };
 const TST_OFAM = { dc:'#8AB4F8', bh:'#8AB4F8', fr:'#F5A66B', fa:'#F5CB6B', pe:'#FFB4A8' }, TST_BFAM = { bac:'#FFB4A8', fn:'#F5CB6B', fg:'#F5CB6B', pn:'#9FD49A', bw:'#8AB4F8', br:'#8AB4F8', bn:'#8AB4F8', bc:'#F5A66B' };
 const TST = { un:[], key:'', docs:{} };
 let tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }, tstF = '';
@@ -10371,10 +10397,14 @@ function tst_tileHtml(me){ return ''; }   // le test n’est pas proposé aux cu
 function tst_open(){ tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_view = 'tst'; ck_render(); }
 function tst_back(){ if(tstS.v !== 'home'){ tstS = { v:(tstS.v === 'bin' ? 'bacs' : 'home'), op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); return; } if(tstAdm){ tstAdm = false; tstP = ''; ck_who = null; ck_view = 'admin'; ck_tab = 'test'; ck_syncSub(); ck_render(); return; } ck_view = 'tiles'; ck_render(); }
 function tst_op(op){
-  if(op === 'fa' || op === 'pe'){ tstS = { v:'multi', op, st:0, vals:{}, buf:'', err:'', bin:'', bufs:[], cur:0 }; return ck_render(); }
+  if(op === 'fa' || op === 'pe' || op === 'fin'){
+    tstS = { v:'multi', op, st:0, vals:{}, buf:'', err:'', bin:'', bufs:[], cur:0, fresh:[] };
+    if(op === 'fin'){ const M = tst_mdef(), mine = tst_calc(ck_service()).F.by[String(ck_who)] || {}; M.f.forEach((f, i)=>{ if(mine[f[0]] !== undefined){ tstS.bufs[i] = String(mine[f[0]]).replace('.', ','); tstS.fresh[i] = true; } }); }   // pesées déjà saisies : pré-remplies, la 1re frappe sur une case les remplace
+    return ck_render();
+  }
   tstS = { v:'op', op, st:TST_OPS[op].choice ? -1 : 0, vals:{}, buf:'', err:'', bin:'' }; ck_render();
 }
-function tst_mdef(){ return tstS.op === 'fa' ? TST_MULTI.fa : TST_MULTI[tst_me().poste === 'Sushi' ? 'peSushi' : 'peWok']; }
+function tst_mdef(){ if(tstS.op === 'fin') return { ti:'endSvc', sb:'sb_fin', all:true, fin:true, f:TST_FIN[tst_me().poste === 'Sushi' ? 'Sushi' : 'Wok'] }; return tstS.op === 'fa' ? TST_MULTI.fa : TST_MULTI[tst_me().poste === 'Sushi' ? 'peSushi' : 'peWok']; }
 function tst_mcur(i){ tstS.cur = i; tstS.err = ''; ck_render(); }
 function tst_mextra(){   // bac à haché calculé, mis à jour pendant la saisie (farces et perte du bac)
   if(tstS.op !== 'fa') return '';
@@ -10387,7 +10417,8 @@ function tst_mextra(){   // bac à haché calculé, mis à jour pendant la saisi
 }
 function tst_mok(){
   const D = ck_service(), c = tst_me(), M = tst_mdef(), vals = M.f.map((f, i)=>ck_num(tstS.bufs[i] || ''));
-  if(M.all){ const e = vals.findIndex(v=>v === null); if(e >= 0){ tstS.cur = e; tstS.err = tsT('e_two'); return ck_render(); } }
+  if(M.all){ const e = vals.findIndex(v=>v === null); if(e >= 0){ tstS.cur = e; tstS.err = tsT(M.fin ? 'e_fin' : 'e_two'); return ck_render(); } }
+  if(M.fin){ const f = {}; M.f.forEach((x, i)=>{ f[x[0]] = vals[i]; }); tst_putMany(D, [{ k:'fin', c:String(ck_who), n:c.name, p:c.poste, f }, { k:'end', c:String(ck_who), n:c.name, p:c.poste, f:{} }]); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; return ck_render(); }
   if(!vals.some(v=>v !== null && v > 0)){ tstS.err = tsT(M.all ? 'e_one' : 'e_loss'); return ck_render(); }
   const evs = []; M.f.forEach((f, i)=>{ if(vals[i] !== null && vals[i] > 0) evs.push({ k:tstS.op, c:String(ck_who), n:c.name, p:c.poste, x:f[0], f:{ q:vals[i] } }); });
   tst_putMany(D, evs); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render();
@@ -10402,6 +10433,7 @@ function tst_extra(){
 }
 function tst_key(k){
   const M = tstS.v === 'multi', fld = M ? tst_mdef().f[tstS.cur] : null; let b = M ? (tstS.bufs[tstS.cur] || '') : tstS.buf;
+  if(M && tstS.fresh && tstS.fresh[tstS.cur]){ tstS.fresh[tstS.cur] = false; if(k !== 'del') b = ''; }
   if(k === 'del') b = b.slice(0, -1); else if(k === ','){ if(!(fld && fld[2] === 'pièces') && b.indexOf(',') < 0) b += b === '' ? '0,' : ','; } else if(b.length < 7) b += k;
   if(M) tstS.bufs[tstS.cur] = b; else tstS.buf = b;
   tstS.err = ''; const e = document.getElementById('ts-er'); if(e) e.textContent = '';
@@ -10443,7 +10475,7 @@ function tst_html(){
     let gp = '', gh = '';
     const tile = (f, i)=>{ const b = tstS.bufs[i] || ''; return `<button class="ts-fl ${tstS.cur === i ? 'a' : ''}" onclick="tst_mcur(${i})"><span>${esc(tsT(f[1]))}</span><span><b id="tm-v${i}" class="${b === '' ? 'e' : ''}">${esc(b === '' ? '0' : b)}</b><em>${esc(tsU(f[2]))}</em></span></button>`; };
     M.f.forEach((f, i)=>{ if(f[3] !== gp){ if(gh) gh += '</div>'; gp = f[3]; gh += `<div style="--fam:${TST_GR[gp][1]}"><div class="ts-gh">${esc(tsT(TST_GR[gp][0]))}</div><div class="ts-g2">`; } gh += tile(f, i); });
-    h = `<b class="ts-ti">${esc(tsT(M.ti))}</b><div class="ts-sb">${esc(tsT(M.sb))}</div>` + gh + `</div></div><div class="ts-ex" id="ts-ex">${tst_mextra()}</div><div class="ts-er" id="ts-er">${esc(tstS.err)}</div><div class="ts-kp" dir="ltr">${tst_kp()}</div><button class="ts-ok" onclick="tst_mok()">${esc(tsT('ok'))}</button>`;
+    h = `<b class="ts-ti">${esc(tsT(M.ti))}</b><div class="ts-sb">${esc(tsT(M.sb))}</div>` + gh + `</div></div><div class="ts-ex" id="ts-ex">${tst_mextra()}</div><div class="ts-er" id="ts-er">${esc(tstS.err)}</div><div class="ts-kp" dir="ltr">${tst_kp()}</div><button class="ts-ok" onclick="tst_mok()">${esc(tsT(M.fin ? 'okEnd' : 'ok'))}</button>`;
   } else if(tstS.v === 'bin'){
     const b = (TST_BINS[c.poste] || []).find(x=>x[0] === tstS.bin) || [tstS.bin, '', 'g'];
     h = tst_keyScreen(b[1] ? tsT(b[1]) : '', tsU(b[2]), tsT('endSvc'), TST_BFAM[b[0]]) + `<button class="ts-ok" onclick="tst_ok()">${esc(tsT('ok'))}</button>`;
@@ -10453,7 +10485,9 @@ function tst_html(){
   } else {
     const C = tst_calc(D), ops = Object.keys(TST_OPS).filter(k=>TST_OPS[k].ps.indexOf(c.poste) >= 0);
     const mine = C.ev.filter(e=>e.c === String(code));
-    h = `<div class="ts-sb">${esc(tsT('svcOf', { d:ck_frDate(D) }))}</div><b class="ts-ti">${esc(tsT('whatDid'))}</b><div class="ts-ch">${ops.map(k=>`<button class="ts-b" onclick="tst_op(${ck_a(k)})">${esc(tsT(TST_OPS[k].lab))}</button>`).join('')}<button class="ts-b dk" onclick="tst_goBacs()">${esc(tsT('endSvc'))}</button></div>`
+    const ended = C.ev.some(e=>e.k === 'end' && e.c === String(code));
+    const row = (k, fam, lab, sub, act)=>`<button class="ts-op ${k === 'fin' ? 'fin' : ''}" style="--fam:${fam}" onclick="${act}"><span class="ic">${tstIc(k)}</span><span class="tx"><b>${esc(lab)}</b><small>${esc(sub)}</small></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button>`;
+    h = `<div class="ts-sb">${esc(tsT('svcOf', { d:ck_frDate(D) }))}</div><b class="ts-ti">${esc(tsT('whatDid'))}</b><div class="ts-ch">${ops.map(k=>row(k, TST_OFAM[k], tsT(TST_OPS[k].lab), tsT('opd_' + k), 'tst_op(' + ck_a(k).replace(/"/g, '&quot;') + ')')).join('')}${row('fin', '#9FD49A', tsT('endSvc'), tsT(ended ? 'opd_fin2' : 'opd_fin'), 'tst_op(&quot;fin&quot;)')}</div>`
       + (c.poste === 'Wok' && (C.bacDispo > 0 || C.faN + C.faG > 0) ? `<div class="ts-in">${tsT('bacCalc', { a:esc(ck_fmt(Math.max(0, C.bacAtt))) })}</div>` : '')
       + `<div class="ts-hs"><b>${esc(tsT('mine'))}</b>${mine.length ? mine.slice().reverse().map(e=>`<div class="ts-hl"><span class="ts-hm">${esc(ck_hm(e.at))}</span><span>${esc(tst_text(e))}</span><button aria-label="${esc(tsT('del'))}" onclick="tst_del(${ck_a(D)},${ck_a(e.id)})">✕</button></div>`).join('') : `<div class="ts-sb">${esc(tsT('nothing'))}</div>`}</div>`;
   }
