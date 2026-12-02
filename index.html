@@ -1334,7 +1334,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261201-2310';
+const APP_VERSION = '20261202-0900';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -1455,6 +1455,7 @@ function applySession(userDoc){
   buildModuleTabs();
   showModule(PAIE_LINK && hasAccess('paie') ? 'paie' : 'home'); // lien « ?paie » : arrivée directe sur la fiche
   if(session.isAdmin){ uu_subscribeUsers(); }
+  try{ ca_startSync(); }catch(e){ console.warn('Caisse :', e); }   // seulement si l'utilisateur a le droit de la Caisse
   try{ if(hasAccess('restopro')){ rp_watchMeta(); rp_requestSync(); } }catch(e){ console.warn('CA Resto Pro :', e); }
 }
 
@@ -1748,7 +1749,7 @@ function showModule(name){
   if(name==='home') renderHome();
   if(name==='cuisine' && typeof ck_show==='function') ck_show();
   if(name==='users'){ if(typeof pt_start==='function') pt_start(); uu_render(); uu_fillNewEmp(); }
-  if(name==='caisse' && typeof ca_render==='function') ca_render();
+  if(name==='caisse'){ if(typeof ca_startSync==='function') ca_startSync(); if(typeof ca_render==='function') ca_render(); }
   if(name==='depenses'){ if(typeof dp_start==='function') dp_start(); if(typeof dp_render==='function') dp_render(); }
   if(name==='pointage'){ if(typeof pt_start==='function') pt_start(); if(typeof pt_render==='function') pt_render(); }
   if(name==='restopro'){ if(typeof rp_start==='function') rp_start(); }
@@ -1927,6 +1928,15 @@ function ca_loadSessionForDate(date){
 }
 
 /* ---------------- Firestore sync ---------------- */
+/* Les écoutes Caisse et Retraits ne démarrent que pour un utilisateur qui a le droit de la Caisse (ou un administrateur) :
+   un cuisinier ou un employé sans accès ne lit plus rien ici. Démarrage : à la connexion (applySession) ou à l'ouverture du module. */
+/* ---------- Retraits de caisse → entrées « Caisse » à confirmer (Dépenses) ---------- */
+let ca_retraitDocs = {}, ca_retraitReady = false;
+let ca_syncStarted = false;
+function ca_startSync(){
+  if(ca_syncStarted) return;
+  if(!(typeof hasAccess === 'function' && hasAccess('caisse'))) return;
+  ca_syncStarted = true;
 ca_caisseCol.onSnapshot((snap)=>{
   const next = {};
   snap.forEach(doc=>{ next[doc.id] = doc.data(); });
@@ -1949,15 +1959,14 @@ ca_caisseCol.onSnapshot((snap)=>{
   console.error(err);
   ca_setSyncLabel('⚠ Hors ligne / erreur de connexion');
 });
-
-/* ---------- Retraits de caisse → entrées « Caisse » à confirmer (Dépenses) ---------- */
-let ca_retraitDocs = {}, ca_retraitReady = false;
 try{
   db.collection('depenses_mouvements').where('source','==','caisse').onSnapshot((snap)=>{
     const o = {}; snap.forEach(d=>{ o[d.id] = { id:d.id, ...d.data() }; });
     ca_retraitDocs = o; ca_retraitReady = true;
   }, (err)=>console.warn('Retraits caisse', err));
 }catch(e){ console.warn(e); }
+}
+
 function ca_retraitId(date, lineId){ return 'caisse_' + date + '_' + lineId; }
 function ca_lineLocked(key, id){
   if(key !== 'sorties') return false;
@@ -2955,9 +2964,57 @@ let pt_renderQueued = false;
 // plusieurs écoutes Firestore répondent presque en même temps au chargement : on ne redessine qu'une fois
 function pt_scheduleRender(){ if(pt_renderQueued) return; pt_renderQueued = true; Promise.resolve().then(()=>{ pt_renderQueued = false; pt_render(); if(activeModule === 'paie' && typeof pa_render === 'function') pa_render(); if(activeModule === 'users' && typeof uu_render === 'function'){ uu_render(); uu_fillNewEmp(); } }); }
 let pa_vues = {};
+/* Employé qui n'a que « Ma fiche de paie » : pas d'écoute en direct de tout le Pointage. Lecture simple (get), une fois,
+   limitée aux entrées de son code (et des codes de son groupe), gardée en mémoire sur le téléphone 15 minutes. */
+const PT_LIGHT_MIN = 15;
+let pt_lightAt = 0, pt_lightBusy = false;
+function pt_isLight(){ return !!(session && !session.isAdmin && !hasAccess('pointage') && session.empCode !== null && session.empCode !== undefined); }
+function pt_lightKey(){ return 'pt-light-' + (session ? session.username : ''); }
+function pt_lightApply(c){
+  pt_events = c.events || []; pt_eventsVersion++; pt_ready.events = true;
+  pt_emp = c.emp || {}; pt_dpRateV = Number(c.dpRate) > 0 ? Number(c.dpRate) : 200; pt_ready.cfg = true;
+  pt_ign = c.ign || { k:{}, c:{} }; pt_ready.ign = true;
+  pt_groups = c.groups || []; pt_ready.groups = true;
+  pt_ovIgn = c.ovIgn || {}; pt_ready.ovIgn = true;
+  pt_anIgn = c.anIgn || { k:{}, before:null }; pt_ready.anIgn = true;
+  pt_clotures = c.clotures || []; pt_ready.clot = true;
+  pt_entries = c.entries || []; pt_ready.entries = true;
+  pt_error = ''; pt_scheduleRender();
+}
+function pt_startLight(force){
+  if(pt_lightBusy) return;
+  if(!force && pt_lightAt && Date.now() - pt_lightAt < PT_LIGHT_MIN * 60000) return;
+  if(!force && !pt_lightAt){   // premier passage depuis l'ouverture de l'appli : la mémoire du téléphone suffit si elle est récente
+    try{ const raw = localStorage.getItem(pt_lightKey()); if(raw){ const c = JSON.parse(raw); if(c && c.at && Date.now() - c.at < PT_LIGHT_MIN * 60000){ pt_lightAt = c.at; pt_lightApply(c); return; } } }catch(e){}
+  }
+  pt_lightBusy = true;
+  const code = session.empCode, out = {};
+  const dd = (doc)=>doc.exists ? (doc.data() || {}) : {};
+  Promise.all([
+    pt_eventsCol.get().then(snap=>{ const list = []; snap.forEach(d=>{ const ev = (d.data() || {}).ev || {}; for(const id in ev){ const e = ev[id]; if(e) list.push({ id, code:Number(e.c), dt:e.t, type:Number(e.y) }); } }); out.events = list; }),
+    pt_configRef.get().then(doc=>{ const d = dd(doc); out.emp = d.emp || {}; out.dpRate = d.dpRate; }),
+    pt_ignoreRef.get().then(doc=>{ const d = dd(doc); out.ign = { k:d.k || {}, c:d.c || {} }; }),
+    pt_groupsRef.get().then(doc=>{ out.groups = doc.exists ? pt_groupsFromDoc(doc.data() || {}) : PT_DEFAULT_GROUPS; }),
+    pt_overlapIgnoreRef.get().then(doc=>{ out.ovIgn = dd(doc).k || {}; }),
+    pt_anIgnRef.get().then(doc=>{ const d = dd(doc); out.anIgn = { k:d.k || {}, before:d.before || null }; }),
+    pt_cloturesCol.get().then(snap=>{ const list = []; snap.forEach(d=>list.push({ id:d.id, ...d.data() })); out.clotures = list; })
+  ]).then(()=>{
+    const codes = new Set([code]); (out.groups || []).forEach(g=>{ if((g || []).map(Number).includes(Number(code))) g.forEach(x=>codes.add(Number(x))); });
+    const vals = []; codes.forEach(c=>{ vals.push(c); vals.push(String(c)); });
+    return pt_entriesCol.where('code', 'in', vals.slice(0, 30)).get();
+  }).then(snap=>{
+    const list = []; snap.forEach(d=>list.push({ id:d.id, ...d.data() })); out.entries = list;
+    out.at = Date.now(); pt_lightAt = out.at; pt_lightBusy = false;
+    try{ localStorage.setItem(pt_lightKey(), JSON.stringify(out)); }catch(e){}
+    pt_lightApply(out);
+  }).catch(err=>{
+    pt_lightBusy = false; console.error(err); pt_error = (err && err.message) || 'Lecture impossible'; pt_render(); if(typeof pa_render === 'function') pa_render();
+  });
+}
 function pt_start(){
-  if(pt_started) return;
+  if(pt_started){ if(pt_isLight()) pt_startLight(); return; }
   pt_started = true;
+  if(pt_isLight()){ pt_loadStartedAt = Date.now(); pt_startLight(); return; }
   if(session && session.isAdmin){ // suivi des consultations de fiche de paie (admin uniquement)
     db.collection('paie_vues').onSnapshot((snap)=>{ const o = {}; snap.forEach(d=>{ o[d.id] = d.data() || {}; }); pa_vues = o; pt_scheduleRender(); }, (err)=>console.error(err));
   }
@@ -4838,7 +4895,7 @@ function pa_render(){
   </div>`;
   pa_logVue(code, r.wk.from);
 }
-setInterval(()=>{ if(activeModule === 'paie') pa_render(); }, 300000); // bascule automatique de semaine si l’écran reste ouvert
+setInterval(()=>{ if(activeModule === 'paie'){ if(pt_isLight()) pt_startLight(); pa_render(); } }, 300000); // bascule automatique de semaine si l’écran reste ouvert
 
 /* ==================== MODULE CARNET — dettes, emprunts & disponible (privé) ==================== */
 /* Visible uniquement par le compte 'soufyane' — jamais par les autres administrateurs.
