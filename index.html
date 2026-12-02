@@ -1110,6 +1110,7 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     #module-cuisine .ts-disp{background:#fff;border:2px solid #2f6fe0;border-radius:14px;min-height:68px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:32px;font-weight:600;}#module-cuisine .ts-disp b.e{color:#bbb;}#module-cuisine .ts-disp span{font-size:15px;color:#777;font-weight:400;}#module-cuisine .ts-ex{min-height:22px;font-size:14px;color:#555;margin-top:8px;}#module-cuisine .ts-er{min-height:18px;font-size:14px;color:#d93636;margin-top:4px;}
     #module-cuisine .ts-kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px;}#module-cuisine .ts-kp button{min-height:56px;background:#fff;border:1px solid #e6e0d6;border-radius:12px;font-size:22px;color:#1d1d1f;cursor:pointer;}
     #module-cuisine .ts-gr{display:grid;grid-template-columns:1fr 1fr;gap:8px;}#module-cuisine .ts-bin{background:#fff;border:1px solid #e6e0d6;border-radius:14px;padding:12px;text-align:left;color:#1d1d1f;cursor:pointer;min-height:92px;}#module-cuisine .ts-bin.ok{border-color:#1f8a52;background:#eef9f2;}#module-cuisine .ts-bin small{display:block;font-size:13px;color:#777;}#module-cuisine .ts-bin b{display:block;font-size:24px;margin:2px 0;}
+    #module-cuisine .ts-fl{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:62px;margin-bottom:8px;background:#fff;border:2px solid #e6e0d6;border-radius:14px;padding:8px 12px;font-size:15px;color:#1d1d1f;text-align:left;cursor:pointer;}#module-cuisine .ts-fl.a{border-color:#2f6fe0;}#module-cuisine .ts-fl b{font-size:28px;font-weight:600;}#module-cuisine .ts-fl b.e{color:#bbb;}#module-cuisine .ts-fl em{font-style:normal;font-size:13px;color:#777;}
     #module-cuisine .ts-in{margin-top:12px;background:#e8f6ee;color:#176b40;border-radius:12px;padding:10px 12px;font-size:15px;}#module-cuisine .ts-hs{margin-top:14px;background:#fff;border:1px solid #e6e0d6;border-radius:14px;padding:10px 12px;}#module-cuisine .ts-hl{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #eee6da;font-size:14px;}#module-cuisine .ts-hl span:nth-child(2){flex:1;}#module-cuisine .ts-hl button,#module-cuisine .tb-h button{border:0;background:none;color:#d93636;font-size:18px;min-width:40px;min-height:40px;cursor:pointer;}
     #module-cuisine .ts-hm{display:inline-block;background:#fff0d6;color:#9a5b00;border-radius:8px;padding:3px 8px;font-size:13px;font-weight:600;flex:none;}
     #module-cuisine .tb{background:#f6f3ee;color:#1d1d1f;border-radius:14px;padding:12px;font-size:16px;margin-top:8px;}#module-cuisine .tb-hd{border-radius:12px;padding:12px 14px;margin-bottom:8px;background:#fff;border:1px solid #e6e0d6;}#module-cuisine .tb-hd.ko{background:#fdeaea;border-color:#d93636;color:#a02727;}#module-cuisine .tb-hd.wa{background:#fff4e0;border-color:#c77700;color:#8a5200;}#module-cuisine .tb-hd.ok{background:#e8f6ee;border-color:#1f8a52;color:#176b40;}#module-cuisine .tb-hd div{font-size:14px;margin-top:2px;}
@@ -1334,7 +1335,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261202-1100';
+const APP_VERSION = '20261202-1140';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -9062,7 +9063,7 @@ const fi_toUnit = (id, g)=>{ const f = stk_unitF(ck_unit(id)); return f ? g / f 
 function fi_slots(id){
   if(ck_kind(id) === 'escalope') return [{ s:id + '|Sushi', lab:'Sushi (crispy)' }, { s:id + '|Wok', lab:'Wok (net)' }];
   if(ck_kind(id) === 'crevette') return [{ s:id, lab:'Sushi (crispy)' }, { s:id + '|Wok', lab:'Wok (net)' }];
-  if(ck_kind(id) === 'poulet') return [{ s:id + '|Nem', lab:'nems' }, { s:id + '|Gyoza', lab:'gyoza' }, { s:id, lab:'ancien : selon le nom du plat' }];
+  if(ck_kind(id) === 'poulet') return [{ s:id + '|Nem', lab:'nems' }, { s:id + '|Gyoza', lab:'gyoza' }, { s:id + '|Wok', lab:'Wok (boudins)' }, { s:id, lab:'ancien : selon le nom du plat' }];
   if(ck_kind(id) === 'gamba') return [{ s:id, lab:'' }, { s:id + '|Nem', lab:'nems' }];
   return [{ s:id, lab:'' }];
 }
@@ -10142,12 +10143,18 @@ function rf_shDel(){
 const TST_OPS = {
   dc:{ lab:'J’ai découpé du poulet', ps:['Sushi', 'Wok'], steps:[['b', 'Poulet brut pris', 'g'], ['n', 'Boudins obtenus après découpe', 'g']] },
   bh:{ lab:'J’ai pris du brut pour le haché', ps:['Wok'], steps:[['q', 'Poulet brut pris pour le haché', 'g']] },
-  fr:{ lab:'J’ai fait frire des boudins', ps:['Sushi'], steps:[['a', 'Boudins mis à frire (après tempura)', 'g'], ['c', 'Boudins cuits pesés', 'g']] },
+  fr:{ lab:'J’ai fait frire des boudins', ps:['Sushi'], steps:[['c', 'Boudins cuits pesés', 'g']] },
   fa:{ lab:'J’ai préparé une farce', ps:['Wok'], choice:[['nem', 'Nems'], ['gyoza', 'Gyoza']], steps:[['q', 'Poulet haché pesé pour cette farce', 'g']] },
   pe:{ lab:'Perte', ps:['Sushi', 'Wok'], choice:[['bac', 'Reste de découpe ou haché'], ['bd', 'Boudins'], ['fn', 'Farce nem'], ['pn', 'Nems (pièces)'], ['fg', 'Farce gyoza']], steps:[['q', 'Quantité perdue', 'g']] }
 };
-const TST_BINS = { Wok:[['bac', 'Bac à haché', 'g'], ['fn', 'Farce nem', 'g'], ['pn', 'Nems restants', 'pièces'], ['fg', 'Farce gyoza', 'g']], Sushi:[['bn', 'Boudins crus restants', 'g'], ['bc', 'Boudins cuits restants', 'g']] };
-const TST_PL = { bac:'Reste de découpe ou haché', bd:'Boudins', fn:'Farce nem', pn:'Nems (pièces)', fg:'Farce gyoza' };
+const TST_BINS = { Wok:[['bac', 'Bac à haché', 'g'], ['fn', 'Farce nem', 'g'], ['pn', 'Nems restants', 'pièces'], ['fg', 'Farce gyoza', 'g'], ['bw', 'Boudins restants', 'g']], Sushi:[['br', 'Poulet brut restant', 'g'], ['bn', 'Boudins crus restants', 'g'], ['bc', 'Boudins cuits restants', 'g']] };
+const TST_PL = { bac:'Qualité ou déchet du bac à haché', bd:'Boudins', fn:'Farce nem', pn:'Nems en pièces, pré cuits', fg:'Farce gyoza', br:'Poulet brut', bk:'Boudin cuit' };
+/* Écrans à saisies multiples : farce (nems + gyoza) et pertes (selon le poste), un clavier commun, une saisie enregistrée par case remplie. */
+const TST_MULTI = {
+  fa:{ ti:'J’ai préparé une farce', sb:'Poulet haché pesé pour chaque farce', all:true, f:[['nem', 'Farce nems', 'g'], ['gyoza', 'Farce gyoza', 'g']] },
+  peWok:{ ti:'Perte', sb:'Ce que j’ai perdu pendant le service', all:false, f:[['fn', 'Perte farce nem', 'g'], ['fg', 'Perte farce gyoza', 'g'], ['pn', 'Perte nem en pièces, pré cuit', 'pièces'], ['bd', 'Perte qualité de son boudin', 'g'], ['bac', 'Perte qualité ou déchet du bac à haché', 'g']] },
+  peSushi:{ ti:'Perte', sb:'Ce que j’ai perdu pendant le service', all:false, f:[['br', 'Perte poulet brut', 'g'], ['bd', 'Perte de son boudin cru', 'g'], ['bk', 'Perte de son boudin cuit', 'g']] }
+};
 const TST = { un:[], key:'', docs:{} };
 let tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }, tstF = '';
 let tstP = '', tstAdm = false;
@@ -10169,26 +10176,28 @@ function tst_sync(){
 function tst_doc(d){ const id = tst_id(d), o = ck_ob[id]; return o ? ck_deepMerge(JSON.parse(JSON.stringify(TST.docs[id] || {})), o.data) : (TST.docs[id] || {}); }
 function tst_evs(d){ const e = tst_doc(d).ev || {}; return Object.keys(e).filter(k=>e[k] && !e[k].del && e[k].k).map(k=>Object.assign({ id:k }, e[k])).sort((a, b)=>String(a.at).localeCompare(String(b.at))); }
 function tst_put(d, ev){ const id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4); ck_write(tst_id(d), { tdate:d, ev:{ [id]:Object.assign({ at:ck_nowIso(), del:false }, ev) } }); }
+function tst_putMany(d, list){ const ev = {}, base = 't' + Date.now().toString(36), at = ck_nowIso(); list.forEach((x, i)=>{ ev[base + String.fromCharCode(97 + i) + Math.random().toString(36).slice(2, 4)] = Object.assign({ at, del:false }, x); }); ck_write(tst_id(d), { tdate:d, ev }); }
 function tst_del(d, id){ ck_write(tst_id(d), { tdate:d, ev:{ [id]:{ del:true } } }); ck_render(); }
 function tst_admDel(d, id){ if(!confirm('Supprimer cette saisie ?')) return; tst_del(d, id); }
 function tst_cfg(){ const t = ck_cfg.tst || {}, n = (k, dflt)=>{ const v = Number(t[k]); return v > 0 ? v : dflt; }; return { dc:n('dc', null), fr:n('fr', null), nem:n('nem', 25), gy:n('gy', 15), tol:n('tol', 3) }; }
 function tst_setCfg(k, v){ if(!ck_cfg.tst) ck_cfg.tst = {}; const n = ck_num(v); if(n === null || n <= 0) delete ck_cfg.tst[k]; else ck_cfg.tst[k] = n; ck_cfgSave(); ck_render(); }
 function tst_calc(D){
-  const ev = tst_evs(D), pv = tst_evs(ck_addDays(D, -1)), S = { dcB:0, dcN:0, bh:0, frA:0, frC:0, faN:0, faG:0, pe:{ bac:0, bd:0, fn:0, pn:0, fg:0 } };
+  const ev = tst_evs(D), pv = tst_evs(ck_addDays(D, -1)), S = { dcB:0, dcN:0, dcBs:0, dcNs:0, dcBw:0, dcNw:0, bh:0, frA:0, frC:0, faN:0, faG:0, pe:{ bac:0, bd:0, fn:0, pn:0, fg:0, br:0, bk:0 }, peS:{ bd:0, bk:0, br:0 }, peW:{ bd:0 } };
   ev.forEach(e=>{ const f = e.f || {}, q = Number(f.q) || 0;
-    if(e.k === 'dc'){ S.dcB += Number(f.b) || 0; S.dcN += Number(f.n) || 0; } else if(e.k === 'bh') S.bh += q; else if(e.k === 'fr'){ S.frA += Number(f.a) || 0; S.frC += Number(f.c) || 0; }
-    else if(e.k === 'fa'){ if(e.x === 'nem') S.faN += q; else S.faG += q; } else if(e.k === 'pe' && S.pe[e.x] !== undefined) S.pe[e.x] += q; });
+    if(e.k === 'dc'){ const b = Number(f.b) || 0, n = Number(f.n) || 0; S.dcB += b; S.dcN += n; if(e.p === 'Wok'){ S.dcBw += b; S.dcNw += n; } else { S.dcBs += b; S.dcNs += n; } } else if(e.k === 'bh') S.bh += q; else if(e.k === 'fr'){ S.frA += Number(f.a) || 0; S.frC += Number(f.c) || 0; }
+    else if(e.k === 'fa'){ if(e.x === 'nem') S.faN += q; else S.faG += q; } else if(e.k === 'pe' && S.pe[e.x] !== undefined){ S.pe[e.x] += q; if(e.x === 'bd'){ if(e.p === 'Wok') S.peW.bd += q; else S.peS.bd += q; } else if(e.x === 'br' || e.x === 'bk') S.peS[e.x] += q; } });
   const fin = (list)=>{ const by = {}; list.forEach(e=>{ if(e.k !== 'fin') return; const b = by[e.c] || (by[e.c] = {}); Object.keys(e.f || {}).forEach(k=>{ b[k] = Number(e.f[k]) || 0; }); }); const t = {}, has = {}; Object.keys(by).forEach(c=>Object.keys(by[c]).forEach(k=>{ t[k] = (t[k] || 0) + by[c][k]; has[k] = true; })); return { t, has, by }; };
   const F = fin(ev), V = fin(pv), reste = ck_r(S.dcB - S.dcN), bacDispo = ck_r((V.t.bac || 0) + reste + S.bh), bacAtt = ck_r(bacDispo - S.faN - S.faG - S.pe.bac);
-  return Object.assign(S, { ev, F, V, reste, bacDispo, bacAtt });
+  const frCalc = F.has.bn ? ck_r((V.t.bn || 0) + S.dcNs - S.peS.bd - (F.t.bn || 0)) : null, bwAtt = ck_r((V.t.bw || 0) + S.dcNw - S.peW.bd);   // boudins mis à frire (Sushi) déduits des pesées ; boudins du Wok attendus avant les ventes
+  return Object.assign(S, { ev, F, V, reste, bacDispo, bacAtt, frCalc, bwAtt });
 }
 function tst_text(e){
   const f = e.f || {}, n = (x)=>ck_fmt(Number(x) || 0);
   if(e.k === 'dc') return 'Découpe · brut ' + n(f.b) + ' → boudins ' + n(f.n) + ' (reste ' + n((Number(f.b) || 0) - (Number(f.n) || 0)) + ')';
   if(e.k === 'bh') return 'Brut pris pour le haché · ' + n(f.q);
-  if(e.k === 'fr') return 'Friture · ' + n(f.a) + ' → ' + n(f.c) + ' cuits';
+  if(e.k === 'fr') return 'Friture · ' + (Number(f.a) > 0 ? n(f.a) + ' → ' : '') + n(f.c) + ' cuits';
   if(e.k === 'fa') return 'Farce ' + (e.x === 'nem' ? 'nems' : 'gyoza') + ' · haché ' + n(f.q);
-  if(e.k === 'pe') return 'Perte · ' + (TST_PL[e.x] || '') + ' ' + n(f.q) + (e.x === 'pn' ? ' pièces' : ' g');
+  if(e.k === 'pe'){ const l = e.x === 'bd' ? (e.p === 'Sushi' ? 'Boudin cru' : e.p === 'Wok' ? 'Qualité du boudin' : 'Boudins') : (TST_PL[e.x] || ''); return 'Perte · ' + l + ' ' + n(f.q) + (e.x === 'pn' ? ' pièces' : ' g'); }
   if(e.k === 'fin'){ const bs = (TST_BINS[e.p] || []).filter(b=>f[b[0]] !== undefined).map(b=>b[1] + ' ' + n(f[b[0]])); return 'Fin de service · ' + (bs.join(' · ') || '—'); }
   if(e.k === 'end') return 'Service terminé';
   return e.k;
@@ -10197,7 +10206,27 @@ function tst_text(e){
 function tst_tileHtml(me){ return ''; }   // le test n’est pas proposé aux cuisiniers : il s’essaie depuis l’administration (onglet Test)
 function tst_open(){ tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_view = 'tst'; ck_render(); }
 function tst_back(){ if(tstS.v !== 'home'){ tstS = { v:(tstS.v === 'bin' ? 'bacs' : 'home'), op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); return; } if(tstAdm){ tstAdm = false; tstP = ''; ck_who = null; ck_view = 'admin'; ck_tab = 'test'; ck_syncSub(); ck_render(); return; } ck_view = 'tiles'; ck_render(); }
-function tst_op(op){ tstS = { v:'op', op, st:TST_OPS[op].choice ? -1 : 0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); }
+function tst_op(op){
+  if(op === 'fa' || op === 'pe'){ tstS = { v:'multi', op, st:0, vals:{}, buf:'', err:'', bin:'', bufs:[], cur:0 }; return ck_render(); }
+  tstS = { v:'op', op, st:TST_OPS[op].choice ? -1 : 0, vals:{}, buf:'', err:'', bin:'' }; ck_render();
+}
+function tst_mdef(){ return tstS.op === 'fa' ? TST_MULTI.fa : TST_MULTI[tst_me().poste === 'Sushi' ? 'peSushi' : 'peWok']; }
+function tst_mcur(i){ tstS.cur = i; tstS.err = ''; ck_render(); }
+function tst_mextra(){   // bac à haché calculé, mis à jour pendant la saisie (farces et perte du bac)
+  const M = tst_mdef(), C = tst_calc(ck_service()), n = (i)=>ck_num(tstS.bufs[i] || '') || 0; let use = 0, has = false;
+  M.f.forEach((f, i)=>{ if(f[0] === 'nem' || f[0] === 'gyoza' || f[0] === 'bac'){ use += n(i); has = true; } });
+  if(!has || !(C.bacDispo > 0)) return '';
+  const rest = ck_r(C.bacAtt - use);
+  if(rest < 0) return '<span style="color:#d93636">Tu as saisi plus que le bac ne devrait contenir (' + esc(ck_fmt(Math.max(0, C.bacAtt))) + ' g). Vérifie.</span>';
+  return 'Bac à haché (calculé) : <b>' + esc(ck_fmt(Math.max(0, C.bacAtt))) + ' g</b>' + (use > 0 ? ', après ' + (tstS.op === 'fa' ? 'cette farce' : 'cette perte') + ' : <b>' + esc(ck_fmt(rest)) + ' g</b>' : '');
+}
+function tst_mok(){
+  const D = ck_service(), c = tst_me(), M = tst_mdef(), vals = M.f.map((f, i)=>ck_num(tstS.bufs[i] || ''));
+  if(M.all){ const e = vals.findIndex(v=>v === null); if(e >= 0){ tstS.cur = e; tstS.err = 'Indique un poids pour les deux farces, ou 0 s’il n’y en a pas.'; return ck_render(); } }
+  if(!vals.some(v=>v !== null && v > 0)){ tstS.err = M.all ? 'Indique le poids d’au moins une farce.' : 'Indique au moins une perte. Les cases vides comptent pour 0.'; return ck_render(); }
+  const evs = []; M.f.forEach((f, i)=>{ if(vals[i] !== null && vals[i] > 0) evs.push({ k:tstS.op, c:String(ck_who), n:c.name, p:c.poste, x:f[0], f:{ q:vals[i] } }); });
+  tst_putMany(D, evs); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render();
+}
 function tst_pick(x){ tstS.vals.x = x; tstS.st = 0; tstS.buf = ''; tstS.err = ''; ck_render(); }
 function tst_goBacs(){ tstS = { v:'bacs', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); }
 function tst_binOpen(k){ tstS = { v:'bin', op:'', st:0, vals:{}, buf:'', err:'', bin:k }; ck_render(); }
@@ -10207,9 +10236,13 @@ function tst_extra(){
   return '';
 }
 function tst_key(k){
-  if(k === 'del') tstS.buf = tstS.buf.slice(0, -1); else if(k === ','){ if(tstS.buf.indexOf(',') < 0) tstS.buf += tstS.buf === '' ? '0,' : ','; } else if(tstS.buf.length < 7) tstS.buf += k;
-  tstS.err = ''; const v = document.getElementById('ts-val'), x = document.getElementById('ts-ex'), e = document.getElementById('ts-er');
-  if(v){ v.textContent = tstS.buf === '' ? '0' : tstS.buf; v.className = tstS.buf === '' ? 'e' : ''; } if(x) x.innerHTML = tst_extra(); if(e) e.textContent = '';
+  const M = tstS.v === 'multi', fld = M ? tst_mdef().f[tstS.cur] : null; let b = M ? (tstS.bufs[tstS.cur] || '') : tstS.buf;
+  if(k === 'del') b = b.slice(0, -1); else if(k === ','){ if(!(fld && fld[2] === 'pièces') && b.indexOf(',') < 0) b += b === '' ? '0,' : ','; } else if(b.length < 7) b += k;
+  if(M) tstS.bufs[tstS.cur] = b; else tstS.buf = b;
+  tstS.err = ''; const e = document.getElementById('ts-er'); if(e) e.textContent = '';
+  if(M){ const v = document.getElementById('tm-v' + tstS.cur), x = document.getElementById('ts-ex'); if(v){ v.textContent = b === '' ? '0' : b; v.className = b === '' ? 'e' : ''; } if(x) x.innerHTML = tst_mextra(); return; }
+  const v = document.getElementById('ts-val'), x = document.getElementById('ts-ex');
+  if(v){ v.textContent = tstS.buf === '' ? '0' : tstS.buf; v.className = tstS.buf === '' ? 'e' : ''; } if(x) x.innerHTML = tst_extra();
 }
 function tst_ok(){
   const D = ck_service(), c = tst_me(), v = ck_num(tstS.buf);
@@ -10240,6 +10273,9 @@ function tst_html(){
       const st = O.steps[tstS.st], pn = tstS.op === 'pe' && tstS.vals.x === 'pn', bar = `<div class="ts-pg">${O.steps.map((x, i)=>`<i class="${i < tstS.st ? 'd' : i === tstS.st ? 'a' : ''}"></i>`).join('')}</div>`;
       h = bar + tst_keyScreen(pn ? 'Nombre de pièces perdues' : st[1], pn ? 'pièces' : st[2], O.steps.length > 1 ? 'Étape ' + (tstS.st + 1) + ' sur ' + O.steps.length : (tstS.vals.x ? (O.choice.find(o=>o[0] === tstS.vals.x) || [])[1] : '')) + `<button class="ts-ok" onclick="tst_ok()">${tstS.st < O.steps.length - 1 ? 'Suivant' : 'Valider'}</button>`;
     }
+  } else if(tstS.v === 'multi'){
+    const M = tst_mdef();
+    h = `<b class="ts-ti">${esc(M.ti)}</b><div class="ts-sb">${esc(M.sb)}</div>` + M.f.map((f, i)=>{ const b = tstS.bufs[i] || ''; return `<button class="ts-fl ${tstS.cur === i ? 'a' : ''}" onclick="tst_mcur(${i})"><span>${esc(f[1])}</span><span><b id="tm-v${i}" class="${b === '' ? 'e' : ''}">${esc(b === '' ? '0' : b)}</b> <em>${esc(f[2])}</em></span></button>`; }).join('') + `<div class="ts-ex" id="ts-ex">${tst_mextra()}</div><div class="ts-er" id="ts-er">${esc(tstS.err)}</div><div class="ts-kp" dir="ltr">${tst_kp()}</div><button class="ts-ok" onclick="tst_mok()">Valider</button>`;
   } else if(tstS.v === 'bin'){
     const b = (TST_BINS[c.poste] || []).find(x=>x[0] === tstS.bin) || [tstS.bin, '', 'g'];
     h = tst_keyScreen(b[1], b[2], 'Fin de service') + `<button class="ts-ok" onclick="tst_ok()">Valider</button>`;
@@ -10269,12 +10305,22 @@ function tst_adminHtml(){
     if(ref === null) return rows.push({ k:'me', t:title, s:sub + ' · rendement à mesurer', r:ck_fmt(r) + ' %' });
     const d = Math.abs(r - ref); rows.push({ k:d <= cfg.tol ? 'ok' : d <= cfg.tol * 2 ? 'wa' : 'ko', t:title, s:sub + ' · référence ' + ck_fmt(ref) + ' %', r:ck_fmt(r) + ' %', gap:ck_r(r - ref) });
   };
+  if(C.F.has.br){ const bs = ck_r(C.dcBs + C.pe.br + C.F.t.br - (C.V.t.br || 0)); rows.push({ k:'me', t:'0 · Brut sorti du frigo (Sushi)', s:'coupé ' + ck_fmt(C.dcBs) + ' + perdu ' + ck_fmt(C.pe.br) + ' + restant ' + ck_fmt(C.F.t.br) + ' − restant d’hier ' + ck_fmt(ck_r(C.V.t.br || 0)), r:ck_fmt(bs) + ' g' }); }
   yld(C.dcN, C.dcB, cfg.dc, '1 · Découpe', ck_fmt(C.dcB) + ' pris − ' + ck_fmt(C.dcN) + ' boudins = ' + ck_fmt(C.reste) + ' de reste');
-  yld(C.frC, C.frA, cfg.fr, '2 · Friture Sushi', ck_fmt(C.frA) + ' → ' + ck_fmt(C.frC) + ' cuits');
+  const frIn = C.frA > 0 ? C.frA : (C.frCalc !== null && C.frCalc > 0 ? C.frCalc : 0);
+  if(C.frC > 0 && C.frA <= 0 && C.frCalc === null) rows.push({ k:'no', t:'2 · Friture Sushi', s:'boudins crus restants pas pesés en fin de service', r:'—' });
+  else yld(C.frC, frIn, cfg.fr, '2 · Friture Sushi', C.frA > 0 ? ck_fmt(C.frA) + ' → ' + ck_fmt(C.frC) + ' cuits' : ck_fmt(ck_r(C.V.t.bn || 0)) + ' veille + ' + ck_fmt(C.dcNs) + ' obtenus' + (C.peS.bd ? ' − ' + ck_fmt(C.peS.bd) + ' perdus' : '') + ' − ' + ck_fmt(ck_r(C.F.t.bn || 0)) + ' restants = ' + ck_fmt(frIn) + ' mis à frire · ' + ck_fmt(C.frC) + ' cuits');
   const bal = (title, sub, att, reel, base, unit)=>{
     if(reel === null) return rows.push({ k:'no', t:title, s:sub + ' · pas compté en fin de service', r:'—' });
     const e = ck_r(reel - att), l = lv(e, base); rows.push({ k:l ? l.k : 'no', t:title, s:sub, r:(e === 0 ? '0' : sg(e) + ck_fmt(Math.abs(e))) + ' ' + unit, e });
   };
+  const hasBw = C.F.has.bw;
+  if((C.V.t.bw || 0) > 0 || C.dcNw > 0 || hasBw){
+    const vW = S ? ck_r(S.g[pid + '|Wok'] || 0) : null, fiW = pid ? Object.keys(fi_all()).some(fk=>{ const ig = fi_ing(fk, D); return !!ig && (Number(ig[pid + '|Wok']) || 0) > 0; }) : false;
+    if(vW === null) rows.push({ k:'no', t:'2b · Boudins Wok', s:'ventes du jour pas encore lues (Resto Pro)', r:'—' });
+    else if(!fiW) rows.push({ k:'no', t:'2b · Boudins Wok', s:'Fiche technique : colonne « Wok » du poulet à remplir', r:'—' });
+    else bal('2b · Boudins Wok', ck_fmt(ck_r(C.V.t.bw || 0)) + ' veille + ' + ck_fmt(C.dcNw) + ' obtenus − ' + ck_fmt(vW) + ' vendus' + (C.peW.bd ? ' − ' + ck_fmt(C.peW.bd) + ' perdus' : '') + (hasBw ? ' · ' + ck_fmt(ck_r(C.F.t.bw)) + ' pesés' : ''), ck_r(C.bwAtt - vW), hasBw ? ck_r(C.F.t.bw) : null, ck_r((C.V.t.bw || 0) + C.dcNw), 'g');
+  }
   const hasBac = C.F.has.bac;
   if(C.bacDispo > 0 || C.faN + C.faG > 0) bal('3 · Bac à haché', 'disponible ' + ck_fmt(C.bacDispo) + ' · utilisé ' + ck_fmt(ck_r(C.faN + C.faG)) + (C.pe.bac ? ' · perdu ' + ck_fmt(C.pe.bac) : ''), C.bacAtt, hasBac ? ck_r(C.F.t.bac) : null, C.bacDispo, 'g'); else rows.push({ k:'no', t:'3 · Bac à haché', s:'Pas de saisie', r:'—' });
   const entN = ck_r((C.V.t.fn || 0) + (C.V.t.pn || 0) * cfg.nem + C.faN);
