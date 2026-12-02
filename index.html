@@ -1348,7 +1348,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261202-1700';
+const APP_VERSION = '20261202-1715';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -9078,6 +9078,7 @@ function fi_slots(id){
   if(ck_kind(id) === 'crevette') return [{ s:id, lab:'Sushi (crispy)' }, { s:id + '|Wok', lab:'Wok (net)' }];
   if(ck_kind(id) === 'poulet') return [{ s:id + '|Nem', lab:'nems' }, { s:id + '|Gyoza', lab:'gyoza' }, { s:id, lab:'ancien : selon le nom du plat' }];
   if(ck_kind(id) === 'gamba') return [{ s:id, lab:'' }, { s:id + '|Nem', lab:'nems' }];
+  if(ck_kind(id) === 'saumon') return [{ s:id, lab:'Sushi (nettoyé)' }, { s:id + '|Wok', lab:'Wok (nettoyé pris)' }];
   if(ck_kind(id) === 'viande') return [{ s:id + '|Gyoza', lab:'gyoza (haché dans la farce)' }, { s:id, lab:'autres plats' }];
   return [{ s:id, lab:'' }];
 }
@@ -9182,7 +9183,7 @@ function fi_sales(D, w, rp){   // rp : ventes d’un autre jour, déjà lues (ra
       const o = out.prods[k] || (out.prods[k] = { name:String(l.n).replace(/\s+/g, ' ').trim(), q:0, miss:false }); o.q += q; out.tot += q;
       const ing = fi_ing(k, D);
       if(ing === null){ out.no += q; o.miss = true; }
-      else { out.ok += q; Object.keys(ing).forEach(sl=>{ out.g[sl] = (out.g[sl] || 0) + q * (Number(ing[sl]) || 0); }); }
+      else { out.ok += q; Object.keys(ing).forEach(sl=>{ const gq = q * (Number(ing[sl]) || 0); out.g[sl] = (out.g[sl] || 0) + gq; if(/\|Wok$/.test(sl) && ck_kind(sl.slice(0, -4)) === 'saumon') out.g[sl.slice(0, -4)] = (out.g[sl.slice(0, -4)] || 0) + gq; }); /* saumon : la ligne Wok compte aussi dans le total du saumon */ }
     });
   });
   return out;
@@ -10252,12 +10253,12 @@ const TST_T = {
   st_bfn:['Farce obtenue', 'Filling made', 'الحشوة الناتجة'],
   x_bfh:['Haché mis : {h} g', 'Mince used: {h} g', 'المفروم المستخدم: {h} غ'],
   x_bfy:['Haché mis {h} g · rendement de la farce : <b>{r} %</b>', 'Mince used {h} g · filling yield: <b>{r} %</b>', 'المفروم المستخدم {h} غ · مردود الحشوة: <b>{r} %</b>'],
-  opd_pb:['Bœuf, haché, farce abîmés', 'Beef, mince, filling spoiled', 'لحم البقر والمفروم والحشوة التالفة'],
+  opd_pb:['Perte bœuf, haché, farce', 'Beef, mince, filling loss', 'خسارة لحم البقر والمفروم والحشوة'],
   opd_finb:['Peser mes restes de bœuf, haché et farce', 'Weigh my beef, mince and filling left', 'وزن المتبقي من لحم البقر والمفروم والحشوة'],
   opd_finb2:['Pesée faite · modifier', 'Weighed · edit', 'تم الوزن · تعديل'],
   endBe:['Fin de service · bœuf', 'End of service · beef', 'نهاية الخدمة · لحم البقر'],
-  tl_eb:['Bœuf abîmé', 'Spoiled beef', 'لحم بقر تالف'], tl_eh:['Viande hachée abîmée', 'Spoiled mince', 'لحم مفروم تالف'], tl_ef:['Farce gyoza abîmée', 'Spoiled gyoza filling', 'حشوة غيوزا تالفة'],
-  pl_eb:['Bœuf abîmé', 'Spoiled beef', 'لحم بقر تالف'], pl_eh:['Haché abîmé', 'Spoiled mince', 'مفروم تالف'], pl_ef:['Farce gyoza abîmée', 'Spoiled gyoza filling', 'حشوة غيوزا تالفة'],
+  tl_eb:['Perte bœuf', 'Beef loss', 'خسارة لحم بقر'], tl_eh:['Perte viande hachée', 'Mince loss', 'خسارة لحم مفروم'], tl_ef:['Perte farce gyoza', 'Gyoza filling loss', 'خسارة حشوة غيوزا'],
+  pl_eb:['Perte bœuf', 'Beef loss', 'خسارة لحم بقر'], pl_eh:['Perte haché', 'Mince loss', 'خسارة مفروم'], pl_ef:['Perte farce gyoza', 'Gyoza filling loss', 'خسارة حشوة غيوزا'],
   bin_xb:['Bœuf restant', 'Beef left', 'لحم البقر المتبقي'], bin_xh:['Viande hachée restante', 'Mince left', 'اللحم المفروم المتبقي'], bin_xf:['Farce gyoza restante', 'Gyoza filling left', 'حشوة الغيوزا المتبقية'],
   gr_boe:['Bœuf', 'Beef', 'لحم البقر'], gr_hac:['Viande hachée', 'Minced meat', 'اللحم المفروم'],
   tx_bp:['Parage · déchet {q} g', 'Trimming · waste {q} g', 'تنظيف · مخلفات {q} غ'],
@@ -10265,7 +10266,7 @@ const TST_T = {
   b1:['B1 · Bœuf', 'B1 · Beef', 'B1 · لحم البقر'],
   b1i:['bœuf pas suivi (Dépenses › Ingrédients)', 'beef not tracked (Expenses › Ingredients)', 'لحم البقر غير متتبَّع (المصروفات › المكوّنات)'],
   b1s:['{v} veille + {a} reçu − {r} restant{w}', '{v} from yesterday + {a} received − {r} left{w}', '{v} من الأمس + {a} مستلم − {r} متبقٍ{w}'],
-  b1t:['brut pris {b} − déchet {d} − abîmé {p} = {n} utilisé · vendu {s}{w}', 'raw taken {b} − waste {d} − spoiled {p} = {n} used · sold {s}{w}', 'خام مأخوذ {b} − مخلفات {d} − تالف {p} = {n} مستخدم · مباع {s}{w}'],
+  b1t:['brut pris {b} − déchet {d} − perte {p} = {n} utilisé · vendu {s}{w}', 'raw taken {b} − waste {d} − loss {p} = {n} used · sold {s}{w}', 'خام مأخوذ {b} − مخلفات {d} − خسارة {p} = {n} مستخدم · مباع {s}{w}'],
   b1f:['Fiche technique : ajouter le bœuf (net) aux plats concernés', 'Technical sheet: add the beef (net) to the dishes concerned', 'البطاقة التقنية: أضف لحم البقر (الصافي) إلى الأطباق المعنية'],
   b2:['B2 · Parage du bœuf', 'B2 · Beef trimming', 'B2 · تنظيف لحم البقر'],
   b2s:['{d} de déchet sur {b} de brut pris', '{d} waste out of {b} raw taken', '{d} مخلفات من {b} خام مأخوذ'],
@@ -10288,46 +10289,58 @@ const TST_T = {
   svcOfS:['Saumon · service du {d}', 'Salmon · service of {d}', 'السلمون · خدمة يوم {d}'],
   sep_need:['Au besoin', 'As needed', 'عند الحاجة'],
   op_sn:['Nettoyage', 'Cleaning', 'التنظيف'],
-  opd_sn:['Pré-net pris, net obtenu', 'Pre-net taken, net made', 'شبه الصافي المأخوذ والصافي الناتج'],
-  st_snp:['Pré-net pris pour le nettoyage', 'Pre-net taken for cleaning', 'شبه الصافي المأخوذ للتنظيف'],
-  st_snn:['Net obtenu', 'Net made', 'الصافي الناتج'],
-  x_snh:['Pré-net pris : {p} g', 'Pre-net taken: {p} g', 'شبه الصافي المأخوذ: {p} غ'],
-  x_snp:['Pré-net pris {p} g · rendement du nettoyage : <b>{r} %</b>', 'Pre-net taken {p} g · cleaning yield: <b>{r} %</b>', 'شبه الصافي المأخوذ {p} غ · مردود التنظيف: <b>{r} %</b>'],
-  opd_ps:['Pré-net ou net abîmé', 'Spoiled pre-net or net', 'شبه الصافي أو الصافي التالف'],
-  opd_fins:['Peser mes restes de pré-net et de net', 'Weigh my pre-net and net left', 'وزن المتبقي من شبه الصافي والصافي'],
+  opd_sn:['Demi-nettoyé pris, nettoyé obtenu', 'Half-cleaned taken, cleaned made', 'نصف المنظَّف المأخوذ والمنظَّف الناتج'],
+  st_snp:['Demi-nettoyé pris pour le nettoyage', 'Half-cleaned taken for cleaning', 'نصف المنظَّف المأخوذ للتنظيف'],
+  st_snn:['Nettoyé obtenu', 'Cleaned made', 'المنظَّف الناتج'],
+  x_snh:['Demi-nettoyé pris : {p} g', 'Half-cleaned taken: {p} g', 'نصف المنظَّف المأخوذ: {p} غ'],
+  x_snp:['Demi-nettoyé pris {p} g · rendement du nettoyage : <b>{r} %</b>', 'Half-cleaned taken {p} g · cleaning yield: <b>{r} %</b>', 'نصف المنظَّف المأخوذ {p} غ · مردود التنظيف: <b>{r} %</b>'],
+  opd_ps:['Perte de demi-nettoyé ou de nettoyé', 'Half-cleaned or cleaned loss', 'خسارة نصف المنظَّف أو المنظَّف'],
+  opd_fins:['Peser mes restes de demi-nettoyé et de nettoyé', 'Weigh my half-cleaned and cleaned left', 'وزن المتبقي من نصف المنظَّف والمنظَّف'],
   opd_fins2:['Pesée faite · modifier', 'Weighed · edit', 'تم الوزن · تعديل'],
   endSa:['Fin de service · saumon', 'End of service · salmon', 'نهاية الخدمة · السلمون'],
   op_sa:['Arrivage', 'Delivery', 'الاستلام'],
-  opd_sa:['Déchet total et pré-net obtenu', 'Total waste and pre-net made', 'إجمالي المخلفات وشبه الصافي الناتج'],
+  opd_sa:['Déchet total et demi-nettoyé obtenu', 'Total waste and half-cleaned made', 'إجمالي المخلفات ونصف المنظَّف الناتج'],
   ti_sa:['Arrivage de saumon', 'Salmon delivery', 'استلام السلمون'],
-  sb_sa:['Déchet total et pré-net pesé', 'Total waste and weighed pre-net', 'إجمالي المخلفات وشبه الصافي الموزون'],
+  sb_sa:['Déchet total et demi-nettoyé pesé', 'Total waste and weighed half-cleaned', 'إجمالي المخلفات ونصف المنظَّف الموزون'],
   tl_sd:['Déchet total', 'Total waste', 'إجمالي المخلفات'],
-  tl_sp2:['Pré-net obtenu (pesé)', 'Pre-net made (weighed)', 'شبه الصافي الناتج (موزون)'],
-  x_sa:['Brut traité : {b} g · rendement du pré-net : <b>{r} %</b>', 'Raw processed: {b} g · pre-net yield: <b>{r} %</b>', 'الخام المعالَج: {b} غ · مردود شبه الصافي: <b>{r} %</b>'],
-  e_sa:['Indique le déchet total et le pré-net obtenu (au moins un des deux au-dessus de 0).', 'Enter the total waste and the pre-net made (at least one above 0).', 'أدخل إجمالي المخلفات وشبه الصافي الناتج (أحدهما على الأقل أكبر من 0).'],
-  gr_spa:['Arrivage', 'Delivery', 'الاستلام'], gr_spn:['Pré-net', 'Pre-net', 'شبه الصافي'], gr_snt:['Net', 'Net', 'الصافي'],
-  tl_sp:['Pré-net abîmé', 'Spoiled pre-net', 'شبه صافٍ تالف'], tl_sn:['Net abîmé', 'Spoiled net', 'صافٍ تالف'],
-  pl_sp:['Pré-net abîmé', 'Spoiled pre-net', 'شبه صافٍ تالف'], pl_sn:['Net abîmé', 'Spoiled net', 'صافٍ تالف'],
-  bin_zp:['Pré-net restant (congélateur)', 'Pre-net left (freezer)', 'شبه الصافي المتبقي (المجمّد)'], bin_zn:['Net restant', 'Net left', 'الصافي المتبقي'],
-  tx_sa:['Arrivage · déchet {d} g + pré-net {p} g (brut {b} g, rendement {r} %)', 'Delivery · waste {d} g + pre-net {p} g (raw {b} g, yield {r} %)', 'استلام · مخلفات {d} غ + شبه صافٍ {p} غ (خام {b} غ، مردود {r} %)'],
-  tx_sn:['Nettoyage · pré-net {p} g → net {n} g (perdu {r} g)', 'Cleaning · pre-net {p} g → net {n} g (lost {r} g)', 'تنظيف · شبه صافٍ {p} غ ← صافٍ {n} غ (فاقد {r} غ)'],
+  tl_sp2:['Demi-nettoyé obtenu (pesé)', 'Half-cleaned made (weighed)', 'نصف المنظَّف الناتج (موزون)'],
+  x_sa:['Brut traité : {b} g · rendement du demi-nettoyé : <b>{r} %</b>', 'Raw processed: {b} g · half-cleaned yield: <b>{r} %</b>', 'الخام المعالَج: {b} غ · مردود نصف المنظَّف: <b>{r} %</b>'],
+  e_sa:['Indique le déchet total et le demi-nettoyé obtenu (au moins un des deux au-dessus de 0).', 'Enter the total waste and the half-cleaned made (at least one above 0).', 'أدخل إجمالي المخلفات ونصف المنظَّف الناتج (أحدهما على الأقل أكبر من 0).'],
+  gr_spa:['Arrivage', 'Delivery', 'الاستلام'], gr_spn:['Demi-nettoyé', 'Half-cleaned', 'نصف منظَّف'], gr_snt:['Nettoyé', 'Cleaned', 'منظَّف'],
+  tl_sp:['Perte demi-nettoyé', 'Half-cleaned loss', 'خسارة نصف منظَّف'], tl_sn:['Perte nettoyé', 'Cleaned loss', 'خسارة منظَّف'],
+  pl_sp:['Perte demi-nettoyé', 'Half-cleaned loss', 'خسارة نصف منظَّف'], pl_sn:['Perte nettoyé', 'Cleaned loss', 'خسارة منظَّف'],
+  bin_zp:['Demi-nettoyé restant (congélateur)', 'Half-cleaned left (freezer)', 'نصف المنظَّف المتبقي (المجمّد)'], bin_zn:['Nettoyé restant', 'Cleaned left', 'المنظَّف المتبقي'],
+  tx_sa:['Arrivage · déchet {d} g + demi-nettoyé {p} g (brut {b} g, rendement {r} %)', 'Delivery · waste {d} g + half-cleaned {p} g (raw {b} g, yield {r} %)', 'استلام · مخلفات {d} غ + نصف منظَّف {p} غ (خام {b} غ، مردود {r} %)'],
+  tx_sn:['Nettoyage · demi-nettoyé {p} g → nettoyé {n} g (perdu {r} g)', 'Cleaning · half-cleaned {p} g → cleaned {n} g (lost {r} g)', 'تنظيف · نصف منظَّف {p} غ ← منظَّف {n} غ (فاقد {r} غ)'],
   s1:['S1 · Arrivage', 'S1 · Delivery', 'S1 · الاستلام'],
-  s1s:['brut traité {b} (déchet {d} + pré-net {p}){a}', 'raw processed {b} (waste {d} + pre-net {p}){a}', 'الخام المعالَج {b} (مخلفات {d} + شبه صافٍ {p}){a}'],
+  s1s:['brut traité {b} (déchet {d} + demi-nettoyé {p}){a}', 'raw processed {b} (waste {d} + half-cleaned {p}){a}', 'الخام المعالَج {b} (مخلفات {d} + نصف منظَّف {p}){a}'],
   s1a:[' · reçu du jour {a}', ' · received today {a}', ' · مستلم اليوم {a}'],
   s1n:['pas d’arrivage saisi', 'no delivery entered', 'لم يُسجَّل استلام'],
-  s2:['S2 · Pré-net (congélateur)', 'S2 · Pre-net (freezer)', 'S2 · شبه الصافي (المجمّد)'],
+  s2:['S2 · Demi-nettoyé (congélateur)', 'S2 · Half-cleaned (freezer)', 'S2 · نصف المنظَّف (المجمّد)'],
   s2s:['{v} veille + {o} obtenu − {p} pris{l}', '{v} from yesterday + {o} made − {p} taken{l}', '{v} من الأمس + {o} ناتج − {p} مأخوذ{l}'],
   s3:['S3 · Nettoyage', 'S3 · Cleaning', 'S3 · التنظيف'],
-  s3s:['{p} pré-net pris → {n} net obtenu', '{p} pre-net taken → {n} net made', '{p} شبه صافٍ مأخوذ ← {n} صافٍ ناتج'],
+  s3s:['{p} demi-nettoyé pris → {n} nettoyé obtenu', '{p} half-cleaned taken → {n} cleaned made', '{p} نصف منظَّف مأخوذ ← {n} منظَّف ناتج'],
   s3n:['pas de nettoyage saisi', 'no cleaning entered', 'لم يُسجَّل تنظيف'],
-  s4:['S4 · Net', 'S4 · Net', 'S4 · الصافي'],
-  s4s:['{v} veille + {o} obtenu − {s} vendu{l}', '{v} from yesterday + {o} made − {s} sold{l}', '{v} من الأمس + {o} ناتج − {s} مباع{l}'],
-  s4f:['Fiche technique : ajouter le saumon (net) aux plats concernés', 'Technical sheet: add the salmon (net) to the dishes concerned', 'البطاقة التقنية: أضف السلمون (الصافي) إلى الأطباق المعنية'],
+  s4:['S4 · Nettoyé (Sushi)', 'S4 · Cleaned (Sushi)', 'S4 · المنظَّف (السوشي)'],
+  s4s:['{v} veille + {o} obtenu − {w} pris par le Wok − {s} vendu Sushi{l}', '{v} from yesterday + {o} made − {w} taken by Wok − {s} sold Sushi{l}', '{v} من الأمس + {o} ناتج − {w} مأخوذ للووك − {s} مباع سوشي{l}'],
+  s4f:['Fiche technique : ajouter le saumon (nettoyé) aux plats concernés', 'Technical sheet: add the salmon (cleaned) to the dishes concerned', 'البطاقة التقنية: أضف السلمون (المنظَّف) إلى الأطباق المعنية'],
   s4i:['saumon pas suivi (Dépenses › Ingrédients)', 'salmon not tracked (Expenses › Ingredients)', 'السلمون غير متتبَّع (المصروفات › المكوّنات)'],
-  s5:['S5 · Pertes saumon (information)', 'S5 · Salmon losses (information)', 'S5 · خسائر السلمون (معلومة)'],
-  c_sa:['Rendement du pré-net de référence', 'Reference pre-net yield', 'مردود شبه الصافي المرجعي'],
+  s6:['S6 · Pertes saumon (information)', 'S6 · Salmon losses (information)', 'S6 · خسائر السلمون (معلومة)'],
+  s5:['S5 · Nettoyé (Wok)', 'S5 · Cleaned (Wok)', 'S5 · المنظَّف (الووك)'],
+  s5s:['{t} pris − {s} vendu Wok{l}', '{t} taken − {s} sold Wok{l}', '{t} مأخوذ − {s} مباع ووك{l}'],
+  s5f:['Fiche technique : ajouter le saumon sur la ligne « Wok » du plat', 'Technical sheet: add the salmon on the dish’s “Wok” line', 'البطاقة التقنية: أضف السلمون في سطر «ووك» الخاص بالطبق'],
+  s5n:['rien pris par le Wok', 'nothing taken by Wok', 'لم يأخذ الووك شيئًا'],
+  op_sw:['Nettoyé pris', 'Cleaned taken', 'المنظَّف المأخوذ'],
+  opd_sw:['Quantité de saumon nettoyé prise', 'Amount of cleaned salmon taken', 'كمية السلمون المنظَّف المأخوذة'],
+  st_swq:['Nettoyé pris', 'Cleaned taken', 'المنظَّف المأخوذ'],
+  ing_sw:['Nettoyé pris pour le plat', 'Cleaned taken for the dish', 'المنظَّف المأخوذ للطبق'],
+  sw_dish:['Pour quel plat ?', 'For which dish?', 'لأي طبق؟'],
+  x_swl:['{d}Fiche technique : {x} g par portion', '{d}Technical sheet: {x} g per portion', '{d}البطاقة التقنية: {x} غ للحصة'],
+  e_swl:['La fiche technique de ce plat prévoit {x} g de saumon par portion. Corrige ta saisie.', 'This dish’s technical sheet allows {x} g of salmon per portion. Please correct your entry.', 'البطاقة التقنية لهذا الطبق تسمح بـ {x} غ من السلمون للحصة. صحّح إدخالك.'],
+  tx_sw:['Saumon nettoyé pris {q} g{d}', 'Cleaned salmon taken {q} g{d}', 'سلمون منظَّف مأخوذ {q} غ{d}'],
+  c_sa:['Rendement du demi-nettoyé de référence', 'Reference half-cleaned yield', 'مردود نصف المنظَّف المرجعي'],
   c_sn:['Rendement du nettoyage de référence', 'Reference cleaning yield', 'مردود التنظيف المرجعي'],
-  e_snb:['Le net ne peut pas dépasser le pré-net pris.', 'The net cannot exceed the pre-net taken.', 'لا يمكن أن يتجاوز الصافي شبه الصافي المأخوذ.'],
+  e_snb:['Le nettoyé ne peut pas dépasser le demi-nettoyé pris.', 'The cleaned cannot exceed the half-cleaned taken.', 'لا يمكن أن يتجاوز المنظَّف نصف المنظَّف المأخوذ.'],
   tx_none:['Aucune perte', 'No loss', 'لا خسائر'],
   gd_ti:['Stock insuffisant', 'Not enough stock', 'المخزون غير كافٍ'],
   gd_tiS:['Plus que le stock calculé', 'More than the calculated stock', 'أكثر من المخزون المحسوب'],
@@ -10445,9 +10458,9 @@ const TST_T = {
   tx_gd:['Décorticage · non décortiquée {b} → décortiquée {n} (perdu {r})', 'Shelling · unshelled {b} → shelled {n} (lost {r})', 'تقشير · غير مقشّرة {b} ← مقشّرة {n} (فاقد {r})'],
   tx_gf:['Farce de nem gamba · {q}', 'Gamba nem filling · {q}', 'حشوة نيم الغمبا · {q}'],
   gr_gam:['Gamba', 'Gamba', 'الغمبا'], gr_nm:['Nems', 'Nems', 'النيم'],
-  tl_gb:['Non décortiquée abîmée', 'Spoiled unshelled', 'غير مقشّرة تالفة'], tl_gn:['Décortiquée abîmée', 'Spoiled shelled', 'مقشّرة تالفة'],
+  tl_gb:['Perte non décortiquée', 'Unshelled loss', 'خسارة غير مقشّرة'], tl_gn:['Perte décortiquée', 'Shelled loss', 'خسارة مقشّرة'],
   tl_gf:['Farce nem', 'Nem filling', 'حشوة النيم'], tl_gp:['Nem pré-cuit', 'Pre-cooked nem', 'نيم مطبوخ مسبقًا'],
-  pl_gb:['Gamba non décortiquée abîmée', 'Spoiled unshelled gamba', 'غمبا غير مقشّرة تالفة'], pl_gn:['Gamba décortiquée abîmée', 'Spoiled shelled gamba', 'غمبا مقشّرة تالفة'],
+  pl_gb:['Perte gamba non décortiquée', 'Unshelled gamba loss', 'خسارة غمبا غير مقشّرة'], pl_gn:['Perte gamba décortiquée', 'Shelled gamba loss', 'خسارة غمبا مقشّرة'],
   pl_gf:['Farce nem', 'Nem filling', 'حشوة النيم'], pl_gp:['Nems en pièces, pré cuits', 'Nem pieces, pre-cooked', 'قطع النيم المطبوخة مسبقًا'],
   bin_gb:['Non décortiquée restante', 'Unshelled left', 'غير المقشّرة المتبقية'], bin_gn:['Décortiquée restante', 'Shelled left', 'المقشّرة المتبقية'],
   bin_gf:['Farce nem restante', 'Nem filling left', 'حشوة النيم المتبقية'], bin_gp:['Nems restants', 'Nems left', 'النيم المتبقي'],
@@ -10470,15 +10483,15 @@ const TST_T = {
   prod_p:['Poulet', 'Chicken', 'الدجاج'], prod_a:['Avocat', 'Avocado', 'الأفوكادو'],
   op_av:['J’ai nettoyé de l’avocat', 'I cleaned avocado', 'نظّفتُ الأفوكادو'],
   opd_av:['Peser le déchet (peau et noyau)', 'Weigh the waste (skin and stone)', 'وزن النفايات (القشر والنواة)'],
-  opd_pa:['Avocat abîmé que j’ai jeté', 'Spoiled avocado I threw away', 'أفوكادو تالف رميتُه'],
+  opd_pa:['Perte avocat jeté', 'Avocado loss I threw away', 'خسارة أفوكادو رميتُه'],
   opd_fina:['Peser l’avocat brut restant', 'Weigh the raw avocado left', 'وزن الأفوكادو الخام المتبقي'],
   opd_fina2:['Pesée faite · modifier', 'Weighed · edit', 'تم الوزن · تعديل'],
   st_av:['Déchet pesé (peau et noyau)', 'Waste weighed (skin and stone)', 'النفايات الموزونة (القشر والنواة)'],
   x_avd:['Déjà pesé aujourd’hui : <b>{x} g</b>', 'Already weighed today: <b>{x} g</b>', 'تم وزنه اليوم: <b>{x} غ</b>'],
   x_avd2:['Déjà pesé aujourd’hui : {x} g · avec celui-ci : <b>{r} g</b>', 'Already weighed today: {x} g · with this one: <b>{r} g</b>', 'تم وزنه اليوم: {x} غ · مع هذا: <b>{r} غ</b>'],
-  sb_pa:['Avocat abîmé que j’ai jeté (perte de qualité)', 'Spoiled avocado I threw away (quality loss)', 'أفوكادو تالف رميتُه (خسارة جودة)'],
-  tl_av:['Avocat abîmé', 'Spoiled avocado', 'أفوكادو تالف'],
-  pl_av:['Avocat abîmé (qualité)', 'Spoiled avocado (quality)', 'أفوكادو تالف (جودة)'],
+  sb_pa:['Perte avocat jeté (qualité)', 'Avocado loss I threw away (quality)', 'خسارة أفوكادو رميتُه (جودة)'],
+  tl_av:['Perte avocat', 'Avocado loss', 'خسارة أفوكادو'],
+  pl_av:['Perte avocat (qualité)', 'Avocado loss (quality)', 'خسارة أفوكادو (جودة)'],
   pl_avw:['Déchet (peau et noyau)', 'Waste (skin and stone)', 'نفايات (القشر والنواة)'],
   gr_avo:['Avocat', 'Avocado', 'الأفوكادو'],
   endAv:['Fin de service · avocat', 'End of service · avocado', 'نهاية الخدمة · الأفوكادو'],
@@ -10494,10 +10507,10 @@ const TST_T = {
   a1r:['restant pas pesé en fin de service', 'amount left not weighed at end of service', 'المتبقي لم يُوزن في نهاية الخدمة'],
   a1x:[' · le restant dépasse veille + reçu : vérifie', ' · the amount left exceeds yesterday + received: please check', ' · المتبقي يتجاوز رصيد الأمس + المستلم: تحقّق'],
   a2:['A2 · Nettoyage de l’avocat', 'A2 · Avocado cleaning', 'A2 · تنظيف الأفوكادو'],
-  a2s:['{b} brut pris − {w} déchet − {p} abîmé = {n} net obtenu', '{b} raw taken − {w} waste − {p} spoiled = {n} net obtained', '{b} خام مأخوذ − {w} نفايات − {p} تالف = {n} صافٍ'],
+  a2s:['{b} brut pris − {w} déchet − {p} perte = {n} net obtenu', '{b} raw taken − {w} waste − {p} loss = {n} net obtained', '{b} خام مأخوذ − {w} نفايات − {p} خسارة = {n} صافٍ'],
   a2n:['déchet pas pesé : rendement impossible à calculer', 'waste not weighed: yield cannot be calculated', 'النفايات لم تُوزن: لا يمكن حساب المردود'],
   a2b:['brut pris inconnu (voir A1)', 'raw taken unknown (see A1)', 'الخام المأخوذ غير معروف (انظر A1)'],
-  a2x:[' · déchet + abîmé dépassent le brut pris : vérifie', ' · waste + spoiled exceed the raw taken: please check', ' · النفايات + التالف يتجاوزان الخام المأخوذ: تحقّق'],
+  a2x:[' · déchet + perte dépassent le brut pris : vérifie', ' · waste + loss exceed the raw taken: please check', ' · النفايات + الخسارة يتجاوزان الخام المأخوذ: تحقّق'],
   a3:['A3 · Avocat net utilisé', 'A3 · Avocado net used', 'A3 · الأفوكادو الصافي المستعمل'],
   a3s:['{n} net obtenu − {s} vendus (fiche technique)', '{n} net obtained − {s} sold (technical sheet)', '{n} صافٍ − {s} مباع (البطاقة التقنية)'],
   a3f:['Fiche technique : ajouter l’avocat (net) aux plats concernés', 'Technical sheet: add the avocado (net) to the dishes concerned', 'البطاقة التقنية: أضف الأفوكادو (الصافي) إلى الأطباق المعنية'],
@@ -10521,7 +10534,8 @@ const TST_OPS = {
   gf:{ lab:'op_gf', ps:[], steps:[['q', 'st_gf', 'g']] },   // gamba : décortiquée mise dans la farce de nem
   bp:{ lab:'op_bp', ps:[], steps:[['q', 'st_bpq', 'g']] },   // bœuf : déchet de parage
   bf:{ lab:'op_bf', ps:[], steps:[['h', 'st_bfh', 'g'], ['n', 'st_bfn', 'g']] },   // bœuf : viande hachée mise dans la farce de gyoza, farce obtenue
-  sn:{ lab:'op_sn', ps:[], steps:[['p', 'st_snp', 'g'], ['n', 'st_snn', 'g']] }   // saumon : pré-net pris pour le nettoyage, net obtenu
+  sn:{ lab:'op_sn', ps:[], steps:[['p', 'st_snp', 'g'], ['n', 'st_snn', 'g']] },   // saumon (Sushi) : demi-nettoyé pris pour le nettoyage, nettoyé obtenu
+  sw:{ lab:'op_sw', ps:[], steps:[['q', 'st_swq', 'g']] }   // saumon (Wok) : nettoyé pris, limité par la fiche technique du plat
 };
 const TST_BINS = { Wok:[['bac', 'bin_bac', 'g'], ['fn', 'bin_fn', 'g'], ['pn', 'bin_pn', 'pièces'], ['fg', 'bin_fg', 'g'], ['bw', 'bin_bw', 'g'], ['gb', 'bin_gb', 'g'], ['gn', 'bin_gn', 'g'], ['gf', 'bin_gf', 'g'], ['gp', 'bin_gp', 'pièces'], ['xb', 'bin_xb', 'g'], ['xh', 'bin_xh', 'g'], ['xf', 'bin_xf', 'g']], Sushi:[['zp', 'bin_zp', 'g'], ['zn', 'bin_zn', 'g'], ['br', 'bin_br', 'g'], ['bn', 'bin_bn', 'g'], ['bc', 'bin_bc', 'g'], ['ar', 'bin_ar', 'g']] };
 const TST_PL = { bac:'pl_bac', bd:'pl_bd', fn:'pl_fn', pn:'pl_pn', fg:'pl_fg', br:'pl_br', bk:'pl_bk', av:'pl_av', gf:'pl_gf', gp:'pl_gp', gb:'pl_gb', gn:'pl_gn', eb:'pl_eb', eh:'pl_eh', ef:'pl_ef', sp:'pl_sp', sn:'pl_sn' };
@@ -10561,7 +10575,8 @@ TST_ICP.pa = TST_ICP.pe; TST_ICP.fina = TST_ICP.fin;
 TST_ICP.ig = '<path d="M16.69 7.44a6.973 6.973 0 0 0 -1.69 4.56c0 1.747 .64 3.345 1.699 4.571"/><path d="M2 9.504c7.715 8.647 14.75 10.265 20 2.498c-5.25 -7.761 -12.285 -6.142 -20 2.504"/><path d="M18 11v.01"/><path d="M11.5 10.5c-.667 1 -.667 2 0 3"/>'; TST_ICP.gd = TST_ICP.ig; TST_ICP.gf = TST_ICP.fa; TST_ICP.pg = TST_ICP.pe; TST_ICP.fing = TST_ICP.fin; TST_ICP.ib = TST_ICP.dc; TST_ICP.bp = TST_ICP.dc; TST_ICP.bf = TST_ICP.fa; TST_ICP.pb = TST_ICP.pe; TST_ICP.finb = TST_ICP.fin; TST_ICP.is = TST_ICP.ig; TST_ICP.sa = TST_ICP.bh; TST_ICP.sn = TST_ICP.dc; TST_ICP.ps = TST_ICP.pe; TST_ICP.fins = TST_ICP.fin;
 const tstIc = (k, z)=>`<svg width="${z || 24}" height="${z || 24}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TST_ICP[k]}</svg>`;
 const TST_GR = { bac:['gr_bac', '#8AB4F8'], far:['gr_far', '#F5CB6B'], qua:['gr_qua', '#FFB4A8'], pie:['gr_pie', '#9FD49A'], cru:['gr_cru', '#8AB4F8'], cui:['gr_cui', '#F5A66B'], avo:['gr_avo', '#A3E06B'], gam:['gr_gam', '#FF8A6B'], nm:['gr_nm', '#F5CB6B'], boe:['gr_boe', '#E58FA6'], hac:['gr_hac', '#F5A66B'], spa:['gr_spa', '#F5CB6B'], spn:['gr_spn', '#6FD3C8'], snt:['gr_snt', '#8AB4F8'] };
-const TST_OFAM = { dc:'#8AB4F8', bh:'#8AB4F8', fr:'#F5A66B', fa:'#F5CB6B', pe:'#FFB4A8', av:'#A3E06B', gd:'#FF8A6B', gf:'#FF8A6B', bp:'#E58FA6', bf:'#E58FA6', sa:'#F5CB6B', sn:'#8AB4F8' }, TST_BFAM = { bac:'#FFB4A8', fn:'#F5CB6B', fg:'#F5CB6B', pn:'#9FD49A', bw:'#8AB4F8', br:'#8AB4F8', bn:'#8AB4F8', bc:'#F5A66B', xb:'#E58FA6', xh:'#F5A66B', xf:'#F5CB6B', zp:'#6FD3C8', zn:'#8AB4F8' };
+TST_ICP.sw = TST_ICP.sn;
+const TST_OFAM = { sw:'#6FD3C8', dc:'#8AB4F8', bh:'#8AB4F8', fr:'#F5A66B', fa:'#F5CB6B', pe:'#FFB4A8', av:'#A3E06B', gd:'#FF8A6B', gf:'#FF8A6B', bp:'#E58FA6', bf:'#E58FA6', sa:'#F5CB6B', sn:'#8AB4F8' }, TST_BFAM = { bac:'#FFB4A8', fn:'#F5CB6B', fg:'#F5CB6B', pn:'#9FD49A', bw:'#8AB4F8', br:'#8AB4F8', bn:'#8AB4F8', bc:'#F5A66B', xb:'#E58FA6', xh:'#F5A66B', xf:'#F5CB6B', zp:'#6FD3C8', zn:'#8AB4F8' };
 const TST = { un:[], key:'', docs:{} };
 let tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }, tstF = '';
 let tstP = '', tstAdm = false, tstProd = '';   // tstProd : ingrédient ouvert par le cuisinier ('' = liste de ses ingrédients, p = poulet, a = avocat)
@@ -10589,9 +10604,9 @@ function tst_admDel(d, id){ if(!confirm(tsT('confirmDel'))) return; tst_del(d, i
 function tst_cfg(){ const t = ck_cfg.tst || {}, n = (k, dflt)=>{ const v = Number(t[k]); return v > 0 ? v : dflt; }; return { dc:n('dc', null), fr:n('fr', null), av:n('av', null), gd:n('gd', null), nem:n('nem', 25), gy:n('gy', 15), tol:n('tol', 3), gt:n('gt', 100), bp:n('bp', null), bf:n('bf', null), sa:n('sa', null), sn:n('sn', null) }; }
 function tst_setCfg(k, v){ if(!ck_cfg.tst) ck_cfg.tst = {}; const n = ck_num(v); if(n === null || n <= 0) delete ck_cfg.tst[k]; else ck_cfg.tst[k] = n; ck_cfgSave(); ck_render(); }
 function tst_calc(D){
-  const ev = tst_evs(D), pv = tst_evs(ck_addDays(D, -1)), S = { dcB:0, dcN:0, dcBs:0, dcNs:0, dcBw:0, dcNw:0, bh:0, frA:0, frC:0, faN:0, faG:0, avW:0, avN:0, bpW:0, bpN:0, bfH:0, bfN:0, bfC:0, saD:0, saP:0, saC:0, snP:0, snN:0, snC:0, gB:0, gN:0, gdN:0, gF:0, gfN:0, pe:{ bac:0, bd:0, fn:0, pn:0, fg:0, br:0, bk:0, av:0, gf:0, gp:0, gb:0, gn:0, eb:0, eh:0, ef:0, sp:0, sn:0 }, peS:{ bd:0, bk:0, br:0 }, peW:{ bd:0 } };
+  const ev = tst_evs(D), pv = tst_evs(ck_addDays(D, -1)), S = { dcB:0, dcN:0, dcBs:0, dcNs:0, dcBw:0, dcNw:0, bh:0, frA:0, frC:0, faN:0, faG:0, avW:0, avN:0, bpW:0, bpN:0, bfH:0, bfN:0, bfC:0, saD:0, saP:0, saC:0, snP:0, snN:0, snC:0, swW:0, swN:0, gB:0, gN:0, gdN:0, gF:0, gfN:0, pe:{ bac:0, bd:0, fn:0, pn:0, fg:0, br:0, bk:0, av:0, gf:0, gp:0, gb:0, gn:0, eb:0, eh:0, ef:0, sp:0, sn:0 }, peS:{ bd:0, bk:0, br:0 }, peW:{ bd:0 } };
   ev.forEach(e=>{ const f = e.f || {}, q = Number(f.q) || 0;
-    if(e.k === 'dc'){ const b = Number(f.b) || 0, n = Number(f.n) || 0; S.dcB += b; S.dcN += n; if(e.p === 'Wok'){ S.dcBw += b; S.dcNw += n; } else { S.dcBs += b; S.dcNs += n; } } else if(e.k === 'bh') S.bh += q; else if(e.k === 'av'){ S.avW += q; S.avN++; } else if(e.k === 'gd'){ S.gB += Number(f.b) || 0; S.gN += Number(f.n) || 0; S.gdN++; } else if(e.k === 'sa'){ S.saD += Number(f.d) || 0; S.saP += Number(f.p) || 0; S.saC++; } else if(e.k === 'sn'){ S.snP += Number(f.p) || 0; S.snN += Number(f.n) || 0; S.snC++; } else if(e.k === 'bp'){ S.bpW += q; S.bpN++; } else if(e.k === 'bf'){ S.bfH += Number(f.h) || 0; S.bfN += Number(f.n) || 0; S.bfC++; } else if(e.k === 'gf'){ S.gF += q; S.gfN++; } else if(e.k === 'fr'){ S.frA += Number(f.a) || 0; S.frC += Number(f.c) || 0; }
+    if(e.k === 'dc'){ const b = Number(f.b) || 0, n = Number(f.n) || 0; S.dcB += b; S.dcN += n; if(e.p === 'Wok'){ S.dcBw += b; S.dcNw += n; } else { S.dcBs += b; S.dcNs += n; } } else if(e.k === 'bh') S.bh += q; else if(e.k === 'av'){ S.avW += q; S.avN++; } else if(e.k === 'gd'){ S.gB += Number(f.b) || 0; S.gN += Number(f.n) || 0; S.gdN++; } else if(e.k === 'sa'){ S.saD += Number(f.d) || 0; S.saP += Number(f.p) || 0; S.saC++; } else if(e.k === 'sn'){ S.snP += Number(f.p) || 0; S.snN += Number(f.n) || 0; S.snC++; } else if(e.k === 'sw'){ S.swW += q; S.swN++; } else if(e.k === 'bp'){ S.bpW += q; S.bpN++; } else if(e.k === 'bf'){ S.bfH += Number(f.h) || 0; S.bfN += Number(f.n) || 0; S.bfC++; } else if(e.k === 'gf'){ S.gF += q; S.gfN++; } else if(e.k === 'fr'){ S.frA += Number(f.a) || 0; S.frC += Number(f.c) || 0; }
     else if(e.k === 'fa'){ if(e.x === 'nem') S.faN += q; else S.faG += q; } else if(e.k === 'pe' && S.pe[e.x] !== undefined){ S.pe[e.x] += q; if(e.x === 'bd'){ if(e.p === 'Wok') S.peW.bd += q; else S.peS.bd += q; } else if(e.x === 'br' || e.x === 'bk') S.peS[e.x] += q; } });
   const fin = (list)=>{ const by = {}; list.forEach(e=>{ if(e.k !== 'fin') return; const b = by[e.c] || (by[e.c] = {}); Object.keys(e.f || {}).forEach(k=>{ b[k] = Number(e.f[k]) || 0; }); }); const t = {}, has = {}; Object.keys(by).forEach(c=>Object.keys(by[c]).forEach(k=>{ t[k] = (t[k] || 0) + by[c][k]; has[k] = true; })); return { t, has, by }; };
   const F = fin(ev), V = fin(pv), reste = ck_r(S.dcB - S.dcN), bacDispo = ck_r((V.t.bac || 0) + reste + S.bh), bacAtt = ck_r(bacDispo - S.faN - S.faG - S.pe.bac);
@@ -10609,6 +10624,7 @@ function tst_text0(e){
   if(e.k === 'gf') return tsT('tx_gf', { q:n(f.q) });
   if(e.k === 'bp') return tsT('tx_bp', { q:n(f.q) });
   if(e.k === 'sa'){ const b = (Number(f.d) || 0) + (Number(f.p) || 0); return tsT('tx_sa', { d:n(f.d), p:n(f.p), b:ck_fmt(b), r:b > 0 ? ck_fmt(Math.round((Number(f.p) || 0) / b * 1000) / 10) : '—' }); }
+  if(e.k === 'sw') return tsT('tx_sw', { q:n(f.q), d:e.dn ? ' · ' + e.dn : '' });
   if(e.k === 'sn') return tsT('tx_sn', { p:n(f.p), n:n(f.n), r:ck_fmt(Math.max(0, (Number(f.p) || 0) - (Number(f.n) || 0))) });
   if(e.k === 'bf') return tsT('tx_bf', { h:n(f.h), n:n(f.n), r:Number(f.h) > 0 ? ck_fmt(Math.round(Number(f.n) / Number(f.h) * 1000) / 10) : '—' });
   if(e.k === 'fr') return tsT('tx_fr', { a:Number(f.a) > 0 ? n(f.a) + ' → ' : '', c:n(f.c) });
@@ -10622,7 +10638,17 @@ function tst_text0(e){
 function tst_tileHtml(me){ return ''; }   // le test n’est pas proposé aux cuisiniers : il s’essaie depuis l’administration (onglet Test)
 function tst_open(){ tstProd = ''; tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_view = 'tst'; ck_render(); }
 function tst_back(){ if(tstS.gv){ tstS.gv = null; tstS.gAck = false; return ck_render(); } if(tstS.v !== 'home'){ tstS = { v:(tstS.v === 'bin' ? 'bacs' : 'home'), op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); return; } if(tstProd){ tstProd = ''; ck_render(); return; } if(tstAdm){ tstAdm = false; tstP = ''; ck_who = null; ck_view = 'admin'; ck_tab = 'test'; ck_syncSub(); ck_render(); return; } ck_view = 'tiles'; ck_render(); }
+function tst_swDishes(){   // plats du Wok dont la fiche technique a une ligne saumon « Wok » : { k, n, g }
+  const D = ck_service(), it = ck_ingList().find(t=>ck_kind(t.id) === 'saumon'); if(!it) return [];
+  const sl = it.id + '|Wok', out = []; Object.keys(fi_all()).forEach(fk=>{ const ig = fi_ing(fk, D), g = ig ? Number(ig[sl]) || 0 : 0; if(g > 0) out.push({ k:fk, n:String((fi_all()[fk] || {}).n || fk), g }); });
+  return out;
+}
+function tst_swPick(k){ const d = (tstS.dl || []).find(x=>x.k === k); if(!d) return; tstS.dish = d.k; tstS.dn = d.n; tstS.lim = d.g; tstS.st = 0; tstS.buf = ''; tstS.err = ''; ck_render(); }
 function tst_op(op){
+  if(op === 'sw'){
+    const dl = tst_swDishes(), d1 = dl.length === 1 ? dl[0] : null;
+    tstS = { v:'op', op, st:dl.length > 1 ? -1 : 0, vals:{}, buf:'', err:'', bin:'', dl, dish:d1 ? d1.k : '', dn:d1 ? d1.n : '', lim:d1 ? d1.g : 0 }; return ck_render();
+  }
   if(op === 'fa' || op === 'pe' || op === 'fin' || op === 'pa' || op === 'fina' || op === 'pg' || op === 'fing' || op === 'pb' || op === 'finb' || op === 'sa' || op === 'ps' || op === 'fins'){
     tstS = { v:'multi', op, st:0, vals:{}, buf:'', err:'', bin:'', bufs:[], cur:0, fresh:[] };
     if(op === 'fin' || op === 'fina' || op === 'fing' || op === 'finb' || op === 'fins'){ const M = tst_mdef(), mine = tst_calc(ck_service()).F.by[String(ck_who)] || {}; M.f.forEach((f, i)=>{ if(mine[f[0]] !== undefined){ tstS.bufs[i] = String(mine[f[0]]).replace('.', ','); tstS.fresh[i] = true; } }); }   // pesées déjà saisies : pré-remplies, la 1re frappe sur une case les remplace
@@ -10656,7 +10682,7 @@ function tst_stock(C){   // stock calculé disponible par bac ; null = inconnu (
     xh:V.has.xh && rh !== null ? ck_r(t('xh') + rh - C.bfH - P.eh) : null,
     xf:V.has.xf ? ck_r(t('xf') + C.bfN - P.ef) : null,
     zp:V.has.zp ? ck_r(t('zp') + C.saP - C.snP - P.sp) : null,
-    zn:V.has.zn ? ck_r(t('zn') + C.snN - P.sn) : null
+    zn:V.has.zn ? ck_r(t('zn') + C.snN - C.swW - P.sn) : null
   };
 }
 function tst_viol(list){   // saisie au-dessus du stock calculé + tolérance
@@ -10669,6 +10695,7 @@ function tst_gOne(op, key, v){   // une étape : gamba non décortiquée prise, 
   const C = tst_calc(ck_service()), A = tst_stock(C);
   if(op === 'gd' && key === 'b') return tst_viol([{ k:'gb', l:'st_gb', s:v, a:A.gb }]);
   if(op === 'gf') return tst_viol([{ k:'gn', l:'st_gf', s:v, a:A.gn }]);
+  if(op === 'sw') return tst_viol([{ k:'zn', l:'st_swq', s:v, a:A.zn }]);
   if(op === 'sn' && key === 'p') return tst_viol([{ k:'zp', l:'st_snp', s:v, a:A.zp }]);
   if(op === 'bp') return tst_viol([{ k:'xb', l:'st_bpq', s:v, a:A.xb }]);
   if(op === 'bf' && key === 'h') return tst_viol([{ k:'xh', l:'st_bfh', s:v, a:A.xh }]);
@@ -10741,6 +10768,7 @@ function tst_ok(){
   const O = TST_OPS[tstS.op], st = O.steps[tstS.st];
   if((tstS.op === 'dc' || tstS.op === 'gd') && st[0] === 'n' && v > (Number(tstS.vals.b) || 0) + 1e-9){ tstS.err = tsT('e_big'); return ck_render(); }
   if(tstS.op === 'sn' && st[0] === 'n' && v > (Number(tstS.vals.p) || 0) + 1e-9){ tstS.err = tsT('e_snb'); return ck_render(); }
+  if(tstS.op === 'sw' && Number(tstS.lim) > 0 && v > Number(tstS.lim) + 1e-9){ tstS.err = tsT('e_swl', { x:ck_fmt(tstS.lim) }); return ck_render(); }   // blocage dur : jamais au-dessus de la fiche technique
   const gv = tst_gOne(tstS.op, st[0], v);
   if(gv.length && !tstS.gAck){ tstS.gv = gv; return ck_render(); }
   if(gv.length) tstS.mq = Object.assign({}, tstS.mq || {}, tst_mqOf(gv));
@@ -10748,7 +10776,7 @@ function tst_ok(){
   tstS.vals[st[0]] = v;
   if(tstS.st < O.steps.length - 1){ tstS.st++; tstS.buf = ''; tstS.err = ''; return ck_render(); }
   const f = {}; O.steps.forEach(x=>{ f[x[0]] = tstS.vals[x[0]]; });
-  const ev = { k:tstS.op, c:String(ck_who), n:c.name, p:c.poste, x:tstS.vals.x || '', f }; if(tstS.mq) ev.mq = tstS.mq;
+  const ev = { k:tstS.op, c:String(ck_who), n:c.name, p:c.poste, x:tstS.op === 'sw' ? (tstS.dish || '') : (tstS.vals.x || ''), f }; if(tstS.op === 'sw' && tstS.dn) ev.dn = tstS.dn; if(tstS.mq) ev.mq = tstS.mq;
   tst_put(D, ev);
   tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render();
 }
@@ -10772,10 +10800,10 @@ function tst_html(){
   let h = '';
   if(tstS.v === 'op'){
     const O = TST_OPS[tstS.op];
-    if(tstS.st < 0) h = `<b class="ts-ti">${esc(tsT(O.lab))}</b><div class="ts-sb">${esc(tsT('choose'))}</div><div class="ts-ch">${O.choice.map(o=>`<button class="ts-b" onclick="tst_pick(${ck_a(o[0])})">${esc(tsT(o[1]))}</button>`).join('')}</div>`;
+    if(tstS.st < 0) h = `<b class="ts-ti">${esc(tsT(O.lab))}</b><div class="ts-sb">${esc(tsT(tstS.op === 'sw' ? 'sw_dish' : 'choose'))}</div><div class="ts-ch">${(tstS.op === 'sw' ? (tstS.dl || []).map(d=>`<button class="ts-b" onclick="tst_swPick(${ck_a(d.k)})">${esc(d.n)}</button>`) : O.choice.map(o=>`<button class="ts-b" onclick="tst_pick(${ck_a(o[0])})">${esc(tsT(o[1]))}</button>`)).join('')}</div>`;
     else {
       const st = O.steps[tstS.st], pn = tstS.op === 'pe' && tstS.vals.x === 'pn', bar = `<div class="ts-pg" style="--fam:${TST_OFAM[tstS.op] || '#8AB4F8'}">${O.steps.map((x, i)=>`<i class="${i < tstS.st ? 'd' : i === tstS.st ? 'a' : ''}"></i>`).join('')}</div>`;
-      h = bar + tst_keyScreen(pn ? tsT('pcsLost') : tsT(st[1]), tsU(pn ? 'pièces' : st[2]), O.steps.length > 1 ? tsT('step', { i:tstS.st + 1, n:O.steps.length }) : (tstS.vals.x ? tsT((O.choice.find(o=>o[0] === tstS.vals.x) || ['', ''])[1]) : ''), TST_OFAM[tstS.op]) + `<button class="ts-ok" onclick="tst_ok()">${esc(tsT(tstS.st < O.steps.length - 1 ? 'next' : 'ok'))}</button>`;
+      h = bar + tst_keyScreen(pn ? tsT('pcsLost') : tsT(st[1]), tsU(pn ? 'pièces' : st[2]), O.steps.length > 1 ? tsT('step', { i:tstS.st + 1, n:O.steps.length }) : tstS.op === 'sw' ? (Number(tstS.lim) > 0 ? tsT('x_swl', { d:tstS.dn ? tstS.dn + ' · ' : '', x:ck_fmt(tstS.lim) }) : tstS.dn || '') : (tstS.vals.x ? tsT((O.choice.find(o=>o[0] === tstS.vals.x) || ['', ''])[1]) : ''), TST_OFAM[tstS.op]) + `<button class="ts-ok" onclick="tst_ok()">${esc(tsT(tstS.st < O.steps.length - 1 ? 'next' : 'ok'))}</button>`;
     }
   } else if(tstS.v === 'multi'){
     const M = tst_mdef();
@@ -10794,20 +10822,20 @@ function tst_html(){
     const mine = C.ev.filter(e=>e.c === String(code));
     const ended = C.ev.some(e=>e.k === 'end' && e.c === String(code));
     const row = (k, fam, lab, sub, act)=>`<button class="ts-op ${k === 'fin' || k === 'fina' || k === 'fing' || k === 'finb' || k === 'fins' ? 'fin' : ''}" style="--fam:${fam}" onclick="${act}"><span class="ic">${tstIc(k)}</span><span class="tx"><b>${esc(lab)}</b><small>${esc(sub)}</small></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button>`;
-    const av = tstProd === 'a', gm = tstProd === 'g', bm = tstProd === 'b', sm = tstProd === 's', isSa = (e)=>e.k === 'sa' || e.k === 'sn' || (e.k === 'pe' && (e.x === 'sp' || e.x === 'sn')) || (e.k === 'fin' && e.f && (e.f.zp !== undefined || e.f.zn !== undefined)), isBe = (e)=>e.k === 'bp' || e.k === 'bf' || (e.k === 'pe' && ['eb', 'eh', 'ef'].indexOf(e.x) >= 0) || (e.k === 'fin' && e.f && (e.f.xb !== undefined || e.f.xh !== undefined || e.f.xf !== undefined)), isGa = (e)=>e.k === 'gd' || e.k === 'gf' || (e.k === 'pe' && ['gf', 'gp', 'gb', 'gn'].indexOf(e.x) >= 0) || (e.k === 'fin' && e.f && e.f.gb !== undefined), isAv = (e)=>e.k === 'av' || (e.k === 'pe' && e.x === 'av') || (e.k === 'fin' && e.f && e.f.ar !== undefined), mineP = mine.filter(e=>av ? isAv(e) : gm ? isGa(e) : bm ? isBe(e) : sm ? isSa(e) : !isAv(e) && !isGa(e) && !isBe(e) && !isSa(e));
+    const av = tstProd === 'a', gm = tstProd === 'g', bm = tstProd === 'b', sm = tstProd === 's', isSa = (e)=>e.k === 'sa' || e.k === 'sn' || e.k === 'sw' || (e.k === 'pe' && (e.x === 'sp' || e.x === 'sn')) || (e.k === 'fin' && e.f && (e.f.zp !== undefined || e.f.zn !== undefined)), isBe = (e)=>e.k === 'bp' || e.k === 'bf' || (e.k === 'pe' && ['eb', 'eh', 'ef'].indexOf(e.x) >= 0) || (e.k === 'fin' && e.f && (e.f.xb !== undefined || e.f.xh !== undefined || e.f.xf !== undefined)), isGa = (e)=>e.k === 'gd' || e.k === 'gf' || (e.k === 'pe' && ['gf', 'gp', 'gb', 'gn'].indexOf(e.x) >= 0) || (e.k === 'fin' && e.f && e.f.gb !== undefined), isAv = (e)=>e.k === 'av' || (e.k === 'pe' && e.x === 'av') || (e.k === 'fin' && e.f && e.f.ar !== undefined), mineP = mine.filter(e=>av ? isAv(e) : gm ? isGa(e) : bm ? isBe(e) : sm ? isSa(e) : !isAv(e) && !isGa(e) && !isBe(e) && !isSa(e));
     const endedA = av && (C.F.by[String(code)] || {}).ar !== undefined;
     const endedS = sm && (C.F.by[String(code)] || {}).zp !== undefined;
     const endedB = bm && (C.F.by[String(code)] || {}).xb !== undefined;
     const endedG = gm && (C.F.by[String(code)] || {}).gb !== undefined;
-    const lst = sm ? [row('sn', TST_SAC, tsT('op_sn'), tsT('opd_sn'), 'tst_op(&quot;sn&quot;)'), row('ps', TST_SAC, tsT('op_pe'), tsT('opd_ps'), 'tst_op(&quot;ps&quot;)'), row('fins', '#9FD49A', tsT('endSvc'), tsT(endedS ? 'opd_fins2' : 'opd_fins'), 'tst_op(&quot;fins&quot;)'), `<div class="ts-sb" style="margin-top:10px">${esc(tsT('sep_need'))}</div>`, row('sa', '#F5CB6B', tsT('op_sa'), tsT('opd_sa'), 'tst_op(&quot;sa&quot;)')].join('') : bm ? [row('bp', TST_BEC, tsT('op_bp'), tsT('opd_bp'), 'tst_op(&quot;bp&quot;)'), row('bf', TST_BEC, tsT('op_bf'), tsT('opd_bf'), 'tst_op(&quot;bf&quot;)'), row('pb', TST_BEC, tsT('op_pe'), tsT('opd_pb'), 'tst_op(&quot;pb&quot;)'), row('finb', '#9FD49A', tsT('endSvc'), tsT(endedB ? 'opd_finb2' : 'opd_finb'), 'tst_op(&quot;finb&quot;)')].join('') : gm ? [row('gd', TST_GAC, tsT('op_gd'), tsT('opd_gd'), 'tst_op(&quot;gd&quot;)'), row('gf', TST_GAC, tsT('op_gf'), tsT('opd_gf'), 'tst_op(&quot;gf&quot;)'), row('pg', TST_GAC, tsT('op_pe'), tsT('opd_pg'), 'tst_op(&quot;pg&quot;)'), row('fing', '#9FD49A', tsT('endSvc'), tsT(endedG ? 'opd_fing2' : 'opd_fing'), 'tst_op(&quot;fing&quot;)')].join('') : av ? [row('av', TST_AVC, tsT('op_av'), tsT('opd_av'), 'tst_op(&quot;av&quot;)'), row('pa', TST_AVC, tsT('op_pe'), tsT('opd_pa'), 'tst_op(&quot;pa&quot;)'), row('fina', '#9FD49A', tsT('endSvc'), tsT(endedA ? 'opd_fina2' : 'opd_fina'), 'tst_op(&quot;fina&quot;)')].join('') : ops.map(k=>row(k, TST_OFAM[k], tsT(TST_OPS[k].lab), tsT('opd_' + k), 'tst_op(' + ck_a(k).replace(/"/g, '&quot;') + ')')).join('') + row('fin', '#9FD49A', tsT('endSvc'), tsT(ended ? 'opd_fin2' : 'opd_fin'), 'tst_op(&quot;fin&quot;)');
+    const lst = sm && c.poste === 'Wok' ? row('sw', TST_SAC, tsT('op_sw'), tsT('opd_sw'), 'tst_op(&quot;sw&quot;)') : sm ? [row('sn', TST_SAC, tsT('op_sn'), tsT('opd_sn'), 'tst_op(&quot;sn&quot;)'), row('ps', TST_SAC, tsT('op_pe'), tsT('opd_ps'), 'tst_op(&quot;ps&quot;)'), row('fins', '#9FD49A', tsT('endSvc'), tsT(endedS ? 'opd_fins2' : 'opd_fins'), 'tst_op(&quot;fins&quot;)'), `<div class="ts-sb" style="margin-top:10px">${esc(tsT('sep_need'))}</div>`, row('sa', '#F5CB6B', tsT('op_sa'), tsT('opd_sa'), 'tst_op(&quot;sa&quot;)')].join('') : bm ? [row('bp', TST_BEC, tsT('op_bp'), tsT('opd_bp'), 'tst_op(&quot;bp&quot;)'), row('bf', TST_BEC, tsT('op_bf'), tsT('opd_bf'), 'tst_op(&quot;bf&quot;)'), row('pb', TST_BEC, tsT('op_pe'), tsT('opd_pb'), 'tst_op(&quot;pb&quot;)'), row('finb', '#9FD49A', tsT('endSvc'), tsT(endedB ? 'opd_finb2' : 'opd_finb'), 'tst_op(&quot;finb&quot;)')].join('') : gm ? [row('gd', TST_GAC, tsT('op_gd'), tsT('opd_gd'), 'tst_op(&quot;gd&quot;)'), row('gf', TST_GAC, tsT('op_gf'), tsT('opd_gf'), 'tst_op(&quot;gf&quot;)'), row('pg', TST_GAC, tsT('op_pe'), tsT('opd_pg'), 'tst_op(&quot;pg&quot;)'), row('fing', '#9FD49A', tsT('endSvc'), tsT(endedG ? 'opd_fing2' : 'opd_fing'), 'tst_op(&quot;fing&quot;)')].join('') : av ? [row('av', TST_AVC, tsT('op_av'), tsT('opd_av'), 'tst_op(&quot;av&quot;)'), row('pa', TST_AVC, tsT('op_pe'), tsT('opd_pa'), 'tst_op(&quot;pa&quot;)'), row('fina', '#9FD49A', tsT('endSvc'), tsT(endedA ? 'opd_fina2' : 'opd_fina'), 'tst_op(&quot;fina&quot;)')].join('') : ops.map(k=>row(k, TST_OFAM[k], tsT(TST_OPS[k].lab), tsT('opd_' + k), 'tst_op(' + ck_a(k).replace(/"/g, '&quot;') + ')')).join('') + row('fin', '#9FD49A', tsT('endSvc'), tsT(ended ? 'opd_fin2' : 'opd_fin'), 'tst_op(&quot;fin&quot;)');
     h = `<div class="ts-sb">${esc(tsT(sm ? 'svcOfS' : bm ? 'svcOfB' : gm ? 'svcOfG' : av ? 'svcOfA' : 'svcOf', { d:ck_frDate(D) }))}</div><b class="ts-ti">${esc(tsT('whatDid'))}</b><div class="ts-ch">${lst}</div>`
       + (c.poste === 'Wok' && (C.bacDispo > 0 || C.faN + C.faG > 0) ? `<div class="ts-in">${tsT('bacCalc', { a:esc(ck_fmt(Math.max(0, C.bacAtt))) })}</div>` : '')
       + `<div class="ts-hs"><b>${esc(tsT('mine'))}</b>${mineP.length ? mineP.slice().reverse().map(e=>`<div class="ts-hl"><span class="ts-hm">${esc(ck_hm(e.at))}</span><span>${esc(tst_text(e))}</span><button aria-label="${esc(tsT('del'))}" onclick="tst_del(${ck_a(D)},${ck_a(e.id)})">✕</button></div>`).join('') : `<div class="ts-sb">${esc(tsT('nothing'))}</div>`}</div>`;
     if(!tstProd){
-      const ids = (ck_cook(code) || {}).ings || [], kinds = ids.map(id=>ck_kind(id)), hasP = kinds.some(k=>k === 'escalope' || k === 'poulet'), hasA = kinds.indexOf('avocat') >= 0, hasG = kinds.indexOf('gamba') >= 0, hasB = c.poste === 'Wok' && (kinds.indexOf('boeuf') >= 0 || kinds.indexOf('viande') >= 0), hasS = c.poste === 'Sushi' && kinds.indexOf('saumon') >= 0, others = ids.filter(id=>{ const k = ck_kind(id); return k !== 'escalope' && k !== 'poulet' && k !== 'avocat' && k !== 'gamba' && k !== 'boeuf' && k !== 'viande' && k !== 'saumon'; });
+      const ids = (ck_cook(code) || {}).ings || [], kinds = ids.map(id=>ck_kind(id)), hasP = kinds.some(k=>k === 'escalope' || k === 'poulet'), hasA = kinds.indexOf('avocat') >= 0, hasG = kinds.indexOf('gamba') >= 0, hasB = c.poste === 'Wok' && (kinds.indexOf('boeuf') >= 0 || kinds.indexOf('viande') >= 0), hasS = (c.poste === 'Sushi' || c.poste === 'Wok') && kinds.indexOf('saumon') >= 0, others = ids.filter(id=>{ const k = ck_kind(id); return k !== 'escalope' && k !== 'poulet' && k !== 'avocat' && k !== 'gamba' && k !== 'boeuf' && k !== 'viande' && k !== 'saumon'; });
       const tile = (k, fam, lab, sub, act)=>`<button class="ts-op" style="--fam:${fam}" onclick="${act}"><span class="ic">${tstIc(k)}</span><span class="tx"><b>${esc(lab)}</b><small>${esc(sub)}</small></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button>`;
       const off = (id)=>`<button class="ts-op off" style="--fam:#6b756f" onclick="return false"><span class="ic">${tstIc('lk')}</span><span class="tx"><b>${esc(ck_ingName(id))}</b><small>${esc(tsT('ing_no'))}</small></span></button>`;
-      h = `<div class="ts-sb">${esc(tsT('ingSb', { d:ck_frDate(D), n:c.name || '' }))}</div><b class="ts-ti">${esc(tsT('ingQ'))}</b><div class="ts-ch">${(hasP ? tile('ip', '#F5CB6B', tsT('prod_p'), tsT(c.poste === 'Wok' ? 'ing_pw' : 'ing_ps'), 'tst_prod(&quot;p&quot;)') : '') + (hasA ? tile('ia', TST_AVC, tsT('prod_a'), tsT('ing_a'), 'tst_prod(&quot;a&quot;)') : '') + (hasG ? tile('ig', TST_GAC, tsT('prod_g'), tsT('ing_g'), 'tst_prod(&quot;g&quot;)') : '') + (hasS ? tile('is', TST_SAC, tsT('prod_s'), tsT('ing_s'), 'tst_prod(&quot;s&quot;)') : '') + (hasB ? tile('ib', TST_BEC, tsT('prod_b'), tsT('ing_b'), 'tst_prod(&quot;b&quot;)') : '') + others.map(off).join('') || `<div class="ts-in">${esc(tsT('ing_none'))}</div>`}</div>`;
+      h = `<div class="ts-sb">${esc(tsT('ingSb', { d:ck_frDate(D), n:c.name || '' }))}</div><b class="ts-ti">${esc(tsT('ingQ'))}</b><div class="ts-ch">${(hasP ? tile('ip', '#F5CB6B', tsT('prod_p'), tsT(c.poste === 'Wok' ? 'ing_pw' : 'ing_ps'), 'tst_prod(&quot;p&quot;)') : '') + (hasA ? tile('ia', TST_AVC, tsT('prod_a'), tsT('ing_a'), 'tst_prod(&quot;a&quot;)') : '') + (hasG ? tile('ig', TST_GAC, tsT('prod_g'), tsT('ing_g'), 'tst_prod(&quot;g&quot;)') : '') + (hasS ? tile('is', TST_SAC, tsT('prod_s'), tsT(c.poste === 'Wok' ? 'ing_sw' : 'ing_s'), 'tst_prod(&quot;s&quot;)') : '') + (hasB ? tile('ib', TST_BEC, tsT('prod_b'), tsT('ing_b'), 'tst_prod(&quot;b&quot;)') : '') + others.map(off).join('') || `<div class="ts-in">${esc(tsT('ing_none'))}</div>`}</div>`;
     }
   }
   return top + ck_alerts() + `<div class="ts">${h}</div>`;
@@ -10951,19 +10979,21 @@ function tst_adminHtml(){
     } }
   const nB = rows.length;
   { const sIt = ck_ingList().find(t=>ck_kind(t.id) === 'saumon') || null, sId = sIt ? sIt.id : null, ps = C.pe;
-    if(C.saC > 0 || C.snC > 0 || ps.sp > 0 || ps.sn > 0 || C.F.has.zp || C.F.has.zn || C.V.has.zp || C.V.has.zn){
+    if(C.saC > 0 || C.snC > 0 || C.swN > 0 || ps.sp > 0 || ps.sn > 0 || C.F.has.zp || C.F.has.zn || C.V.has.zp || C.V.has.zn){
       const ex = (k)=>C.F.has[k] ? ck_r(C.F.t[k]) : null, vv = (k)=>ck_r(C.V.t[k] || 0), rec = (sIt && stk.date === D) ? ck_r(stk_buyOf(sIt.n, 'g')) : null;
       const fiHasS = !!sId && Object.keys(fi_all()).some(fk=>{ const ig = fi_ing(fk, D); return !!ig && (Number(ig[sId]) || 0) > 0; });
-      const vS = S && sId ? ck_r(S.g[sId] || 0) : null;
+      const vS = S && sId ? ck_r(S.g[sId] || 0) : null, sWk = S && sId ? ck_r(S.g[sId + '|Wok'] || 0) : null, sSu = vS === null ? null : ck_r(vS - sWk);   // vendu total = Sushi + ligne Wok des fiches
+      const fiHasW = !!sId && Object.keys(fi_all()).some(fk=>{ const ig = fi_ing(fk, D); return !!ig && (Number(ig[sId + '|Wok']) || 0) > 0; });
       if(C.saC > 0){ const b = ck_r(C.saD + C.saP); yld(C.saP, b, cfg.sa, tsT('s1'), tsT('s1s', { b:f(b), d:f(C.saD), p:f(C.saP), a:rec === null ? '' : tsT('s1a', { a:f(rec) }) })); } else rows.push({ k:'no', t:tsT('s1'), s:tsT('s1n'), r:'—' });
       bal(tsT('s2'), tsT('s2s', { v:f(vv('zp')), o:f(C.saP), p:f(C.snP), l:lost(ps.sp) }), ck_r(vv('zp') + C.saP - C.snP - ps.sp), ex('zp'), ck_r(vv('zp') + C.saP), G);
       if(C.snC > 0) yld(C.snN, C.snP, cfg.sn, tsT('s3'), tsT('s3s', { p:f(C.snP), n:f(C.snN) })); else rows.push({ k:'no', t:tsT('s3'), s:tsT('s3n'), r:'—' });
       if(!sIt) rows.push({ k:'no', t:tsT('s4'), s:tsT('s4i'), r:'—' });
       else if(vS === null) rows.push({ k:'no', t:tsT('s4'), s:tsT('noSales'), r:'—' });
       else if(!fiHasS) rows.push({ k:'no', t:tsT('s4'), s:tsT('s4f'), r:'—' });
-      else bal(tsT('s4'), tsT('s4s', { v:f(vv('zn')), o:f(C.snN), s:f(vS), l:lost(ps.sn) }), ck_r(vv('zn') + C.snN - vS - ps.sn), ex('zn'), ck_r(vv('zn') + C.snN), G);
+      else bal(tsT('s4'), tsT('s4s', { v:f(vv('zn')), o:f(C.snN), w:f(C.swW), s:f(sSu), l:lost(ps.sn) }), ck_r(vv('zn') + C.snN - C.swW - sSu - ps.sn), ex('zn'), ck_r(vv('zn') + C.snN - C.swW), G);
+      if(C.swN > 0){ if(vS === null) rows.push({ k:'no', t:tsT('s5'), s:tsT('noSales'), r:'—' }); else if(!fiHasW) rows.push({ k:'no', t:tsT('s5'), s:tsT('s5f'), r:'—' }); else { const dW = ck_r(C.swW - sWk); rows.push({ k:'me', t:tsT('s5'), s:tsT('s5s', { t:f(C.swW), s:f(sWk), l:'' }), r:(dW === 0 ? '0' : sg(dW) + f(Math.abs(dW))) + ' ' + G }); } }
       const SL = [['pl_sp', ps.sp], ['pl_sn', ps.sn]].filter(x=>x[1] > 0), stot = ck_r(SL.reduce((a, x)=>a + x[1], 0));
-      if(stot > 0) rows.push({ k:'me', t:tsT('s5'), s:SL.map(x=>tsT(x[0]) + ' ' + f(x[1]) + ' ' + G).join(' · '), r:f(stot) + ' ' + G });
+      if(stot > 0) rows.push({ k:'me', t:tsT('s6'), s:SL.map(x=>tsT(x[0]) + ' ' + f(x[1]) + ' ' + G).join(' · '), r:f(stot) + ' ' + G });
     } }
   const bad = rows.filter(r=>r.k === 'ko' || r.k === 'wa').sort((a, b)=>(a.k === 'ko' ? 0 : 1) - (b.k === 'ko' ? 0 : 1));
   const any = rows.some(r=>r.k !== 'no');
