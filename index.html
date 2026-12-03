@@ -1355,7 +1355,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261203-1430';
+const APP_VERSION = '20261203-1530';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -11469,24 +11469,26 @@ function sc_todayHtml(){
   const nav = `<div class="ck-date"><button class="ck-btn sm" onclick="ck_adateMove(-1)">‹</button><input type="date" class="ck-in" value="${esc(D)}" onchange="ck_adateSet(this.value)"><button class="ck-btn sm" onclick="ck_adateSet('')">Aujourd’hui</button><button class="ck-btn sm" onclick="ck_adateMove(1)">›</button>${tst_langBar()}</div>`;
   const stat = (b, k)=>{ const st = (function(){ const rows = (SECS[b] || {})[k] || [], bad = rows.filter(r=>r.k === 'ko' || r.k === 'wa').sort((x, y)=>(x.k === 'ko' ? 0 : 1) - (y.k === 'ko' ? 0 : 1))[0]; if(bad) return { c:bad.k, t:bad.r, h:bad.t }; return rows.some(r=>r.k === 'ok' || r.k === 'me') ? { c:'ok', t:'OK', h:'' } : { c:'no', t:'—', h:'' }; })(); return st; };
   const chip = (lab, st, on)=>`<span class="sc-p ${on ? st.c : 'no'}" ${on && st.h ? `title="${esc(st.h)}"` : ''}>${lab ? lab + ' ' : ''}${esc(on ? st.t : '—')}</span>`;
-  let done = 0, miss = 0; const allSecs = [];
-  const cards = cooks.map(c=>{
-    const evs = C.ev.filter(e=>e.c === c.code), svs = ['m', 's'].filter(v=>evs.some(e=>(e.s || 'm') === v));
-    const secs = []; c.ings.forEach(id=>{ const k = SC_SEC[ck_kind(id)]; if(k && secs.indexOf(k) < 0) secs.push(k); });
-    secs.forEach(k=>{ if(allSecs.indexOf(k) < 0) allSecs.push(k); });
-    const lines = secs.map(k=>{
-      const nn = {}; ['m', 's'].forEach(v=>{ nn[v] = evs.filter(e=>(e.s || 'm') === v && tst_evSec(e) === k).length; });
-      const tot = nn.m + nn.s; done += tot; svs.forEach(v=>{ if(!nn[v]) miss++; });
-      if(!svs.length && !tot) miss++;
-      return `<div class="sc-l"><i style="background:${SC_COL[k]}"></i><span class="n">${esc(tsT('prod_' + k))}<small>${tot ? tot + ' saisie' + (tot > 1 ? 's' : '') : 'pas encore saisi'}</small></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${chip('Midi', stat('m', k), nn.m > 0)}${chip('Soir', stat('s', k), nn.s > 0)}</span></div>`;
-    }).join('');
-    const ends = svs.map(v=>{ const e = evs.find(x=>x.k === 'end' && (x.s || 'm') === v); if(!e) miss++; return `<span class="sc-p ${e ? 'ok' : 'wa'}">${SVN[v]} ${e ? '✓ ' + esc(ck_hm(e.at)) : 'non validée'}</span>`; }).join(' ');
-    return `<div class="sc-c"><div class="sc-h"><div><b>${esc(c.name)}</b><small>${esc(c.poste || '')}</small></div><span style="display:flex;gap:6px;flex-wrap:wrap">${ends || '<span class="sc-p no">rien saisi</span>'}</span></div>${lines}<div style="margin-top:8px"><button class="ck-btn sm" onclick="tst_adminOpen(${ck_a(c.code)})">Ouvrir l’écran de ${esc(c.name)}</button></div></div>`;
+  const allSecs = []; cooks.forEach(c=>c.ings.forEach(id=>{ const k = SC_SEC[ck_kind(id)]; if(k && allSecs.indexOf(k) < 0) allSecs.push(k); }));
+  const stOf = (v)=>{ const w = cooks.filter(c=>C.ev.some(e=>e.c === c.code && (e.s || 'm') === v)), fin = w.filter(c=>C.ev.some(e=>e.k === 'end' && e.c === c.code && (e.s || 'm') === v)), prog = w.filter(c=>fin.indexOf(c) < 0); return { fin, prog }; };
+  let done = C.ev.filter(e=>e.k !== 'end').length, miss = cooks.filter(c=>!C.ev.some(e=>e.c === c.code)).length;
+  const stl = ['m', 's'].map(v=>{ const x = stOf(v); miss += x.prog.length; const nm = (l)=>l.map(c=>esc(c.name)).join(', '); return `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span><b style="color:${v === 'm' ? '#9FD49A' : '#F5CB6B'};font-weight:500">${SVN[v]}</b> · ${x.fin.length || x.prog.length ? (x.fin.length ? 'fin faite : ' + nm(x.fin) : '') + (x.fin.length && x.prog.length ? ' · ' : '') + (x.prog.length ? 'en cours : ' + nm(x.prog) : '') : 'rien saisi'}</span><span style="color:${x.fin.length && !x.prog.length ? '#9FD49A' : '#F5CB6B'}">${x.fin.length && !x.prog.length ? '✓' : x.prog.length ? '…' : ''}</span></div>`; }).join('');
+  const GR = 'display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:6px;align-items:center';
+  const rows = allSecs.map(k=>{
+    const has = (v)=>C.ev.some(e=>tst_evSec(e) === k && e.k !== 'end' && (!v || (e.s || 'm') === v));
+    const open = !!scOpen[k];
+    const cks = cooks.filter(c=>c.ings.some(id=>SC_SEC[ck_kind(id)] === k));
+    const det = open ? `<div style="padding:0 10px 4px;font-size:12px;color:#9AA6A0;border-top:1px solid #232C27">${cks.map(c=>{
+      const lines = ['m', 's'].map(v=>{ const n = C.ev.filter(e=>e.c === c.code && (e.s || 'm') === v && e.k !== 'end' && tst_evSec(e) === k).length, en = C.ev.find(e=>e.k === 'end' && e.c === c.code && (e.s || 'm') === v); return n || en ? `<div style="display:flex;justify-content:space-between;padding:2px 0"><span>${SVN[v]} · ${esc(c.name)} (${esc(c.poste || '')})</span><span>${n} saisie${n > 1 ? 's' : ''}${en ? ' · fin ' + esc(ck_hm(en.at)) : ' · en cours'}</span></div>` : ''; }).join('');
+      return (lines || `<div style="padding:2px 0">${esc(c.name)} (${esc(c.poste || '')}) · rien saisi</div>`) + `<div style="margin:4px 0 8px"><button class="ck-btn sm" onclick="tst_adminOpen(${ck_a(c.code)})">Ouvrir l’écran de ${esc(c.name)}</button></div>`;
+    }).join('')}</div>` : '';
+    return `<div class="sc-c" style="display:block;padding:0;margin-bottom:6px"><div style="${GR};padding:10px 8px;cursor:pointer" onclick="sc_tog(${ck_a(k)})"><span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${SC_COL[k]};margin-right:6px"></i>${esc(tsT('prod_' + k))}<small style="display:block;color:#7F8B85;font-size:11px">${open ? '▾' : '▸'} ${cks.length} cuisinier${cks.length > 1 ? 's' : ''}</small></span><span style="text-align:center">${chip('', stat('m', k), has('m'))}</span><span style="text-align:center">${chip('', stat('s', k), has('s'))}</span><span style="text-align:center">${chip('', stat('j', k), has(''))}</span></div>${det}</div>`;
   }).join('');
-  const dayLines = allSecs.map(k=>`<div class="sc-l"><i style="background:${SC_COL[k]}"></i><span class="n">${esc(tsT('prod_' + k))}</span>${chip('', stat('j', k), C.ev.some(e=>tst_evSec(e) === k))}</div>`).join('');
-  const dayCard = allSecs.length ? `<div class="sc-c" style="border-color:#4A5F53"><div class="sc-h"><div><b>Journée</b><small>écart global des deux services</small></div></div>${dayLines}</div>` : '';
-  return nav + `<div class="sc-sum"><div><b style="color:#7BE0A0">${done}</b><small>saisies faites</small></div><div><b style="color:#F5C26B">${miss}</b><small>éléments manquants</small></div></div>` + dayCard + (cards || `<div class="ck-empty">Aucun cuisinier avec des ingrédients attribués. Règle-les dans Paramètres.</div>`);
+  const head = `<div style="${GR};padding:0 8px 6px;color:#7F8B85;font-size:12px"><span>Ingrédient</span><span style="text-align:center">Midi</span><span style="text-align:center">Soir</span><span style="text-align:center">Journée</span></div>`;
+  return nav + `<div class="sc-sum"><div><b style="color:#7BE0A0">${done}</b><small>saisies faites</small></div><div><b style="color:#F5C26B">${miss}</b><small>éléments manquants</small></div></div><div class="sc-c" style="display:block;margin-bottom:10px">${stl}</div>` + (allSecs.length ? head + rows : `<div class="ck-empty">Aucun cuisinier avec des ingrédients attribués. Règle-les dans Paramètres.</div>`);
 }
+let scOpen = {};
+function sc_tog(k){ scOpen[k] = !scOpen[k]; ck_render(); }
 function sc_setLang(code, l){ const c = (ck_cfg.cooks || {})[code]; if(!c) return; if(l === 'fr' || l === 'en' || l === 'ar') c.sl = l; else delete c.sl; ck_cfgSave(); ck_render(); }
 function sc_paramHtml(){
   const ings = ck_ingList(), cooks = ck_cooks();
