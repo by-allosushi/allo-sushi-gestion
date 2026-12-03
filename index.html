@@ -1120,6 +1120,7 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     #module-cuisine .ts button.ts-bin{background:#151A17;border:1.5px solid #262E29;border-radius:14px;padding:10px 12px;text-align:start;color:#EAEDE9;cursor:pointer;min-height:98px;width:100%;}#module-cuisine .ts button.ts-bin.ok{border-color:#9FD49A;}#module-cuisine .ts-bin small{display:block;font-size:13px;color:#EAEDE9;}#module-cuisine .ts-bin small:last-child{color:#8B958F;}#module-cuisine .ts-bin b{display:block;font-family:'IBM Plex Mono',monospace;font-size:28px;font-weight:500;margin:4px 0;color:#5b655f;direction:ltr;text-align:start;}#module-cuisine .ts-bin.ok b{color:#9FD49A;}
     #module-cuisine .ts-in{margin-top:14px;border:1px dashed #3a4540;color:#8B958F;border-radius:12px;padding:10px 12px;font-size:14px;}#module-cuisine .ts-in b{color:#EAEDE9;font-weight:500;}#module-cuisine .ts-hs{margin-top:16px;background:#151A17;border:1px solid #262E29;border-radius:14px;padding:10px 12px;}#module-cuisine .ts-hs>b{font-weight:500;}#module-cuisine .ts-hl{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #262E29;font-size:14px;}#module-cuisine .ts-hl span:nth-child(2){flex:1;}#module-cuisine .ts-hl button,#module-cuisine .tb-h button{border:0;background:none;color:#FF8A7A;font-size:18px;min-width:40px;min-height:40px;cursor:pointer;}
     #module-cuisine .ts-hm{display:inline-block;background:#262E29;color:#F5CB6B;border-radius:8px;padding:3px 8px;font-size:13px;font-weight:500;flex:none;font-family:'IBM Plex Mono',monospace;}#module-cuisine .ts-lg{display:inline-flex;gap:4px;margin-inline-end:6px;vertical-align:middle;}
+    #module-cuisine .ts-sheet{position:fixed;left:0;right:0;bottom:0;z-index:60;max-width:560px;margin:0 auto;background:#151A17;border:1px solid #262E29;border-bottom:0;border-radius:18px 18px 0 0;padding:10px 12px calc(12px + env(safe-area-inset-bottom));}#module-cuisine .ts-shh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;color:#EAEDE9;font-size:14px;margin-bottom:4px;}#module-cuisine .ts-shh b{font-size:22px;font-weight:500;color:var(--fam);font-family:var(--font-mono,monospace);}#module-cuisine .ts-shb{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:8px;}#module-cuisine .ts-shb button{margin:0;}#module-cuisine .ts button.ts-fl{scroll-margin-top:90px;}
     #module-cuisine .ts .ts-ing{font-size:15px;font-weight:600;color:var(--fam);margin:16px 0 8px;padding-bottom:5px;border-bottom:1px solid var(--fam);}#module-cuisine .ts .ts-stk{position:sticky;bottom:0;z-index:5;background:#0B0F0D;padding-top:6px;}
     #module-cuisine .ts-g2>.ts-fl:only-child{grid-column:1/-1;min-height:84px;}
     #module-cuisine .ts button.ts-op.off{opacity:.55;border-style:dashed;cursor:default;}
@@ -1349,7 +1350,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261203-0930';
+const APP_VERSION = '20261203-1000';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -10340,6 +10341,7 @@ const TST_T = {
   ing_fin:['Peser tous mes restes', 'Weigh everything left', 'وزن كل المتبقي'],
   ing_fin2:['Tout est pesé · modifier', 'All weighed · edit', 'تم وزن كل شيء · تعديل'],
   sep_end:['Pour terminer', 'To finish', 'للإنهاء'],
+  kpOk:['OK', 'OK', 'موافق'],
   sw_dish:['Pour quel plat ?', 'For which dish?', 'لأي طبق؟'],
   x_swl:['{d}Fiche technique : {x} g par portion', '{d}Technical sheet: {x} g per portion', '{d}البطاقة التقنية: {x} غ للحصة'],
   e_swl:['La fiche technique de ce plat prévoit {x} g de saumon par portion. Corrige ta saisie.', 'This dish’s technical sheet allows {x} g of salmon per portion. Please correct your entry.', 'البطاقة التقنية لهذا الطبق تسمح بـ {x} غ من السلمون للحصة. صحّح إدخالك.'],
@@ -10563,7 +10565,7 @@ const TST_FING = { ti:'endGa', sb:'sb_fin', all:true, fin:true, ne:true, er:'e_f
 const TST_FINB = { ti:'endBe', sb:'sb_fin', all:true, fin:true, ne:true, er:'e_fing', f:[['xb', 'bin_xb', 'g', 'boe'], ['xh', 'bin_xh', 'g', 'hac'], ['xf', 'bin_xf', 'g', 'far']] };
 const TST_FINS = { ti:'endSa', sb:'sb_fin', all:true, fin:true, ne:true, er:'e_fing', f:[['zp', 'bin_zp', 'g', 'spn'], ['zn', 'bin_zn', 'g', 'snt']] };
 const TST_FIN = {
-  Wok:[['fn', 'bin_fn', 'g', 'far'], ['fg', 'bin_fg', 'g', 'far'], ['bac', 'bin_bac', 'g', 'bac'], ['bw', 'bin_bw', 'g', 'bac'], ['pn', 'bin_pn', 'pièces', 'pie']],
+  Wok:[['fn', 'bin_fn', 'g', 'far'], ['fg', 'bin_fg', 'g', 'far'], ['pn', 'bin_pn', 'pièces', 'pie'], ['bac', 'bin_bac', 'g', 'bac'], ['bw', 'bin_bw', 'g', 'bac']],
   Sushi:[['br', 'bin_br', 'g', 'cru'], ['bn', 'bin_bn', 'g', 'cru'], ['bc', 'bin_bc', 'g', 'cui']]
 };
 const TST_ICP = {
@@ -10672,7 +10674,9 @@ function tst_finDef(){   // fin de service regroupée : toutes les pesées des i
   return { ti:'endSvc', sb:'sb_finall', all:true, fin:true, ing:true, f:F };
 }
 function tst_mdef(){ if(tstS.op === 'finall') return tst_finDef(); if(tstS.op === 'fins') return TST_FINS; if(tstS.op === 'ps') return TST_MULTI.peSa; if(tstS.op === 'sa') return TST_MULTI.sa; if(tstS.op === 'finb') return TST_FINB; if(tstS.op === 'pb') return TST_MULTI.peBe; if(tstS.op === 'fing') return TST_FING; if(tstS.op === 'pg') return TST_MULTI.peGa; if(tstS.op === 'fina') return TST_FINA; if(tstS.op === 'pa') return TST_MULTI.peAv; if(tstS.op === 'fin') return { ti:'endSvc', sb:'sb_fin', all:true, fin:true, f:TST_FIN[tst_me().poste === 'Sushi' ? 'Sushi' : 'Wok'] }; return tstS.op === 'fa' ? TST_MULTI.fa : TST_MULTI[tst_me().poste === 'Sushi' ? 'peSushi' : 'peWok']; }
-function tst_mcur(i){ tstS.cur = i; tstS.err = ''; ck_render(); }
+function tst_mcur(i){ tstS.cur = i; tstS.kp = true; tstS.err = ''; ck_render(); setTimeout(()=>{ const e = document.getElementById('tm-t' + i); if(e && e.scrollIntoView) e.scrollIntoView({ block:'start', behavior:'smooth' }); }, 30); }
+function tst_mclose(){ if(!tstS.kp) return; tstS.kp = false; ck_render(); }
+function tst_mnext(){ const n = tst_mdef().f.length; if(tstS.cur + 1 >= n){ tstS.kp = false; tstS.err = ''; ck_render(); setTimeout(()=>{ const b = document.getElementById('tm-ok'); if(b && b.scrollIntoView) b.scrollIntoView({ block:'center', behavior:'smooth' }); }, 30); return; } tst_mcur(tstS.cur + 1); }
 function tst_mextra(){   // bac à haché calculé, mis à jour pendant la saisie (farces et perte du bac)
   if(tstS.op === 'sa'){ const nn = (i)=>ck_num(tstS.bufs[i] || '') || 0, d = nn(0), p = nn(1), b = ck_r(d + p); return b > 0 ? tsT('x_sa', { b:esc(ck_fmt(b)), r:esc(ck_fmt(Math.round(p / b * 1000) / 10)) }) : ''; }
   if(tstS.op !== 'fa') return '';
@@ -10733,6 +10737,7 @@ function tst_gfix(){ tstS.gv = null; tstS.gAck = false; ck_render(); }
 function tst_trt(d, id){ ck_write(tst_id(d), { tdate:d, ev:{ [id]:{ trt:true } } }); ck_render(); }
 function tst_openN(){ return tst_evs(ck_service()).filter(e=>e.mq && !e.trt).length; }
 function tst_mok(){
+  tstS.kp = false;
   const D = ck_service(), c = tst_me(), M = tst_mdef(), vals = M.f.map((f, i)=>ck_num(tstS.bufs[i] || ''));
   const miss = vals.map((v, i)=>v === null ? i : -1).filter(i=>i >= 0);
   if(miss.length){ tstS.cur = miss[0]; tstS.miss = miss; tstS.err = tsT(M.all ? (M.er ? M.er : M.av ? 'e_fina' : M.fin ? 'e_fin' : 'e_two') : 'e_loss'); return ck_render(); }   // chaque case doit contenir une valeur : 0 si rien
@@ -10767,7 +10772,7 @@ function tst_key(k){
   if(k === 'del') b = b.slice(0, -1); else if(k === ','){ if(!(fld && fld[2] === 'pièces') && b.indexOf(',') < 0) b += b === '' ? '0,' : ','; } else if(b.length < 7) b += k;
   if(M) tstS.bufs[tstS.cur] = b; else tstS.buf = b;
   tstS.err = ''; tstS.gAck = false; if(tstS.miss){ tstS.miss = tstS.miss.filter(i=>i !== tstS.cur); const t = document.getElementById('tm-t' + tstS.cur); if(t) t.classList.remove('r'); } const e = document.getElementById('ts-er'); if(e) e.textContent = '';
-  if(M){ const v = document.getElementById('tm-v' + tstS.cur), x = document.getElementById('ts-ex'); if(v){ v.textContent = b === '' ? '0' : b; v.className = b === '' ? 'e' : ''; } if(x) x.innerHTML = tst_mextra(); return; }
+  if(M){ const v = document.getElementById('tm-v' + tstS.cur), x = document.getElementById('ts-ex'); if(v){ v.textContent = b === '' ? '0' : b; v.className = b === '' ? 'e' : ''; } const sv = document.getElementById('tm-sv'); if(sv) sv.textContent = b === '' ? '0' : b; if(x) x.innerHTML = tst_mextra(); return; }
   const v = document.getElementById('ts-val'), x = document.getElementById('ts-ex');
   if(v){ v.textContent = tstS.buf === '' ? '0' : tstS.buf; v.className = tstS.buf === '' ? 'e' : ''; } if(x) x.innerHTML = tst_extra();
 }
@@ -10825,9 +10830,9 @@ function tst_html(){
     const M = tst_mdef();
     let gp = '', gh = '', li = '';
     const IC = { p:['prod_p', '#F5CB6B'], a:['prod_a', TST_AVC], g:['prod_g', TST_GAC], b:['prod_b', TST_BEC], s:['prod_s', TST_SAC] };
-    const tile = (f, i)=>{ const b = tstS.bufs[i] || ''; return `<button id="tm-t${i}" class="ts-fl ${tstS.cur === i ? 'a' : ''} ${(tstS.miss || []).indexOf(i) >= 0 ? 'r' : ''}" onclick="tst_mcur(${i})"><span>${esc(tsT(f[1]))}</span><span><b id="tm-v${i}" class="${b === '' ? 'e' : ''}">${esc(b === '' ? '0' : b)}</b><em>${esc(tsU(f[2]))}</em></span></button>`; };
-    M.f.forEach((f, i)=>{ const sk = (f[4] || '') + f[3]; if(sk !== gp){ if(gh) gh += '</div>'; gp = sk; if(f[4] && f[4] !== li){ li = f[4]; gh += `<div class="ts-ing" style="--fam:${IC[li][1]}">${esc(tsT(IC[li][0]))}</div>`; } gh += `<div style="--fam:${TST_GR[f[3]][1]}"><div class="ts-gh">${esc(tsT(TST_GR[f[3]][0]))}</div><div class="ts-g2">`; } gh += tile(f, i); });
-    h = `<b class="ts-ti">${esc(tsT(M.ti))}</b><div class="ts-sb">${esc(tsT(M.sb))}</div>` + gh + `</div></div>` + (M.ing ? '<div class="ts-stk">' : '') + `<div class="ts-ex" id="ts-ex">${tst_mextra()}</div><div class="ts-er" id="ts-er">${esc(tstS.err)}</div><div class="ts-kp" dir="ltr">${tst_kp()}</div><button class="ts-ok" onclick="tst_mok()">${esc(tsT(M.fin && !M.av && !M.ne ? 'okEnd' : 'ok'))}</button>` + (M.ing ? '</div>' : '');
+    const tile = (f, i)=>{ const b = tstS.bufs[i] || ''; return `<button id="tm-t${i}" class="ts-fl ${tstS.kp && tstS.cur === i ? 'a' : ''} ${(tstS.miss || []).indexOf(i) >= 0 ? 'r' : ''}" onclick="tst_mcur(${i})"><span>${esc(tsT(f[1]))}</span><span><b id="tm-v${i}" class="${b === '' ? 'e' : ''}">${esc(b === '' ? '0' : b)}</b><em>${esc(tsU(f[2]))}</em></span></button>`; };
+    M.f.forEach((f, i)=>{ const sk = (f[4] || '') + f[3]; if(sk !== gp){ if(gh) gh += '</div></div>'; gp = sk; if(f[4] && f[4] !== li){ li = f[4]; gh += `<div class="ts-ing" style="--fam:${IC[li][1]}">${esc(tsT(IC[li][0]))}</div>`; } gh += `<div style="--fam:${TST_GR[f[3]][1]}"><div class="ts-gh">${esc(tsT(TST_GR[f[3]][0]))}</div><div class="ts-g2">`; } gh += tile(f, i); });
+    h = `<div><b class="ts-ti">${esc(tsT(M.ti))}</b><div class="ts-sb">${esc(tsT(M.sb))}</div>` + `<div onclick="if(!event.target.closest('.ts-fl'))tst_mclose()">` + gh + `</div></div></div><div class="ts-er" id="ts-er">${esc(tstS.err)}</div><button id="tm-ok" class="ts-ok" onclick="tst_mok()">${esc(tsT(M.fin && !M.av && !M.ne ? 'okEnd' : 'ok'))}</button>${tstS.kp ? '<div style="height:360px"></div>' : ''}</div>` + (tstS.kp ? (()=>{ const f = M.f[tstS.cur] || M.f[0], b = tstS.bufs[tstS.cur] || ''; return `<div class="ts-sheet" style="--fam:${TST_GR[f[3]][1]}"><div class="ts-shh"><span>${esc(tsT(f[1]))}</span><b dir="ltr"><span id="tm-sv">${esc(b === '' ? '0' : b)}</span> ${esc(tsU(f[2]))}</b></div><div class="ts-ex" id="ts-ex">${tst_mextra()}</div><div class="ts-kp" dir="ltr">${tst_kp()}</div><div class="ts-shb"><button class="ts-b" onclick="tst_mclose()">${esc(tsT('kpOk'))}</button><button class="ts-ok" onclick="tst_mnext()">${esc(tsT('next'))} ›</button></div></div>`; })() : '');
   } else if(tstS.v === 'bin'){
     const b = (TST_BINS[c.poste] || []).find(x=>x[0] === tstS.bin) || [tstS.bin, '', 'g'];
     h = tst_keyScreen(b[1] ? tsT(b[1]) : '', tsU(b[2]), tsT('endSvc'), TST_BFAM[b[0]]) + `<button class="ts-ok" onclick="tst_ok()">${esc(tsT('ok'))}</button>`;
