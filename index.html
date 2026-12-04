@@ -1355,7 +1355,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261204-1930';
+const APP_VERSION = '20261204-2000';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -10298,6 +10298,8 @@ const TST_T = {
   tl_ppn:['Perte de nems (pièces)', 'Nems lost (pieces)', 'نيم مفقود (قطع)'],
   tl_pfg:['Perte de farce gyoza', 'Gyoza filling lost', 'حشوة غيوزا مفقودة'],
   tl_pfn:['Perte de farce nem', 'Nem filling lost', 'حشوة نيم مفقودة'],
+  gs_t:['État du stock', 'Stock status', 'حالة المخزون'],
+  gs_s:['Derniers comptages cuisine et magasin', 'Latest kitchen and store counts', 'آخر جرد للمطبخ والمخزن'],
   e_jwhy:['Indique le motif avant de valider (mode admin).', 'Enter the reason before confirming (admin mode).', 'اكتب السبب قبل التأكيد (وضع المسؤول).'],
   r_dq:['Découpe de l’achat', 'Purchase cutting', 'تقطيع المشتريات'],
   r_dqs:['Achat {a} − découpé {d} (Sushi {s} · Wok {w} · à hacher {h})', 'Purchase {a} − cut {d} (Sushi {s} · Wok {w} · to mince {h})', 'مشتريات {a} − مقطّع {d} (Sushi {s} · Wok {w} · للفرم {h})'],
@@ -10795,7 +10797,7 @@ function tst_admEdSave(){
   const f = {}; for(const k of Object.keys(a.f)){ const n = ck_num(String(a.f[k])); if(n === null || n < 0){ a.err = tsT('e_admv'); return ck_render(); } f[k] = n; }
   if(!/^\d{1,2}:\d{2}$/.test(String(a.hm || ''))){ a.err = tsT('e_admh'); return ck_render(); }
   const dt = new Date(a.d + 'T' + String(a.hm).padStart(5, '0') + ':00'); if(isNaN(dt)){ a.err = tsT('e_admh'); return ck_render(); }
-  if(!String(a.why || '').trim()){ a.err = tsT('e_admw'); return ck_render(); }
+  if(!tst_inJ() && !String(a.why || '').trim()){ a.err = tsT('e_admw'); return ck_render(); }
   const patch = { f, at:dt.toISOString(), adm:{ by:'admin', why:String(a.why).trim(), dat:ck_nowIso(), was:{ at:e.at, f:e.f || {}, s:e.s || 'm' } } };
   if(ck_sop()) patch.s = a.s === 's' ? 's' : 'm';
   ck_write(tst_id(a.d), { tdate:a.d, ev:{ [a.id]:patch } }); tstAdmEd = null; ck_render();
@@ -10803,9 +10805,10 @@ function tst_admEdSave(){
 function tst_admEdHtml(){
   const a = tstAdmEd; if(!a) return ''; const e = tst_evs(a.d).find(x=>x.id === a.id); if(!e) return '';
   const inp = (k)=>`<label class="tb-cf"><span>${esc(tst_keyLab(e, k))}</span><input inputmode="decimal" dir="ltr" value="${esc(String(a.f[k]))}" onchange="tst_admEdSet(${ck_a(k)},this.value)"></label>`;
-  return `<div class="tb-box tb-pad"><b>${esc(tsT('adm_ed'))}</b><div class="tb-sb">${esc(e.n || ck_empName(e.c))}${e.p ? ' · ' + esc(e.p) : ''} · ${esc(tst_text(e))}</div>${Object.keys(a.f).map(inp).join('')}<label class="tb-cf"><span>${esc(tsT('adm_hm'))}</span><input type="time" value="${esc(a.hm)}" onchange="tst_admEdSet('#hm',this.value)"></label>${ck_sop() ? `<label class="tb-cf"><span>${esc(tsT('adm_sv'))}</span><select onchange="tst_admEdSet('#s',this.value)"><option value="m" ${a.s === 'm' ? 'selected' : ''}>${esc(tsT('svM'))}</option><option value="s" ${a.s === 's' ? 'selected' : ''}>${esc(tsT('svS'))}</option></select></label>` : ''}<label class="tb-cf"><span>${esc(tsT('adm_why'))}</span><input value="${esc(a.why)}" onchange="tst_admEdSet('#why',this.value)"></label>${a.err ? `<div class="ts-err">${esc(a.err)}</div>` : ''}<div class="tb-ch"><button class="ck-btn" onclick="tst_admEdSave()">${esc(tsT('adm_save'))}</button><button class="ck-btn" onclick="tst_admEdCancel()">${esc(tsT('adm_cancel'))}</button></div></div>`;
+  return `<div class="tb-box tb-pad"><b>${esc(tsT('adm_ed'))}</b><div class="tb-sb">${esc(e.n || ck_empName(e.c))}${e.p ? ' · ' + esc(e.p) : ''} · ${esc(tst_text(e))}</div>${Object.keys(a.f).map(inp).join('')}<label class="tb-cf"><span>${esc(tsT('adm_hm'))}</span><input type="time" value="${esc(a.hm)}" onchange="tst_admEdSet('#hm',this.value)"></label>${ck_sop() ? `<label class="tb-cf"><span>${esc(tsT('adm_sv'))}</span><select onchange="tst_admEdSet('#s',this.value)"><option value="m" ${a.s === 'm' ? 'selected' : ''}>${esc(tsT('svM'))}</option><option value="s" ${a.s === 's' ? 'selected' : ''}>${esc(tsT('svS'))}</option></select></label>` : ''}${tst_inJ() ? '' : `<label class="tb-cf"><span>${esc(tsT('adm_why'))}</span><input value="${esc(a.why)}" onchange="tst_admEdSet('#why',this.value)"></label>`}${a.err ? `<div class="ts-err">${esc(a.err)}</div>` : ''}<div class="tb-ch"><button class="ck-btn" onclick="tst_admEdSave()">${esc(tsT('adm_save'))}</button><button class="ck-btn" onclick="tst_admEdCancel()">${esc(tsT('adm_cancel'))}</button></div></div>`;
 }
 function tst_admDel(d, id){
+  if(tst_inJ()){ tst_del(d, id, 'admin'); return; }
   if(ck_sop()){ const w = prompt(tsT('why')); if(w === null) return; if(!String(w).trim()){ alert(tsT('whyReq')); return; } tst_del(d, id, String(w).trim()); return; }
   if(!confirm(tsT('confirmDel'))) return; tst_del(d, id);
 }
@@ -10874,7 +10877,7 @@ function tst_ouvDef(){ return { ti:'ouvT', sb:'sb_ouv', all:true, fin:true, ne:t
 function tst_ended(){ return tst_evs(ck_service()).some(e=>e.k === 'end' && e.c === String(ck_who) && (e.s || 'm') === tstSv); }
 function tst_edit(id){ const D = ck_service(), e = tst_evs(D).find(x=>x.id === id); if(!e || !TST_OPS[e.k] || e.k === 'pe' || (ck_sop() && !tstAdm && tst_ended())) return; tst_op(e.k); tstRepl = { d:D, id }; }
 function tst_open(){ tstProd = ''; tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_view = 'tst'; ck_render(); }
-function tst_back(){ tstRepl = null; if(tstS.gv){ tstS.gv = null; tstS.gAck = false; return ck_render(); } if(tstS.v !== 'home'){ tstS = { v:(tstS.v === 'bin' ? 'bacs' : 'home'), op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); return; } if(tstProd){ tstProd = ''; ck_render(); return; } if(tstAdm){ tstAdm = false; tstP = ''; tstSv = ''; ck_who = null; ck_view = 'admin'; ck_tab = ck_sop() ? 'sj' : 'test'; if(tstLangAdm){ tst_lang = tstLangAdm; tstLangAdm = ''; } ck_syncSub(); ck_render(); return; } if(ck_sop()){ ck_logout(); return; } ck_view = 'tiles'; ck_render(); }
+function tst_back(){ tstRepl = null; if(tstS.gv){ tstS.gv = null; tstS.gAck = false; return ck_render(); } if(tstS.v !== 'home'){ tstS = { v:(tstS.v === 'bin' ? 'bacs' : 'home'), op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); return; } if(tstProd){ tstProd = ''; tstJ.adding = false; tstJ.all = false; ck_render(); return; } if(tstAdm){ tstAdm = false; tstP = ''; tstSv = ''; ck_who = null; ck_view = 'admin'; ck_tab = ck_sop() ? 'sj' : 'test'; if(tstLangAdm){ tst_lang = tstLangAdm; tstLangAdm = ''; } ck_syncSub(); ck_render(); return; } if(ck_sop()){ ck_logout(); return; } ck_view = 'tiles'; ck_render(); }
 function tst_swDishes(){   // plats du Wok dont la fiche technique a une ligne saumon « Wok » : { k, n, g }
   const D = ck_service(), it = ck_ingList().find(t=>ck_kind(t.id) === 'saumon'); if(!it) return [];
   const sl = it.id + '|Wok', out = []; Object.keys(fi_all()).forEach(fk=>{ const ig = fi_ing(fk, D), g = ig ? Number(ig[sl]) || 0 : 0; if(g > 0) out.push({ k:fk, n:String((fi_all()[fk] || {}).n || fk), g }); });
@@ -11084,7 +11087,8 @@ function tst_ok(){
   tst_put(D, ev);
   tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render();
 }
-function tst_prod(x){ tstProd = x === 'c' ? 'c' : x === 'a' ? 'a' : x === 'g' ? 'g' : x === 'b' ? 'b' : x === 's' ? 's' : 'p'; ck_render(); }
+function tst_prod(x){ tstProd = x === 'c' ? 'c' : x === 'a' ? 'a' : x === 'g' ? 'g' : x === 'b' ? 'b' : x === 's' ? 's' : 'p'; tstJ.adding = false; tstJ.all = false; if(tst_inJ()){ const D = ck_service(), L = tst_jList(D, ck_who, tstProd).filter(e=>!e.del && e.k !== 'end' && e.f && Object.keys(e.f).length); if(L.length) return tst_admEd(D, L[0].id); } ck_render(); }
+function tst_gsOpen(){ tstProd = ''; gs.err = ''; tstS = { v:'gs', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; gs_load(true); ck_render(); }
 function tst_end(){ if(tst_jGuard()) return; const c = tst_me(); tst_put(ck_service(), { k:'end', c:String(ck_who), n:c.name, p:c.poste, f:{} }); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); }
 const tst_kp = ()=>['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'del'].map(k=>`<button onclick="tst_key('${k}')">${k === 'del' ? '⌫' : k}</button>`).join('');
 function tst_keyScreen(title, unit, sub, fam){
@@ -11126,6 +11130,8 @@ function tst_html(inline){
       gh += '</div></div>';
     });
     h = `<div><b class="ts-ti">${esc(tsT(M.ti))}</b><div class="ts-sb">${esc(tsT(M.sb))}</div>${M.dq ? tst_dqTime() : ''}<div onclick="if(!event.target.closest('.ts-fl,.ts-kx'))tst_mclose()">` + gh + `</div><div class="ts-er" id="ts-er">${esc(tstS.err)}</div><button id="tm-ok" class="ts-ok" onclick="tst_mok()">${esc(tsT(M.fin && !M.av && !M.ne ? 'okEnd' : 'ok'))}</button></div>`;
+  } else if(tstS.v === 'gs'){
+    h = `<b class="ts-ti">${esc(tsT('gs_t'))}</b>` + gs_html();
   } else if(tstS.v === 'bin'){
     const b = (TST_BINS[c.poste] || []).find(x=>x[0] === tstS.bin) || [tstS.bin, '', 'g'];
     h = tst_keyScreen(b[1] ? tsT(b[1]) : '', tsU(b[2]), tsT('endSvc'), TST_BFAM[b[0]]) + `<button class="ts-ok" onclick="tst_ok()">${esc(tsT('ok'))}</button>`;
@@ -11156,6 +11162,7 @@ function tst_html(inline){
     }
   }
   if(inline && tst_inJ() && tstS.v === 'home') h = h.replace(/<div class="ts-hs">[\s\S]*$/, '') + tst_jMineHtml(D, code);
+  if(!inline && ck_sop() && !tstAdm && tstS.v === 'home' && !tstProd && tst_buyerCode() === String(code)) h = h.replace('<div class="ts-hs">', `<div class="ts-ch" style="margin-top:10px"><button class="ts-op" style="--fam:#8FB8E8" onclick="tst_gsOpen()"><span class="ic">${tstIc('fin')}</span><span class="tx"><b>${esc(tsT('gs_t'))}</b><small>${esc(tsT('gs_s'))}</small></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button></div><div class="ts-hs">`);
   const lockB = ck_sop() && !tstAdm && tstS.v === 'home' && tst_ended() ? `<div class="ts-in" style="border-style:solid;border-color:#2E7D5B;color:#9FD49A">🔒 ${esc(tsT('locked'))}</div>` : '';
   const ouvL = ck_sop() && tstS.v === 'home' && !tstProd && !tst_ended() ? tst_ouvList() : [];
   const ouvB = ouvL.length ? `<button class="ts-op" style="--fam:${tstSv === 's' ? '#F5CB6B' : '#8FB8E8'}" onclick="tst_op(&quot;ouv&quot;)"><span class="ic">${tstIc('fin')}</span><span class="tx"><b>${esc(tsT('ouvT'))}</b><small>${esc(tsT(tstSv === 's' ? 'ouvS' : 'ouvM', { n:ouvL.length }))}</small></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button>` : '';
@@ -11577,7 +11584,7 @@ function tst_inJ(){ return !!(tstJ.who && ck_sop() && ck_view === 'admin' && ck_
 const TST_HOME = ()=>({ v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' });
 function tst_jLeave(){ if(!tstJ.who) return; tstJ.who = ''; tstJ.mag = false; tstAdm = false; tstP = ''; tstSv = ''; ck_who = null; tstProd = ''; tstAdmEd = null; tstMagEd = null; tstS = TST_HOME(); }
 function tst_jDefHm(){ const D = ck_adate || ck_service0(); if(D === ck_service0()){ const d = new Date(); tstJ.hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); } else tstJ.hm = tstJ.sv === 's' ? '21:00' : '13:00'; }
-function tst_jReset(){ tstAdmEd = null; tstMagEd = null; tstProd = ''; tstS = TST_HOME(); }
+function tst_jReset(){ tstAdmEd = null; tstMagEd = null; tstProd = ''; tstJ.adding = false; tstJ.all = false; tstS = TST_HOME(); }
 function tst_jPick(code){
   tst_jReset(); if(!code){ tst_jLeave(); return ck_render(); }
   const c = ck_cook(code); if(!c) return;
@@ -11590,27 +11597,44 @@ function tst_jDate(v, mv){
   let d = v; if(mv){ const p = (ck_adate || ck_service0()).split('-').map(Number); d = ck_ymd(new Date(p[0], p[1] - 1, p[2] + v)); }
   if(d && !ck_okDate(d)) return; tst_jReset(); ck_adate = d || ck_service0(); tst_jDefHm(); ck_syncSub(); ck_render();
 }
-function tst_jGuard(){ if(!tst_inJ() || String(tstJ.why || '').trim()) return false; tstS.err = tsT('e_jwhy'); ck_render(); return true; }
+function tst_jGuard(){ return false; }   // plus de motif demandé à l’admin
 function tst_jAt(D){ const dt = new Date(D + 'T' + String(tstJ.hm || '').padStart(5, '0') + ':00'); return isNaN(dt) ? '' : dt.toISOString(); }
-function tst_jStamp(x){ const o = Object.assign({}, x); o.adm = { by:'admin', why:String(tstJ.why || '').trim(), dat:ck_nowIso(), add:true }; if(!o.at){ const at = tst_jAt(ck_service()); if(at) o.at = at; } return o; }
+function tst_jStamp(x){ const o = Object.assign({}, x); o.adm = { by:'admin', dat:ck_nowIso(), add:true }; if(!o.at){ const at = tst_jAt(ck_service()); if(at) o.at = at; } return o; }
 const TST_JIN = 'background:#151A17;color:#EAEDE9;border:1px solid #262E29;border-radius:10px;padding:8px 10px;font-size:14px;width:100%;box-sizing:border-box';
 const TST_JBX = 'background:#151A17;border:1px solid #262E29;border-radius:14px;padding:10px 12px;margin-bottom:8px';
 const TST_JBT = 'border:1px solid #3a403d;border-radius:8px;padding:3px 10px;background:transparent;color:#EAEDE9;cursor:pointer;font-size:14px';
 function tst_jBarHtml(D, name){
-  return `<div style="border:1px solid #F5CB6B;border-radius:12px;padding:9px 12px;margin-bottom:12px"><div style="color:#F5CB6B;font-size:12px;text-align:center;margin-bottom:8px">Mode admin · ${esc(ck_frDate(D))} · ${tstJ.sv === 's' ? 'Soir' : 'Midi'} · ${esc(name)} · modifiable</div><div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><label style="font-size:12px;color:#8B958F">Heure<input type="time" value="${esc(tstJ.hm)}" oninput="tstJ.hm=this.value" style="${TST_JIN}"></label><label style="font-size:12px;color:#8B958F">Motif (obligatoire)<input value="${esc(tstJ.why)}" oninput="tstJ.why=this.value" placeholder="oubli de saisie" style="${TST_JIN}"></label></div></div>`;
+  return `<div style="border:1px solid #F5CB6B;border-radius:12px;padding:9px 12px;margin-bottom:12px"><div style="color:#F5CB6B;font-size:12px;text-align:center;margin-bottom:8px">Mode admin · ${esc(ck_frDate(D))} · ${tstJ.sv === 's' ? 'Soir' : 'Midi'} · ${esc(name)} · modifiable</div><label style="font-size:12px;color:#8B958F;display:flex;align-items:center;justify-content:space-between;gap:10px">Heure des saisies ajoutées<input type="time" value="${esc(tstJ.hm)}" oninput="tstJ.hm=this.value" style="${TST_JIN};width:120px"></label></div>`;
+}
+function tst_ingOf(e){   // ingrédient d’une saisie : a avocat, g gamba, b bœuf, s saumon, c crevette, p poulet ; '' = aucune (fin de service)
+  const f = e.f || {}, x = e.x;
+  if(e.k === 'end') return '';
+  if(e.k === 'cd' || e.k === 'cf' || e.k === 'cr' || e.k === 'cw' || (e.k === 'pe' && (x === 'cb' || x === 'cn' || x === 'cc')) || (e.k === 'fin' && (f.cb !== undefined || f.cn !== undefined || f.cc !== undefined))) return 'c';
+  if(e.k === 'sa' || e.k === 'sn' || e.k === 'sw' || (e.k === 'pe' && (x === 'sp' || x === 'sn')) || (e.k === 'fin' && (f.zp !== undefined || f.zn !== undefined))) return 's';
+  if(e.k === 'bp' || e.k === 'bf' || (e.k === 'pe' && ['eb', 'eh', 'ef'].indexOf(x) >= 0) || (e.k === 'fin' && (f.xb !== undefined || f.xh !== undefined || f.xf !== undefined))) return 'b';
+  if(e.k === 'gd' || e.k === 'gf' || (e.k === 'pe' && ['gf', 'gp', 'gb', 'gn'].indexOf(x) >= 0) || (e.k === 'fin' && f.gb !== undefined)) return 'g';
+  if(e.k === 'av' || (e.k === 'pe' && x === 'av') || (e.k === 'fin' && f.ar !== undefined)) return 'a';
+  return 'p';
+}
+function tst_jList(D, code, ing){   // saisies (actives et supprimées par l’admin) de la personne, pour le service choisi, de la plus récente à la plus ancienne
+  const raw = tst_doc(D).ev || {};
+  return Object.keys(raw).map(id=>Object.assign({ id }, raw[id])).filter(e=>e && e.k && String(e.c) === String(code) && (e.s || 'm') === tstSv && (!ing || tst_ingOf(e) === ing)).sort((a, b)=>String(b.at).localeCompare(String(a.at)));
+}
+function tst_jRow(D, e){
+  const old = 'color:#8B958F;text-decoration:line-through', sm = 'font-size:11px;color:#8B958F;margin-top:2px', a = e.adm || {}, hm = ck_hm(e.at);
+  if(e.del){ if(!e.why) return ''; return `<div style="${TST_JBX};border-style:dashed"><div style="font-size:13px;${old}"><span>${esc(hm)}</span> ${esc(tst_text(e))}</div><div style="${sm}">supprimée · admin ${esc(ck_hm(e.dat))}</div></div>`; }
+  const was = a.was ? `<div style="font-size:13px;${old}"><span>${esc(ck_hm(a.was.at || e.at))}</span> ${esc(tst_text(Object.assign({}, e, { f:a.was.f || {} })))}</div>` : '';
+  const note = a.was ? `corrigée · admin ${esc(ck_hm(a.dat))}` : a.add ? `ajoutée par admin · ${esc(ck_hm(a.dat))}` : '';
+  const ed = e.k !== 'end' && e.f && Object.keys(e.f).length ? `<button style="${TST_JBT}" onclick="tst_admEd(${ck_a(D)},${ck_a(e.id)})">✎</button>` : '';
+  return `<div style="${TST_JBX}${a.add && !a.was ? ';border-color:#2E7D5B' : ''}">${was}<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px"><span><span style="color:#8B958F">${esc(hm)}</span> ${esc(tst_text(e))}</span><span style="display:flex;gap:6px;flex:none">${ed}<button style="${TST_JBT}" onclick="tst_admDel(${ck_a(D)},${ck_a(e.id)})">✕</button></span></div>${note ? `<div style="${sm}">${note}</div>` : ''}</div>`;
 }
 function tst_jMineHtml(D, code){
-  const raw = tst_doc(D).ev || {}, L = Object.keys(raw).map(id=>Object.assign({ id }, raw[id])).filter(e=>e && e.k && String(e.c) === String(code) && (e.s || 'm') === tstSv).sort((a, b)=>String(a.at).localeCompare(String(b.at)));
-  const old = 'color:#8B958F;text-decoration:line-through', sm = 'font-size:11px;color:#8B958F;margin-top:2px';
-  const rows = L.map(e=>{
-    const a = e.adm || {}, hm = ck_hm(e.at);
-    if(e.del){ if(!e.why) return ''; return `<div style="${TST_JBX};border-style:dashed"><div style="font-size:13px;${old}"><span>${esc(hm)}</span> ${esc(tst_text(e))}</div><div style="${sm}">supprimée · ${esc(e.why)} · admin ${esc(ck_hm(e.dat))}</div></div>`; }
-    const was = a.was ? `<div style="font-size:13px;${old}"><span>${esc(ck_hm(a.was.at || e.at))}</span> ${esc(tst_text(Object.assign({}, e, { f:a.was.f || {} })))}</div>` : '';
-    const note = a.was ? `corrigée · ${esc(a.why || '')} · admin ${esc(ck_hm(a.dat))}` : a.add ? `ajoutée par admin · ${esc(a.why || '')} · ${esc(ck_hm(a.dat))}` : '';
-    const ed = e.k !== 'end' && e.f && Object.keys(e.f).length ? `<button style="${TST_JBT}" onclick="tst_admEd(${ck_a(D)},${ck_a(e.id)})">✎</button>` : '';
-    return `<div style="${TST_JBX}${a.add && !a.was ? ';border-color:#2E7D5B' : ''}">${was}<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px"><span><span style="color:#8B958F">${esc(hm)}</span> ${esc(tst_text(e))}</span><span style="display:flex;gap:6px;flex:none">${ed}<button style="${TST_JBT}" onclick="tst_admDel(${ck_a(D)},${ck_a(e.id)})">✕</button></span></div>${note ? `<div style="${sm}">${note}</div>` : ''}</div>`;
-  }).join('');
+  const rows = tst_jList(D, code, '').reverse().map(e=>tst_jRow(D, e)).join('');
   return `<div style="margin-top:14px"><b style="display:block;font-size:16px;font-weight:500;margin-bottom:8px">Mes saisies du service</b>${rows || '<div class="ts-sb">Rien saisi pour l’instant.</div>'}</div>`;
+}
+function tst_jIngHtml(D, code){   // saisies d’un ingrédient : la dernière, puis les précédentes sur demande
+  const L = tst_jList(D, code, tstProd), first = L.length ? tst_jRow(D, L[0]) : '', rest = L.slice(1).map(e=>tst_jRow(D, e)).join(''), nRest = L.slice(1).filter(e=>!e.del || e.why).length;
+  return `<div><button class="ck-btn sm" onclick="tst_back()">‹ Ingrédients</button><div style="font-size:20px;font-weight:500;margin:10px 0 8px">${esc(tsT('prod_' + tstProd))}</div>${L.length ? `<div style="font-size:12px;color:#8B958F;margin-bottom:6px">Dernière saisie</div>${first}` : '<div class="ts-sb">Rien saisi pour l’instant.</div>'}${nRest ? `<button class="ts-b" style="margin-bottom:8px" onclick="tstJ.all=!tstJ.all;ck_render()">${tstJ.all ? 'Masquer' : 'Voir'} les saisies précédentes (${nRest})</button>${tstJ.all ? rest : ''}` : ''}<button class="ts-b" style="border-style:dashed;text-align:center" onclick="tstJ.adding=true;ck_render()">+ Ajouter une saisie oubliée</button></div>`;
 }
 /* magasinier : comptages de la date (canettes, autres articles) */
 function tst_jMagRows(D){
@@ -11621,19 +11645,18 @@ function tst_jMagRows(D){
 }
 function tst_jMagName(id){ const it = stk_items('can').concat(stk_items('autre')).find(i=>i.id === id); return it ? it.n : id; }
 function tst_jMagEd(kind, id, code){ const D = ck_adate || ck_service0(), r = (kind === 'c' ? (stk_doc(D).c || {})[id] : ((stk_doc(D).ca || {})[code] || {})[id]) || {}; tstMagEd = { d:D, kind, id, code, q:stk_num(r) === null ? '' : String(r.q).replace('.', ','), hm:r.at ? ck_hm(r.at) : tstJ.hm, why:'', err:'', del:false, add:false }; ck_render(); }
-function tst_jMagDel(kind, id, code){ const w = prompt('Motif de la suppression (obligatoire)'); if(w === null) return; if(!String(w).trim()){ alert('Entre un motif.'); return; } tst_jMagEd(kind, id, code); tstMagEd.del = true; tstMagEd.why = String(w).trim(); tst_jMagSave(); }
+function tst_jMagDel(kind, id, code){ tst_jMagEd(kind, id, code); tstMagEd.del = true; tst_jMagSave(); }
 function tst_jMagAdd(){ const first = stk_items('can').concat(stk_items('autre'))[0]; tstMagEd = { d:ck_adate || ck_service0(), kind:'', id:first ? first.id : '', code:'', q:'', hm:tstJ.hm, why:'', err:'', del:false, add:true }; ck_render(); }
 function tst_jMagSet(k, v){ if(tstMagEd) tstMagEd[k] = v; }
 function tst_jMagCancel(){ tstMagEd = null; ck_render(); }
 function tst_jMagSave(){
   const a = tstMagEd; if(!a) return; const p = ck_cook(tstJ.who) || { name:'' };
   const q = a.del ? '' : ck_num(String(a.q)); if(!a.del && (q === null || q < 0)){ a.err = 'Quantité invalide.'; return ck_render(); }
-  if(!String(a.why || '').trim()){ a.err = 'Indique le motif.'; return ck_render(); }
   const dt = new Date(a.d + 'T' + String(a.hm || '').padStart(5, '0') + ':00');
   let kind = a.kind, id = a.id, code = a.code, was = null;
   if(a.add){ kind = stk_items('can').some(i=>i.id === id) ? 'c' : 'ca'; code = kind === 'ca' ? String(tstJ.who) : ''; }
   else { const r = (kind === 'c' ? (stk_doc(a.d).c || {})[id] : ((stk_doc(a.d).ca || {})[code] || {})[id]) || {}; was = { q:stk_num(r) === null ? '' : r.q, at:r.at || '' }; }
-  const adm = { by:'admin', why:String(a.why).trim(), dat:ck_nowIso() }; if(was) adm.was = was; if(a.del) adm.del = true; if(a.add) adm.add = true;
+  const adm = { by:'admin', dat:ck_nowIso() }; if(was) adm.was = was; if(a.del) adm.del = true; if(a.add) adm.add = true;
   const rec = { q, adm }; if(a.add){ rec.at = isNaN(dt) ? ck_nowIso() : dt.toISOString(); rec.by = p.name; }
   ck_write('stk_' + a.d, kind === 'c' ? { sdate:a.d, c:{ [id]:rec } } : { sdate:a.d, ca:{ [code]:{ [id]:rec } } });
   tstMagEd = null; ck_render();
@@ -11643,12 +11666,12 @@ function tst_jMagHtml(D){
   let form = '';
   if(a){
     const its = stk_items('can').concat(stk_items('autre'));
-    form = `<div style="${TST_JBX};border-color:#F5CB6B"><b style="display:block;font-size:15px;font-weight:500;margin-bottom:8px">${a.add ? 'Ajouter un comptage oublié' : 'Corriger le comptage'}</b>${a.add ? `<label style="font-size:12px;color:#8B958F">Article<select onchange="tst_jMagSet('id',this.value)" style="${TST_JIN}">${its.map(i=>`<option value="${esc(i.id)}" ${i.id === a.id ? 'selected' : ''}>${esc(i.n)}</option>`).join('')}</select></label>` : `<div style="font-size:14px;margin-bottom:6px">${esc(tst_jMagName(a.id))}</div>`}<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px"><label style="font-size:12px;color:#8B958F">Quantité<input inputmode="decimal" dir="ltr" value="${esc(a.q)}" oninput="tst_jMagSet('q',this.value)" style="${TST_JIN}"></label>${a.add ? `<label style="font-size:12px;color:#8B958F">Heure<input type="time" value="${esc(a.hm)}" oninput="tst_jMagSet('hm',this.value)" style="${TST_JIN}"></label>` : '<span></span>'}</div><label style="font-size:12px;color:#8B958F;display:block;margin-top:6px">Motif (obligatoire)<input value="${esc(a.why)}" oninput="tst_jMagSet('why',this.value)" placeholder="oubli de saisie" style="${TST_JIN}"></label>${a.err ? `<div class="ts-err" style="margin-top:6px">${esc(a.err)}</div>` : ''}<div style="display:flex;gap:8px;margin-top:10px"><button class="ck-btn" onclick="tst_jMagSave()">Valider</button><button class="ck-btn" onclick="tst_jMagCancel()">Annuler</button></div></div>`;
+    form = `<div style="${TST_JBX};border-color:#F5CB6B"><b style="display:block;font-size:15px;font-weight:500;margin-bottom:8px">${a.add ? 'Ajouter un comptage oublié' : 'Corriger le comptage'}</b>${a.add ? `<label style="font-size:12px;color:#8B958F">Article<select onchange="tst_jMagSet('id',this.value)" style="${TST_JIN}">${its.map(i=>`<option value="${esc(i.id)}" ${i.id === a.id ? 'selected' : ''}>${esc(i.n)}</option>`).join('')}</select></label>` : `<div style="font-size:14px;margin-bottom:6px">${esc(tst_jMagName(a.id))}</div>`}<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px"><label style="font-size:12px;color:#8B958F">Quantité<input inputmode="decimal" dir="ltr" value="${esc(a.q)}" oninput="tst_jMagSet('q',this.value)" style="${TST_JIN}"></label>${a.add ? `<label style="font-size:12px;color:#8B958F">Heure<input type="time" value="${esc(a.hm)}" oninput="tst_jMagSet('hm',this.value)" style="${TST_JIN}"></label>` : '<span></span>'}</div>${a.err ? `<div class="ts-err" style="margin-top:6px">${esc(a.err)}</div>` : ''}<div style="display:flex;gap:8px;margin-top:10px"><button class="ck-btn" onclick="tst_jMagSave()">Valider</button><button class="ck-btn" onclick="tst_jMagCancel()">Annuler</button></div></div>`;
   }
   const list = rows.map(x=>{
     const r = x.r, ad = r.adm || {}, q = stk_num(r), nm = tst_jMagName(x.id), hm = r.at ? ck_hm(r.at) : '';
     const was = ad.was ? `<div style="font-size:13px;${old}"><span>${esc(ad.was.at ? ck_hm(ad.was.at) : hm)}</span> ${esc(nm)} · ${esc(ad.was.q === '' ? '—' : ck_fmt(Number(ad.was.q)))}</div>` : '';
-    const note = ad.del ? `supprimé · ${esc(ad.why || '')} · admin ${esc(ck_hm(ad.dat))}` : ad.was ? `corrigé · ${esc(ad.why || '')} · admin ${esc(ck_hm(ad.dat))}` : ad.add ? `ajouté par admin · ${esc(ad.why || '')} · ${esc(ck_hm(ad.dat))}` : '';
+    const note = ad.del ? `supprimé · admin ${esc(ck_hm(ad.dat))}` : ad.was ? `corrigé · admin ${esc(ck_hm(ad.dat))}` : ad.add ? `ajouté par admin · ${esc(ck_hm(ad.dat))}` : '';
     const btn = q === null ? '' : `<span style="display:flex;gap:6px;flex:none"><button style="${TST_JBT}" onclick="tst_jMagEd(${ck_a(x.kind)},${ck_a(x.id)},${ck_a(x.code)})">✎</button><button style="${TST_JBT}" onclick="tst_jMagDel(${ck_a(x.kind)},${ck_a(x.id)},${ck_a(x.code)})">✕</button></span>`;
     return `<div style="${TST_JBX}${q === null ? ';border-style:dashed' : ad.add && !ad.was ? ';border-color:#2E7D5B' : ''}">${was}<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px"><span><span style="color:#8B958F">${esc(hm)}</span> ${q === null ? `<span style="${old}">${esc(nm)}</span>` : esc(nm) + ' · ' + esc(ck_fmt(q))}</span>${btn}</div>${note ? `<div style="${sm}">${note}</div>` : ''}</div>`;
   }).join('');
@@ -11663,7 +11686,7 @@ function sc_journalHtml(){
   let body;
   if(!me) body = '<div class="ck-empty">Choisis une personne pour voir son écran, corriger ses saisies ou ajouter une saisie oubliée.</div>';
   else if(tstJ.mag) body = tst_jMagHtml(D);
-  else body = tst_jBarHtml(D, me.name) + (tstAdmEd ? tst_admEdHtml() : tst_html(true));
+  else body = tst_jBarHtml(D, me.name) + (tstAdmEd ? tst_admEdHtml() : tstProd && tstS.v === 'home' && !tstJ.adding ? tst_jIngHtml(D, me.code) : (tstJ.adding && tstS.v === 'home' ? `<button class="ck-btn sm" style="margin-bottom:8px" onclick="tstJ.adding=false;ck_render()">‹ Saisies de l’ingrédient</button>` : '') + tst_html(true));
   return head + body;
 }
 /* ==================== ADMIN : ÉTAT GÉNÉRAL DU STOCK (Article · dernier comptage cuisine · dernier comptage magasin) ==================== */
