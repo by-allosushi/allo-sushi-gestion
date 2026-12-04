@@ -1369,7 +1369,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261204-2040';
+const APP_VERSION = '20261204-2100';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -11781,7 +11781,19 @@ function sc_journalHtml(){
 /* ==================== ADMIN : ÉTAT GÉNÉRAL DU STOCK (Article · dernier comptage cuisine · dernier comptage magasin) ==================== */
 const gs = { ok:false, busy:false, err:'', ck:{}, tst:{}, stk:{}, q:'', f:'' };
 const GS_DAYS = 8, GS_OLD = 2;
-const GS_SOP = { p:['bn', 'bc', 'bac', 'bw'], a:['ar'], g:['gb', 'gn', 'gf'], b:['xb', 'xh', 'xf'], s:['zp', 'zn'], c:['cb', 'cn', 'cc'] };
+const GS_SOP = { p:['bn', 'bc', 'bac', 'bw'], a:['ar'], g:['gb', 'gn'], b:['xb', 'xh'], s:['zp', 'zn'], c:['cb', 'cn', 'cc'] };   // avocat, gamba, bœuf : un total ; poulet, saumon, crevette, nems et farces : lignes détaillées (GS_GRP)
+const GS_GRP = [
+  { t:'Poulet (escalope)', kinds:['escalope', 'poulet'], rows:[['bn', 'Poulet découpé · Sushi', 'g'], ['bw', 'Poulet découpé · Wok', 'g'], ['bac', 'Poulet à hacher · Wok', 'g']] },
+  { t:'Nems', always:true, rows:[['pn', 'Nems poulet (pièces)', 'pcs'], ['gp', 'Nems crevette (pièces)', 'pcs'], ['fn', 'Farce nem poulet', 'g'], ['gf', 'Farce nem crevette', 'g']] },
+  { t:'Farce gyoza', always:true, rows:[['fg', 'Farce gyoza poulet', 'g'], ['xf', 'Farce gyoza viande', 'g']] },
+  { t:'Saumon', kinds:['saumon'], rows:[['zn', 'Nettoyé', 'g'], ['zp', 'Semi-nettoyé', 'g']] },
+  { t:'Crevette L2', kinds:['crevette'], rows:[['cn', 'Décortiquée', 'g'], ['cb', 'Non décortiquée', 'g'], ['cc', 'Crispy', 'g']] }
+];
+function gs_tstKey(key){   // dernière valeur d'une pesée de fin de service (SOP Cuisine) : { q, by, at }
+  let best = null;
+  Object.keys(gs.tst).forEach(k=>{ const e = (gs.tst[k] || {}).ev || {}; Object.keys(e).forEach(i=>{ const x = e[i]; if(!x || x.del || x.k !== 'fin' || !x.f || !x.at) return; const v = x.f[key]; if(v === undefined || v === null || v === '' || !isFinite(Number(v))) return; if(!best || String(x.at) > String(best.at)) best = { q:Number(v), by:x.c !== undefined && x.c !== '' ? ck_empName(x.c) : '', at:String(x.at) }; }); });
+  return best;
+}
 function gs_load(force){
   if(gs.busy || (gs.ok && !force)) return; gs.busy = true; gs.err = '';
   let t, d0, stks = {}, jobs = [];
@@ -11840,7 +11852,9 @@ function gs_stkLast(id, kind){   // { cook, mag } : dernier comptage de chaque c
 }
 function gs_rows(){
   const rows = [];
-  ck_ingList().forEach(i=>{ const a = gs_ckIng(i.id), b = gs_tstIng(i.id), c = a && b ? (String(b.at) > String(a.at) ? b : a) : (a || b); rows.push({ sec:'ing', n:i.n, u:i.u || ck_unit(i.id), c, m:null, seuil:0 }); });
+  const ings = ck_ingList(), kinds = ings.map(i=>ck_kind(i.id));
+  GS_GRP.forEach(g=>{ if(!g.always && !g.kinds.some(k=>kinds.indexOf(k) >= 0)) return; g.rows.forEach(x=>rows.push({ sec:'ing', grp:g.t, n:x[1], u:x[2], c:gs_tstKey(x[0]), m:null, seuil:0 })); });
+  ings.forEach(i=>{ const k = ck_kind(i.id); if(k === 'escalope' || k === 'poulet' || k === 'saumon' || k === 'crevette') return; const a = gs_ckIng(i.id), b = gs_tstIng(i.id), c = a && b ? (String(b.at) > String(a.at) ? b : a) : (a || b); rows.push({ sec:'ing', n:i.n, u:c && c === b ? 'g' : (i.u || ck_unit(i.id)), c, m:null, seuil:0 }); });   // les pesées du SOP sont en grammes
   stk_items('autre').forEach(i=>{ const L = gs_stkLast(i.id, 'autre'); rows.push({ sec:'aut', n:i.n, u:i.u || '', c:L.cook || null, m:L.mag || null, seuil:Number(i.seuil) || 0 }); });
   stk_items('can').forEach(i=>{ const L = gs_stkLast(i.id, 'can'); rows.push({ sec:'can', n:i.n, u:i.u || 'pcs', c:L.cook || null, m:L.mag || null, seuil:Number(i.seuil) || 0 }); });
   return rows;
@@ -11855,7 +11869,7 @@ function gs_cell(x, u, seuil){
 function gs_bodyHtml(){
   const q = gs.q.trim().toLowerCase(), SEC = { ing:'INGRÉDIENTS', aut:'AUTRES ARTICLES', can:'CANETTES ET EAU' };
   const rows = gs_rows().filter(r=>{
-    if(q && String(r.n).toLowerCase().indexOf(q) < 0) return false;
+    if(q && (String(r.n) + ' ' + String(r.grp || '')).toLowerCase().indexOf(q) < 0) return false;
     const n = gs_newest(r);
     if(gs.f === 'low') return !!n && (n.q <= 0 || (r.seuil > 0 && n.q < r.seuil));
     if(gs.f === 'old') return !n || String(n.at).slice(0, 10) < ck_addDays(ck_service(), -GS_OLD);
@@ -11863,11 +11877,12 @@ function gs_bodyHtml(){
   });
   if(!rows.length) return `<div class="ck-empty">Aucun article${gs.f || q ? ' pour ce filtre' : ''}.</div>`;
   const G = 'display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:1px;background:#232C27;border:1px solid #232C27;border-radius:10px;overflow:hidden', cell = 'background:#121815;padding:7px 8px';
-  let h = `<div style="${G}"><div style="background:#161E19;padding:7px 8px;color:#9AA6A0;font-size:12px">Article</div><div style="background:#161E19;padding:7px 8px;color:#9AA6A0;font-size:12px">Dernier comptage cuisine</div><div style="background:#161E19;padding:7px 8px;color:#9AA6A0;font-size:12px">Dernier comptage magasin</div>`;
+  let h = `<div style="${G}"><div style="background:#161E19;padding:7px 8px;color:#9AA6A0;font-size:12px">Ingrédients, articles et canettes</div><div style="background:#161E19;padding:7px 8px;color:#9AA6A0;font-size:12px">Inventaire cuisine</div><div style="background:#161E19;padding:7px 8px;color:#9AA6A0;font-size:12px">Inventaire magasin</div>`;
   ['ing', 'aut', 'can'].forEach(k=>{
     const l = rows.filter(r=>r.sec === k); if(!l.length) return;
     h += `<div style="grid-column:1/4;background:#0F1512;padding:5px 8px;color:#5FD1A8;letter-spacing:.08em;font-size:11px">${SEC[k]}</div>`;
-    l.forEach(r=>{ h += `<div style="${cell};word-break:break-word">${esc(r.n)}</div><div style="${cell}">${gs_cell(r.c, r.u, r.seuil)}</div><div style="${cell}">${gs_cell(r.m, r.u, r.seuil)}</div>`; });
+    let lg = '';
+    l.forEach(r=>{ if((r.grp || '') !== lg){ lg = r.grp || ''; if(lg) h += `<div style="grid-column:1/4;background:#121815;padding:8px 8px 4px;color:#E6ECE8;font-weight:600;font-size:13px">${esc(lg)}</div>`; } h += `<div style="${cell};word-break:break-word;${r.grp ? 'padding-left:20px;' : ''}">${esc(r.n)}</div><div style="${cell}">${gs_cell(r.c, r.u, r.seuil)}</div><div style="${cell}">${gs_cell(r.m, r.u, r.seuil)}</div>`; });
   });
   return h + '</div>';
 }
