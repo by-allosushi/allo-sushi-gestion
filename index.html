@@ -1355,7 +1355,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261203-2030';
+const APP_VERSION = '20261204-1030';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -1526,6 +1526,7 @@ async function handleAuthSubmit(){
 function handleLogout(){
   if(!confirm('Se déconnecter ?')) return;
   session = null;
+  try{ ck_who = null; ck_view = ''; }catch(e){}
   currentUser = '';
   localStorage.removeItem(SESSION_KEY);
   document.getElementById('login-password').value = '';
@@ -1765,7 +1766,7 @@ function showModule(name){
   if(!modEl(name)) name = 'home'; // module inexistant (ex. ancienne rubrique supprimée)
   const prevMod = activeModule;
   activeModule = name;
-  if((name === 'cuisine' || name === 'sopcuisine') && prevMod !== name && typeof ck_view !== 'undefined'){ ck_view = ''; tstAdm = false; tstProd = ''; tstP = ''; ck_form = null; ck_ingOpen = null; ck_tab = name === 'sopcuisine' ? 'sj' : 'stock'; }
+  if((name === 'cuisine' || name === 'sopcuisine') && prevMod !== name && typeof ck_view !== 'undefined'){ ck_view = ''; tstAdm = false; tstProd = ''; tstP = ''; ck_form = null; ck_ingOpen = null; ck_tab = 'gs'; }
   document.querySelectorAll('.module').forEach(m=>m.classList.remove('active'));
   modEl(name).classList.add('active');
   document.querySelectorAll('#module-tabs button').forEach(b=>{
@@ -8060,19 +8061,25 @@ function ck_start(){
   setInterval(ck_tick, 5000); setTimeout(ck_flush, 1500);
   setInterval(()=>{ if(!document.hidden) ck_pullAll(); }, 600000);
 }
+function ck_ownCode(){   // compte principal relié à un cuisinier : il entre directement dans son propre espace, sans liste ni code
+  if(!session || session.isAdmin) return '';
+  const e = session.empCode; if(e === null || e === undefined || e === '') return '';
+  const c = ck_cook(e); return c ? c.code : '';
+}
 function ck_restore(){   // téléphone : la session du cuisinier est gardée jusqu'à sa déconnexion
   if(ck_restored) return; ck_restored = true;
-  try{ const c = localStorage.getItem(CK_SSK); if(c && !ck_isWide() && ck_cook(c) && !ck_isAdmin()){ ck_who = c; ck_view = 'tiles'; ck_syncSub(); } }catch(e){}
+  try{ const c = localStorage.getItem(CK_SSK); if(c && !ck_isWide() && ck_cook(c) && !ck_isAdmin() && !ck_ownCode()){ ck_who = c; ck_view = 'tiles'; ck_syncSub(); } }catch(e){}
 }
 function ck_tick(){
   if(ck_flushDue()) ck_flush();
-  if(ck_who && ck_isWide()){ const m = Number((ck_cfg.settings || {}).lockMin) || 3; if(Date.now() - ck_last > m * 60000){ ck_logout(true); return; } }
+  if(ck_who && ck_isWide() && !(ck_ownCode() && String(ck_who) === ck_ownCode())){ const m = Number((ck_cfg.settings || {}).lockMin) || 3; if(Date.now() - ck_last > m * 60000){ ck_logout(true); return; } }
   if(ck_live() && ck_who && !ck_paused && ck_viewDate !== ck_service()){ ck_syncSub(); ck_refresh(); }
 }
 const ck_flushDue = ()=>Object.keys(ck_ob).length > 0;
 async function ck_wakeLock(){ try{ if(ck_who && ck_isWide() && navigator.wakeLock && !ck_wl && !document.hidden){ ck_wl = await navigator.wakeLock.request('screen'); ck_wl.addEventListener('release', ()=>{ ck_wl = null; }); } }catch(e){ ck_wl = null; } }
 function ck_show(){
   ck_start();
+  const own = ck_ownCode(); if(own && String(ck_who) !== own){ ck_login(own); return; }   // compte principal : entrée directe, sans code
   if(!ck_view) ck_view = ck_isAdmin() ? 'admin' : (ck_who ? 'tiles' : 'gate');
   if(!ck_isAdmin() && !ck_who) ck_view = 'gate';
   if(ck_sop() && ck_who && !ck_isAdmin() && ck_view === 'tiles'){ tstProd = ''; tstAdm = false; tstP = ''; tst_svLoad(); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_view = 'tst'; }
@@ -8100,10 +8107,11 @@ function ck_pinKey(k){
 function ck_login(code){
   ck_who = String(code); ck_ban = null; ck_form = null; ck_ingOpen = null; ck_last = Date.now(); ck_view = 'tiles';
   if(ck_sop()){ tstProd = ''; tstAdm = false; tstP = ''; tst_svLoad(); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_view = 'tst'; const sl = ((ck_cfg.cooks || {})[ck_who] || {}).sl; if(sl === 'fr' || sl === 'en' || sl === 'ar') tst_lang = sl; }
-  try{ if(!ck_isWide()) localStorage.setItem(CK_SSK, ck_who); }catch(e){}
+  try{ if(!ck_isWide() && ck_ownCode() !== ck_who) localStorage.setItem(CK_SSK, ck_who); }catch(e){}
   ck_paused = false; ck_pullAll(); ck_syncSub(); ck_autoStart(); ck_wakeLock(); ck_render();
 }
 function ck_logout(auto){
+  if(ck_ownCode() && String(ck_who) === ck_ownCode()){ tstSv = ''; ck_ban = null; ck_form = null; ck_ingOpen = null; ck_view = ''; try{ showModule('home'); }catch(e){} return; }   // compte principal : on retourne à l'accueil, jamais à la liste des cuisiniers
   tstSv = '';
   ck_who = null; ck_ban = null; ck_form = null; ck_ingOpen = null; ck_pin = ''; ck_pinErr = '';
   try{ localStorage.removeItem(CK_SSK); }catch(e){}
@@ -9812,7 +9820,7 @@ const ck_langBtn = ()=>`<button class="ck-btn" onclick="ck_setLang()">${ck_lang 
 function ck_topHtml(){
   const c = ck_cook(ck_who) || { name:ck_empName(ck_who), poste:'' };
   return `<div class="ck-top"><div class="ck-who"><div class="ck-av">${esc(String(c.name).charAt(0).toUpperCase())}</div><div style="min-width:0;"><b>${esc(c.name)}</b>${c.poste ? `<small>${esc(c.poste)}</small>` : ''}</div></div>
-    <div class="ck-tools">${ck_langBtn()}<button class="ck-btn" onclick="ck_logout()" aria-label="${esc(ck_s('logout'))}">⏏${ck_isWide() ? ' ' + esc(ck_s('logout')) : ''}</button></div></div>`;
+    <div class="ck-tools">${ck_langBtn()}<button class="ck-btn" onclick="ck_logout()" aria-label="${esc(ck_s('logout'))}">${ck_ownCode() && String(ck_who) === ck_ownCode() ? '‹' : '⏏'}${ck_isWide() ? ' ' + esc(ck_ownCode() && String(ck_who) === ck_ownCode() ? (ck_lang === 'ar' ? 'الرئيسية' : 'Accueil') : ck_s('logout')) : ''}</button></div></div>`;
 }
 
 /* ---------- 1. choix du prénom ---------- */
@@ -11504,9 +11512,9 @@ function rd_regHtml(){
 /* ==================== ADMINISTRATION ==================== */
 function ck_adminHtml(){
   if(ck_sop()) return sc_adminHtml();
-  const tabs = [['stock', 'Suivi du stock'], ['fiche', 'Fiche technique'], ['test', 'Test'], ['reg', 'Réglages']].map(t=>`<button class="ck-btn ${ck_tab === t[0] ? 'on' : ''}" onclick="ck_tab='${t[0]}';ck_syncSub();ck_render()">${t[1]}${t[0] === 'test' && tst_openN() ? ` <span class="tb-bd">${tst_openN()}</span>` : ''}</button>`).join('');
+  const tabs = [['gs', 'État du stock'], ['stock', 'Suivi du stock'], ['fiche', 'Fiche technique'], ['test', 'Test'], ['reg', 'Réglages']].map(t=>`<button class="ck-btn ${ck_tab === t[0] ? 'on' : ''}" onclick="${t[0] === 'gs' ? 'gs_open()' : `ck_tab='${t[0]}';ck_syncSub();ck_render()`}">${t[1]}${t[0] === 'test' && tst_openN() ? ` <span class="tb-bd">${tst_openN()}</span>` : ''}</button>`).join('');
   return `<div class="ck-top"><div class="ck-who"><div><div class="ck-h1" style="margin:0;">🍳 Cuisine</div><div class="ck-sub">Administration</div></div></div><div class="ck-tools"><button class="ck-btn" onclick="ck_kiosk()">Mode cuisiniers</button></div></div>
-    <div class="ck-tabs">${tabs}</div>${ck_alerts()}${ck_tab === 'reg' ? ck_regHtml() : ck_tab === 'test' ? tst_adminHtml() : ck_tab === 'stock' ? stk_adminHtml() : ck_tab === 'fiche' ? fi_tabHtml() : ck_suiviHtml()}`;
+    <div class="ck-tabs">${tabs}</div>${ck_alerts()}${ck_tab === 'gs' ? gs_html() : ck_tab === 'reg' ? ck_regHtml() : ck_tab === 'test' ? tst_adminHtml() : ck_tab === 'stock' ? stk_adminHtml() : ck_tab === 'fiche' ? fi_tabHtml() : ck_suiviHtml()}`;
 }
 
 /* ==================== SOP CUISINE : administration (Aujourd’hui · Bilan · Paramètres) ==================== */
@@ -11532,10 +11540,111 @@ function tst_adminOpen(code){
   tstLangAdm = tst_lang; const sl = ((ck_cfg.cooks || {})[code] || {}).sl; if(sl === 'fr' || sl === 'en' || sl === 'ar') tst_lang = sl;
   tstP = c.poste; tstProd = ''; tstAdm = true; ck_who = c.code; tst_svLoad(); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_view = 'tst'; ck_render();
 }
+/* ==================== ADMIN : ÉTAT GÉNÉRAL DU STOCK (Article · dernier comptage cuisine · dernier comptage magasin) ==================== */
+const gs = { ok:false, busy:false, err:'', ck:{}, tst:{}, stk:{}, q:'', f:'' };
+const GS_DAYS = 8, GS_OLD = 2;
+const GS_SOP = { p:['bn', 'bc', 'bac', 'bw'], a:['ar'], g:['gb', 'gn', 'gf'], b:['xb', 'xh', 'xf'], s:['zp', 'zn'], c:['cb', 'cn', 'cc'] };
+function gs_load(force){
+  if(gs.busy || (gs.ok && !force)) return; gs.busy = true; gs.err = '';
+  let t, d0, stks = {}, jobs = [];
+  try{
+  t = ck_service(); d0 = ck_addDays(t, -(GS_DAYS - 1)); jobs = [
+    CK_COL.where('ckdate', '>=', d0).get().then(sn=>{ const o = {}; sn.forEach(x=>{ o[x.id] = x.data() || {}; }); gs.ck = o; }),
+    CK_COL.where('tdate', '>=', d0).get().then(sn=>{ const o = {}; sn.forEach(x=>{ o[x.id] = x.data() || {}; }); gs.tst = o; })
+  ];
+  for(let i = 0; i < GS_DAYS; i++){ const d = ck_addDays(t, -i); jobs.push(CK_COL.doc('stk_' + d).get().then(sn=>{ stks[d] = sn.exists ? (sn.data() || {}) : {}; })); }
+  }catch(e){ jobs = [Promise.reject(e)]; }
+  Promise.all(jobs).then(()=>{ gs.stk = stks; gs.ok = true; }).catch(e=>{ gs.err = String((e && e.message) || e); }).then(()=>{ gs.busy = false; if(ck_live() && ck_view === 'admin' && ck_tab === 'gs') ck_render(); });
+}
+function gs_open(){ ck_tab = 'gs'; gs.err = ''; ck_syncSub(); gs_load(true); ck_render(); }
+function gs_refresh(){ gs.err = ''; gs_load(true); ck_render(); }
+function gs_setF(f){ gs.f = gs.f === f ? '' : f; ck_render(); }
+function gs_q(v){ gs.q = String(v || ''); const el = document.getElementById('gs-body'); if(el) el.innerHTML = gs_bodyHtml(); }
+function gs_ckIng(id){   // dernier comptage de fin de service d'un ingrédient (modules Cuisine)
+  const sv = RST.docs; RST.docs = gs.ck;
+  try{
+    const P = ['Sushi', 'Wok'];
+    if(ck_kind(id) === 'escalope'){
+      const ds = P.map(p=>rst_vals({ p })[0] || null), part = (p, d)=>{ const r = d && ck_recOne(d, id, ck2_fid(p)), f = r && r.f; return f && f.fn !== undefined && f.fn !== null ? Number(f.fn) || 0 : null; };
+      const bv = rst_sushiBrut(id, '9999'), parts = [bv === null ? null : Number(bv) || 0, part('Sushi', ds[0]), part('Wok', ds[1])];
+      if(parts.every(x=>x === null)) return null;
+      const top = ds.filter(Boolean).sort((a, b)=>String(b.done).localeCompare(String(a.done)))[0];
+      return { q:ck_r(parts.reduce((a, x)=>a + (x || 0), 0)), by:top ? String(top.name || ck_empName(top.emp)) : '', at:top ? String(top.done) : '' };
+    }
+    let best = null;
+    P.forEach(p=>{ const d = rst_vals({ p })[0], r = d && ck_recOne(d, id, ck2_fid(p)), f = r && r.f; if(!f) return;
+      const q = ck_r(ck2_finKeys(id, p).filter(k=>k !== 'fc' && k !== 'fm' && k !== 'fg' && k !== 'ff').reduce((a, k)=>a + (Number(f[k]) || 0), 0));
+      if(!best || String(d.done) > String(best.at)) best = { q, by:String(d.name || ck_empName(d.emp)), at:String(d.done) }; });
+    return best;
+  }finally{ RST.docs = sv; }
+}
+function gs_tstIng(id){   // dernier comptage de fin de service d'un ingrédient (SOP Cuisine : bacs pesés)
+  const sec = SC_SEC[ck_kind(id)], keys = sec ? GS_SOP[sec] : null; if(!keys) return null;
+  const evs = []; Object.keys(gs.tst).forEach(k=>{ const e = (gs.tst[k] || {}).ev || {}; Object.keys(e).forEach(i=>{ const x = e[i]; if(x && !x.del && x.k === 'fin' && x.f && x.at && keys.some(kk=>x.f[kk] !== undefined && x.f[kk] !== null && x.f[kk] !== '')) evs.push(x); }); });
+  if(!evs.length) return null;
+  evs.sort((a, b)=>String(b.at).localeCompare(String(a.at)));
+  const top = evs[0], lim = new Date(top.at).getTime() - 36 * 3600000, val = {};
+  evs.forEach(e=>{ if(new Date(e.at).getTime() < lim) return; keys.forEach(k=>{ if(val[k] === undefined && e.f[k] !== undefined && e.f[k] !== null && e.f[k] !== '') val[k] = Number(e.f[k]) || 0; }); });
+  return { q:ck_r(Object.keys(val).reduce((a, k)=>a + val[k], 0)), by:top.c !== undefined && top.c !== '' ? ck_empName(top.c) : '', at:String(top.at) };
+}
+function gs_stkLast(id, kind){   // { cook, mag } : dernier comptage de chaque côté
+  const out = {};
+  Object.keys(gs.stk).sort().reverse().forEach(d=>{
+    const doc = gs.stk[d] || {}, lines = kind === 'can' ? (((doc.c || {})[id] && stk_num((doc.c || {})[id]) !== null) ? [{ code:'', rec:doc.c[id] }] : []) : stk_autLines(doc, id);
+    lines.forEach(x=>{
+      const q = stk_num(x.rec); if(q === null) return;
+      const at = String(x.rec.at || d + 'T12:00:00'), by = x.rec.by || (x.code !== '' ? ck_empName(x.code) : '');
+      let fn; if(x.code !== '') fn = stk_cookFn(x.code); else { const c = ck_cooks().find(k=>k.name === by); fn = c ? stk_cookFn(c.code) : (kind === 'can' ? 'mag' : 'cook'); }
+      if(!out[fn] || at > out[fn].at) out[fn] = { q, by, at };
+    });
+  });
+  return out;
+}
+function gs_rows(){
+  const rows = [];
+  ck_ingList().forEach(i=>{ const a = gs_ckIng(i.id), b = gs_tstIng(i.id), c = a && b ? (String(b.at) > String(a.at) ? b : a) : (a || b); rows.push({ sec:'ing', n:i.n, u:i.u || ck_unit(i.id), c, m:null, seuil:0 }); });
+  stk_items('autre').forEach(i=>{ const L = gs_stkLast(i.id, 'autre'); rows.push({ sec:'aut', n:i.n, u:i.u || '', c:L.cook || null, m:L.mag || null, seuil:Number(i.seuil) || 0 }); });
+  stk_items('can').forEach(i=>{ const L = gs_stkLast(i.id, 'can'); rows.push({ sec:'can', n:i.n, u:i.u || 'pcs', c:L.cook || null, m:L.mag || null, seuil:Number(i.seuil) || 0 }); });
+  return rows;
+}
+const gs_newest = (r)=>{ const a = r.c, b = r.m; return a && b ? (String(b.at) > String(a.at) ? b : a) : (a || b); };
+function gs_cell(x, u, seuil){
+  if(!x) return '<span style="color:#6F7B75">—</span>';
+  const old = String(x.at).slice(0, 10) < ck_addDays(ck_service(), -GS_OLD), zero = x.q <= 0, low = !zero && seuil > 0 && x.q < seuil;
+  const col = zero ? '#FF8A7A' : low ? '#F5CB6B' : '#E6ECE8';
+  return `<b style="font-size:14px;font-weight:500;color:${col}">${esc(ck_fmt(x.q))}${u ? ' ' + esc(u) : ''}</b>${zero ? ' <span style="background:#3A1F1F;color:#FF8A7A;padding:0 6px;border-radius:8px;font-size:10px">épuisé</span>' : low ? ' <span style="background:#3A311A;color:#F5CB6B;padding:0 6px;border-radius:8px;font-size:10px">bas</span>' : ''}<div style="font-size:11px;color:${old ? '#F5CB6B' : '#9AA6A0'};margin-top:1px">${esc(x.by || '')}${x.by ? ' · ' : ''}${esc(rst_dl(x.at))}${old ? ' · ancien' : ''}</div>`;
+}
+function gs_bodyHtml(){
+  const q = gs.q.trim().toLowerCase(), SEC = { ing:'INGRÉDIENTS', aut:'AUTRES ARTICLES', can:'CANETTES ET EAU' };
+  const rows = gs_rows().filter(r=>{
+    if(q && String(r.n).toLowerCase().indexOf(q) < 0) return false;
+    const n = gs_newest(r);
+    if(gs.f === 'low') return !!n && (n.q <= 0 || (r.seuil > 0 && n.q < r.seuil));
+    if(gs.f === 'old') return !n || String(n.at).slice(0, 10) < ck_addDays(ck_service(), -GS_OLD);
+    return true;
+  });
+  if(!rows.length) return `<div class="ck-empty">Aucun article${gs.f || q ? ' pour ce filtre' : ''}.</div>`;
+  const G = 'display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:1px;background:#232C27;border:1px solid #232C27;border-radius:10px;overflow:hidden', cell = 'background:#121815;padding:7px 8px';
+  let h = `<div style="${G}"><div style="background:#161E19;padding:7px 8px;color:#9AA6A0;font-size:12px">Article</div><div style="background:#161E19;padding:7px 8px;color:#9AA6A0;font-size:12px">Dernier comptage cuisine</div><div style="background:#161E19;padding:7px 8px;color:#9AA6A0;font-size:12px">Dernier comptage magasin</div>`;
+  ['ing', 'aut', 'can'].forEach(k=>{
+    const l = rows.filter(r=>r.sec === k); if(!l.length) return;
+    h += `<div style="grid-column:1/4;background:#0F1512;padding:5px 8px;color:#5FD1A8;letter-spacing:.08em;font-size:11px">${SEC[k]}</div>`;
+    l.forEach(r=>{ h += `<div style="${cell};word-break:break-word">${esc(r.n)}</div><div style="${cell}">${gs_cell(r.c, r.u, r.seuil)}</div><div style="${cell}">${gs_cell(r.m, r.u, r.seuil)}</div>`; });
+  });
+  return h + '</div>';
+}
+function gs_html(){
+  if(!gs.ok && !gs.busy && !gs.err) gs_load();
+  const chip = (f, lab)=>`<button class="ck-btn sm ${gs.f === f ? 'on' : ''}" onclick="gs_setF('${f}')">${lab}</button>`;
+  const bar = `<div class="ck-date"><input class="ck-in" id="gs-q" placeholder="Rechercher…" value="${esc(gs.q)}" oninput="gs_q(this.value)" style="flex:1;min-width:120px">${chip('low', 'Bas')}${chip('old', 'Ancien')}<button class="ck-btn sm" onclick="gs_refresh()" aria-label="Actualiser">${gs.busy ? '…' : '↻'}</button></div>`;
+  if(gs.err && !gs.ok) return bar + `<div class="ck-box"><div class="ck-empty">Lecture impossible : ${esc(gs.err)}</div></div>`;
+  if(!gs.ok) return bar + `<div class="ck-empty">Chargement…</div>`;
+  return bar + `<div id="gs-body">${gs_bodyHtml()}</div>`;
+}
 function sc_adminHtml(){
-  if(['sj', 'test', 'sp'].indexOf(ck_tab) < 0) ck_tab = 'sj';
-  const tabs = [['sj', 'Aujourd’hui'], ['test', 'Bilan'], ['sp', 'Paramètres']].map(t=>`<button class="ck-btn ${ck_tab === t[0] ? 'on' : ''}" onclick="ck_tab='${t[0]}';ck_syncSub();ck_render()">${t[1]}${t[0] === 'test' && tst_openN() ? ` <span class="tb-bd">${tst_openN()}</span>` : ''}</button>`).join('');
-  const body = ck_tab === 'test' ? tst_adminHtml() : ck_tab === 'sp' ? sc_paramHtml() : sc_todayHtml();
+  if(['gs', 'sj', 'test', 'sp'].indexOf(ck_tab) < 0) ck_tab = 'gs';
+  const tabs = [['gs', 'État du stock'], ['sj', 'Aujourd’hui'], ['test', 'Bilan'], ['sp', 'Paramètres']].map(t=>`<button class="ck-btn ${ck_tab === t[0] ? 'on' : ''}" onclick="${t[0] === 'gs' ? 'gs_open()' : `ck_tab='${t[0]}';ck_syncSub();ck_render()`}">${t[1]}${t[0] === 'test' && tst_openN() ? ` <span class="tb-bd">${tst_openN()}</span>` : ''}</button>`).join('');
+  const body = ck_tab === 'gs' ? gs_html() : ck_tab === 'test' ? tst_adminHtml() : ck_tab === 'sp' ? sc_paramHtml() : sc_todayHtml();
   return `<div class="ck-top"><div class="ck-who"><div><div class="ck-h1" style="margin:0;">📋 SOP Cuisine</div><div class="ck-sub">Administration</div></div></div><div class="ck-tools"><button class="ck-btn" onclick="ck_kiosk()">Mode cuisiniers</button></div></div>
     <div class="ck-tabs">${tabs}</div>${ck_alerts()}${body}`;
 }
