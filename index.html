@@ -1369,7 +1369,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261204-2300';
+const APP_VERSION = '20261204-2320';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -11743,20 +11743,25 @@ function tst_jeTypes(ing){   // types de saisies qu’on peut ajouter pour cet i
 }
 function tst_jeLab(k, k0){ return k === 'ar' ? tsT('bin_ar') : tst_keyLab({ k:k0 }, k); }
 function tst_jeCooks(){ return ck_cooks().filter(c=>c.fn !== 'mag' && c.ings.length); }
-function tst_jIng(x){   // ouvre directement l’ingrédient : toutes ses saisies sont déjà modifiables
-  const D = ck_adate || ck_service0(), rows = {};
-  tstJI = x;
-  tst_jListAll(D, x).forEach(e=>{ if(e.k !== 'end' && e.f && Object.keys(e.f).length){ const f = {}; Object.keys(e.f).forEach(k=>{ f[k] = String(e.f[k]).replace('.', ','); }); rows[e.id] = { f, del:false }; } });
-  tstJE = { d:D, ing:x, rows, adds:[], err:'' }; ck_render();
+function tst_jeMatch(t, e){ return e.k === t.k && (!t.x || e.x === t.x); }
+function tst_jeNew(ti, ing, D){   // bloc vide pour un type : personne = celle qui a déjà saisi ce type (sinon la première), heure = réglable
+  const T = tst_jeTypes(ing), t = T[ti], C = tst_jeCooks(), ex = t ? tst_jListAll(D, ing).filter(e=>tst_jeMatch(t, e)) : [], last = ex.length ? ex[ex.length - 1] : null, hm = tstJ.hm || '';
+  return { ti, who:last && ck_cook(last.c) && ck_cook(last.c).fn !== 'mag' ? String(last.c) : (C.length ? String(C[0].code) : ''), hm, sv:hm && hm >= '17:00' ? 's' : 'm', f:{} };
+}
+function tst_jIng(x){   // ouvre l’ingrédient : tous les champs que peut remplir un cuisinier ; remplis = corrigeables, vides = à compléter
+  const D = ck_adate || ck_service0(), rows = {}, T = tst_jeTypes(x), L = tst_jListAll(D, x); tst_jDefHm(); tstJI = x;
+  L.forEach(e=>{ if(e.k !== 'end' && e.f && Object.keys(e.f).length){ const f = {}; Object.keys(e.f).forEach(k=>{ f[k] = String(e.f[k]).replace('.', ','); }); rows[e.id] = { f, del:false }; } });
+  tstJE = { d:D, ing:x, rows, adds:[], err:'' };
+  T.forEach((t, ti)=>{ if(!L.some(e=>tst_jeMatch(t, e))) tstJE.adds.push(tst_jeNew(ti, x, D)); });
+  ck_render();
 }
 function tst_jBackIng(){ tstJI = ''; tstJE = null; ck_render(); }
 function tst_jeSync(){   // recopie ce qui est à l’écran dans l’état (une valeur tapée n’est jamais perdue)
   if(!tstJE) return;
   document.querySelectorAll('[data-jr]').forEach(i=>{ const r = tstJE.rows[i.getAttribute('data-jr')]; if(r) r.f[i.getAttribute('data-ek')] = i.value; });
-  document.querySelectorAll('[data-ja]').forEach(i=>{ const a = tstJE.adds[Number(i.getAttribute('data-ja'))]; if(!a) return; const k = i.getAttribute('data-ek'); if(k === '#hm') a.hm = i.value; else if(k === '#who') a.who = i.value; else if(k === '#sv') a.sv = i.value; else a.f[k] = i.value; });
+  document.querySelectorAll('[data-ja]').forEach(i=>{ const a = tstJE.adds[Number(i.getAttribute('data-ja'))]; if(!a) return; const k = i.getAttribute('data-ek'); if(k === '#hm'){ if(i.value && i.value !== a.hm && !a.svM){ a.sv = i.value >= '17:00' ? 's' : 'm'; a.svSet = 1; } a.hm = i.value; } else if(k === '#who') a.who = i.value; else if(k === '#sv'){ if(a.svSet) a.svSet = 0; else if(i.value !== a.sv){ a.sv = i.value; a.svM = 1; } } else a.f[k] = i.value; });
 }
-function tst_jeAdd(){ tst_jeSync(); if(!tst_jeTypes(tstJI).length) return; const hm = tstJ.hm || '', C = tst_jeCooks(); tstJE.adds.push({ ti:0, who:C.length ? C[0].code : '', hm, sv:hm && hm >= '17:00' ? 's' : 'm', f:{} }); ck_render(); }
-function tst_jeType(n, ti){ tst_jeSync(); const a = tstJE.adds[n]; if(a){ a.ti = Number(ti); a.f = {}; } ck_render(); }
+function tst_jeAdd(ti){ tst_jeSync(); tstJE.adds.push(tst_jeNew(Number(ti), tstJI, tstJE.d)); ck_render(); }
 function tst_jeDelAdd(n){ tst_jeSync(); tstJE.adds.splice(n, 1); ck_render(); }
 function tst_jeDelRow(id){ tst_jeSync(); if(tstJE.rows[id]) tstJE.rows[id].del = !tstJE.rows[id].del; ck_render(); }
 function tst_jeSave(){
@@ -11772,7 +11777,7 @@ function tst_jeSave(){
   for(const a of J.adds){
     const t = T[a.ti]; if(!t) continue; const f = {}; let any = false, miss = false;
     for(const k of t.f){ const raw = String(a.f[k] === undefined ? '' : a.f[k]).trim(); if(raw === ''){ if(!t.partial) miss = true; continue; } const v = ck_num(raw); if(v === null || v < 0){ J.err = 'Valeur invalide : ' + tst_jeLab(k, t.k) + '.'; return ck_render(); } f[k] = v; any = true; }
-    if(!any && !miss) continue;   // ligne laissée vide : ignorée
+    if(!any) continue;   // bloc laissé vide : ignoré
     if(miss){ J.err = 'Ligne « ' + t.lab + ' » : remplis toutes les cases.'; return ck_render(); }
     const p = ck_cook(a.who); if(!p){ J.err = 'Choisis la personne de la ligne « ' + t.lab + ' ».'; return ck_render(); }
     if(!/^\d{1,2}:\d{2}$/.test(String(a.hm || ''))){ J.err = 'Indique l’heure de la ligne « ' + t.lab + ' ».'; return ck_render(); }
@@ -11782,14 +11787,24 @@ function tst_jeSave(){
   }
   tstJE = null; tstJI = ''; if(Object.keys(ev).length) ck_write(tst_id(D), { tdate:D, ev }); ck_render();
 }
-function tst_jIngHtml(D){   // un ingrédient : toutes les saisies de la journée en champs modifiables, un seul « Valider »
+function tst_jIngHtml(D){   // fenêtre d’un ingrédient : un bloc par opération (saisi par un cuisinier ou vide), un seul « Valider »
   const J = tstJE; if(!J) return '';
   const hd = `<button class="ck-btn sm" onclick="tst_jBackIng()">‹ Ingrédients</button><div style="font-size:20px;font-weight:500;margin:10px 0 8px">${esc(tsT('prod_' + tstJI))}</div>`;
-  const T = tst_jeTypes(tstJI), C = tst_jeCooks(), inp = (attr, k, v, lab)=>`<label style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:90px"><span style="font-size:11px;color:#8B958F">${esc(lab)}</span><input inputmode="decimal" dir="ltr" ${attr} data-ek="${esc(k)}" value="${esc(v)}" oninput="tst_jeSync()" style="${TST_JIN};padding:7px 8px"></label>`;
-  const cur = tst_jListAll(D, tstJI).filter(e=>J.rows[e.id]).map(e=>{ const r = J.rows[e.id]; return `<div style="${TST_JBX}${r.del ? ';opacity:.45' : ''}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:13px"><span style="color:#8B958F">${esc(ck_hm(e.at))} · ${esc(e.n || ck_empName(e.c))} · ${(e.s || 'm') === 's' ? 'Soir' : 'Midi'} · ${esc(tsT(TST_OPS[e.k] ? TST_OPS[e.k].lab : 'op_' + e.k))}${r.del ? ' · supprimée' : ''}</span><button style="${TST_JBT}" onclick="tst_jeDelRow(${ck_a(e.id)})">${r.del ? '↺' : '✕'}</button></div>${r.del ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap">${Object.keys(r.f).map(k=>inp('data-jr="' + esc(String(e.id)) + '"', k, r.f[k], tst_jeLab(k, e.k))).join('')}</div>`}</div>`; }).join('');
-  const lbl = (t)=>`<span style="font-size:11px;color:#8B958F">${t}</span>`;
-  const adds = J.adds.map((a, n)=>{ const t = T[a.ti] || T[0]; return `<div style="${TST_JBX};border-color:#2E7D5B"><div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><b style="font-size:13px;font-weight:500;flex:none">Ligne ajoutée</b><button style="${TST_JBT};margin-left:auto" onclick="tst_jeDelAdd(${n})">✕</button></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><label style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:110px">${lbl('Personne')}<select data-ja="${n}" data-ek="#who" onchange="tst_jeSync()" style="${TST_JIN};padding:7px 8px">${C.map(c=>`<option value="${esc(c.code)}" ${String(c.code) === String(a.who) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label><label style="display:flex;flex-direction:column;gap:2px;flex:2;min-width:150px">${lbl('Type')}<select onchange="tst_jeType(${n},this.value)" style="${TST_JIN};padding:7px 8px">${T.map((x, i)=>`<option value="${i}" ${i === a.ti ? 'selected' : ''}>${esc(x.lab)}</option>`).join('')}</select></label></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><label style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:100px">${lbl('Heure')}<input type="time" data-ja="${n}" data-ek="#hm" value="${esc(a.hm)}" oninput="tst_jeSync()" style="${TST_JIN};padding:7px 8px"></label><label style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:100px">${lbl('Service')}<select data-ja="${n}" data-ek="#sv" onchange="tst_jeSync()" style="${TST_JIN};padding:7px 8px"><option value="m" ${a.sv !== 's' ? 'selected' : ''}>Midi</option><option value="s" ${a.sv === 's' ? 'selected' : ''}>Soir</option></select></label></div><div style="display:flex;gap:8px;flex-wrap:wrap">${t.f.map(k=>inp('data-ja="' + n + '"', k, a.f[k] === undefined ? '' : a.f[k], tst_jeLab(k, t.k))).join('')}</div></div>`; }).join('');
-  return `<div>${hd}${cur || (J.adds.length ? '' : '<div class="ts-sb">Rien saisi pour cette journée.</div>')}${adds}${T.length ? '<button class="ts-b" style="border-style:dashed;text-align:center" onclick="tst_jeAdd()">+ Ajouter une ligne</button>' : ''}${J.err ? `<div class="ts-err">${esc(J.err)}</div>` : ''}<div style="display:flex;gap:8px;margin-top:10px"><button class="ts-ok" style="flex:1" onclick="tst_jeSave()">Valider</button><button class="ck-btn" onclick="tst_jBackIng()">Annuler</button></div></div>`;
+  const T = tst_jeTypes(tstJI), C = tst_jeCooks(), L = tst_jListAll(D, tstJI).filter(e=>J.rows[e.id]);
+  const inp = (attr, k, v, lab)=>`<label style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:90px"><span style="font-size:11px;color:#8B958F">${esc(lab)}</span><input inputmode="decimal" dir="ltr" ${attr} data-ek="${esc(k)}" value="${esc(v)}" oninput="tst_jeSync()" style="${TST_JIN};padding:7px 8px"></label>`;
+  const tag = (ok, txt)=>`<span style="font-size:11px;border-radius:6px;padding:1px 8px;${ok ? 'background:#16301F;color:#7FD99A' : 'background:#3A311A;color:#F5CB6B'}">${esc(txt)}</span>`;
+  const sel = 'style="' + TST_JIN + ';padding:7px 8px"';
+  const rowH = (e, t)=>{ const r = J.rows[e.id]; return `<div style="${TST_JBX}${r.del ? ';opacity:.45' : ''}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:13px"><b style="font-weight:500">${esc(t ? t.lab : tsT(TST_OPS[e.k] ? TST_OPS[e.k].lab : 'op_' + e.k))}</b><span style="display:flex;gap:6px;align-items:center">${tag(true, 'saisi · ' + (e.n || ck_empName(e.c)) + ' ' + ck_hm(e.at) + ((e.s || 'm') === 's' ? ' · soir' : ''))}<button style="${TST_JBT}" onclick="tst_jeDelRow(${ck_a(e.id)})">${r.del ? '↺' : '✕'}</button></span></div>${r.del ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap">${Object.keys(r.f).map(k=>inp('data-jr="' + esc(String(e.id)) + '"', k, r.f[k], tst_jeLab(k, e.k))).join('')}</div>`}</div>`; };
+  const addH = (a, n, t)=>`<div style="${TST_JBX};border-style:dashed"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px"><b style="font-weight:500">${esc(t.lab)}</b><span style="display:flex;gap:6px;align-items:center">${tag(false, 'pas saisi')}<button style="${TST_JBT}" onclick="tst_jeDelAdd(${n})">✕</button></span></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${t.f.map(k=>inp('data-ja="' + n + '"', k, a.f[k] === undefined ? '' : a.f[k], tst_jeLab(k, t.k))).join('')}</div><div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:6px"><select data-ja="${n}" data-ek="#who" onchange="tst_jeSync()" ${sel}>${C.map(c=>`<option value="${esc(c.code)}" ${String(c.code) === String(a.who) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select><input type="time" data-ja="${n}" data-ek="#hm" value="${esc(a.hm)}" oninput="tst_jeSync()" onchange="tst_jeSync();ck_render()" ${sel}><select data-ja="${n}" data-ek="#sv" onchange="tst_jeSync()" ${sel}><option value="m" ${a.sv !== 's' ? 'selected' : ''}>Midi</option><option value="s" ${a.sv === 's' ? 'selected' : ''}>Soir</option></select></div></div>`;
+  const used = {}; let out = '';
+  T.forEach((t, ti)=>{
+    const ex = L.filter(e=>tst_jeMatch(t, e)); ex.forEach(e=>{ used[e.id] = 1; });
+    const ad = J.adds.map((a, n)=>({ a, n })).filter(o=>o.a.ti === ti);
+    out += ex.map(e=>rowH(e, t)).join('') + ad.map(o=>addH(o.a, o.n, t)).join('');
+    if(ex.length && !ad.length) out += `<button class="ts-b" style="border-style:dashed;text-align:center;padding:6px;font-size:13px" onclick="tst_jeAdd(${ti})">+ Autre saisie · ${esc(t.lab)}</button>`;
+  });
+  const oth = L.filter(e=>!used[e.id]); if(oth.length) out += `<div style="font-size:12px;color:#8B958F;margin:10px 0 6px">Autres saisies</div>` + oth.map(e=>rowH(e, null)).join('');
+  return `<div>${hd}${out}${J.err ? `<div class="ts-err">${esc(J.err)}</div>` : ''}<div style="display:flex;gap:8px;margin-top:10px"><button class="ts-ok" style="flex:1" onclick="tst_jeSave()">Valider</button><button class="ck-btn" onclick="tst_jBackIng()">Annuler</button></div></div>`;
 }
 /* magasinier : comptages de la date (canettes, autres articles) */
 function tst_jMagRows(D){
