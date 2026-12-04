@@ -1355,7 +1355,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261204-2000';
+const APP_VERSION = '20261204-2020';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -8074,7 +8074,7 @@ function ck_restore(){   // téléphone : la session du cuisinier est gardée ju
 }
 function ck_tick(){
   if(ck_flushDue()) ck_flush();
-  if(ck_who && ck_isWide() && !(ck_ownCode() && String(ck_who) === ck_ownCode())){ const m = Number((ck_cfg.settings || {}).lockMin) || 3; if(Date.now() - ck_last > m * 60000){ ck_logout(true); return; } }
+  if(ck_who && ck_isWide() && !ck_isAdmin() && !(ck_ownCode() && String(ck_who) === ck_ownCode())){ const m = Number((ck_cfg.settings || {}).lockMin) || 3; if(Date.now() - ck_last > m * 60000){ ck_logout(true); return; } }
   if(ck_live() && ck_who && !ck_paused && ck_viewDate !== ck_service()){ ck_syncSub(); ck_refresh(); }
 }
 const ck_flushDue = ()=>Object.keys(ck_ob).length > 0;
@@ -8095,7 +8095,8 @@ function ck_refresh(){
 }
 
 /* ---------- connexion par prénom + code ---------- */
-function ck_pick(code){ ck_pinFor = String(code); ck_pin = ''; ck_pinErr = ''; ck_view = 'pin'; ck_render(); }
+function ck_pick(code){ if(ck_isAdmin()){ ck_login(code); return; }   // admin : entre dans n'importe quel compte, sans code
+  ck_pinFor = String(code); ck_pin = ''; ck_pinErr = ''; ck_view = 'pin'; ck_render(); }
 function ck_pinKey(k){
   if(ck_pin.length >= 4 && k !== 'del') return;
   if(k === 'del') ck_pin = ck_pin.slice(0, -1); else ck_pin += k;
@@ -8109,7 +8110,7 @@ function ck_pinKey(k){
 function ck_login(code){
   ck_who = String(code); ck_ban = null; ck_form = null; ck_ingOpen = null; ck_last = Date.now(); ck_view = 'tiles';
   if(ck_sop()){ tstProd = ''; tstAdm = false; tstP = ''; tst_svLoad(); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_view = 'tst'; const sl = ((ck_cfg.cooks || {})[ck_who] || {}).sl; if(sl === 'fr' || sl === 'en' || sl === 'ar') tst_lang = sl; }
-  try{ if(!ck_isWide() && ck_ownCode() !== ck_who) localStorage.setItem(CK_SSK, ck_who); }catch(e){}
+  try{ if(!ck_isWide() && !ck_isAdmin() && ck_ownCode() !== ck_who) localStorage.setItem(CK_SSK, ck_who); }catch(e){}
   ck_paused = false; ck_pullAll(); ck_syncSub(); ck_autoStart(); ck_wakeLock(); ck_render();
 }
 function ck_logout(auto){
@@ -11154,8 +11155,8 @@ function tst_html(inline){
       + `<div class="ts-hs"><b>${esc(tsT('mine'))}</b>${mineP.length ? mineP.slice().reverse().map(e=>`<div class="ts-hl"><span class="ts-hm">${esc(ck_hm(e.at))}</span><span>${esc(tst_text(e))}</span>${ck_sop() && !tstAdm && ended ? '<span class="ts-lk">🔒</span>' : `<button aria-label="${esc(tsT('del'))}" onclick="tst_del(${ck_a(D)},${ck_a(e.id)})">✕</button>`}</div>`).join('') : `<div class="ts-sb">${esc(tsT('nothing'))}</div>`}</div>`;
     if(!tstProd){
       const ids = (ck_cook(code) || {}).ings || [], kinds = ids.map(id=>ck_kind(id)), hasP = kinds.some(k=>k === 'escalope' || k === 'poulet'), hasA = kinds.indexOf('avocat') >= 0, hasG = c.poste === 'Wok' && kinds.indexOf('gamba') >= 0, hasB = c.poste === 'Wok' && (kinds.indexOf('boeuf') >= 0 || kinds.indexOf('viande') >= 0), hasC = (c.poste === 'Sushi' && kinds.indexOf('crevette') >= 0) || (c.poste === 'Wok' && (kinds.indexOf('crevette') >= 0 || tst_cwDishes().length > 0 || ck_ingList().some(t=>ck_kind(t.id) === 'crevette'))), hasS = (c.poste === 'Sushi' && kinds.indexOf('saumon') >= 0) || (c.poste === 'Wok' && (kinds.indexOf('saumon') >= 0 || tst_swDishes().length > 0 || ck_ingList().some(t=>ck_kind(t.id) === 'saumon'))), others = ids.filter(id=>{ const k = ck_kind(id); return k !== 'escalope' && k !== 'poulet' && k !== 'avocat' && k !== 'gamba' && k !== 'boeuf' && k !== 'viande' && k !== 'saumon' && k !== 'crevette'; });
-      const perF = tst_perDef().f.length > 0, perDone = C.ev.some(e=>e.k === 'pe' && e.c === String(code));
-      const finF = tst_finDef().f, finDone = finF.length > 0 && finF.every(f=>((C.F.by[String(code)] || {})[f[0]]) !== undefined);
+      const isBuyer = tst_buyerCode() === String(code), perF = !isBuyer && tst_perDef().f.length > 0, perDone = C.ev.some(e=>e.k === 'pe' && e.c === String(code));
+      const finF = isBuyer ? [] : tst_finDef().f, finDone = finF.length > 0 && finF.every(f=>((C.F.by[String(code)] || {})[f[0]]) !== undefined);
       const tile = (k, fam, lab, sub, act)=>`<button class="ts-op" style="--fam:${fam}" onclick="${act}"><span class="ic">${tstIc(k)}</span><span class="tx"><b>${esc(lab)}</b><small>${esc(sub)}</small></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button>`;
       const off = (id)=>`<button class="ts-op off" style="--fam:#6b756f" onclick="return false"><span class="ic">${tstIc('lk')}</span><span class="tx"><b>${esc(ck_ingName(id))}</b><small>${esc(tsT('ing_no'))}</small></span></button>`;
       h = `<div class="ts-sb">${esc(tsT('ingSb', { d:ck_frDate(D), n:c.name || '' }))}</div><b class="ts-ti">${esc(tsT('ingQ'))}</b><div class="ts-ch">${(hasP ? tile('ip', '#F5CB6B', tsT('prod_p'), tsT(c.poste === 'Wok' ? 'ing_pw' : 'ing_ps'), 'tst_prod(&quot;p&quot;)') : '') + (hasA ? tile('ia', TST_AVC, tsT('prod_a'), tsT('ing_a'), 'tst_prod(&quot;a&quot;)') : '') + (hasG ? tile('ig', TST_GAC, tsT('prod_g'), tsT('ing_g'), 'tst_prod(&quot;g&quot;)') : '') + (hasS ? tile('is', TST_SAC, tsT('prod_s'), tsT(c.poste === 'Wok' ? 'ing_sw' : 'ing_s'), 'tst_prod(&quot;s&quot;)') : '') + (hasC ? tile('ic', TST_CVC, tsT('prod_c'), tsT(c.poste === 'Wok' ? 'ing_cw' : 'ing_c'), 'tst_prod(&quot;c&quot;)') : '') + (hasB ? tile('ib', TST_BEC, tsT('prod_b'), tsT('ing_b'), 'tst_prod(&quot;b&quot;)') : '') + (finF.length || perF ? `<div class="ts-sb" style="margin-top:10px">${esc(tsT('sep_end'))}</div>` + (perF ? `<button class="ts-op" style="--fam:#FFB4A8" onclick="tst_op(&quot;perall&quot;)"><span class="ic">${tstIc('pe')}</span><span class="tx"><b>${esc(tsT('ti_peall'))}</b><small>${esc(tsT(perDone ? 'ing_pe2' : 'opd_pe'))}</small></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button>` : '') + (finF.length ? `<button class="ts-op fin" style="--fam:#9FD49A" onclick="tst_op(&quot;finall&quot;)"><span class="ic">${tstIc('fin')}</span><span class="tx"><b>${esc(tsT('endSvc'))}</b><small>${esc(tsT(finDone ? 'ing_fin2' : 'ing_fin'))}</small></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button>` : '') : '') + others.map(off).join('') || `<div class="ts-in">${esc(tsT('ing_none'))}</div>`}</div>` + tst_sopMine(mine, D);
