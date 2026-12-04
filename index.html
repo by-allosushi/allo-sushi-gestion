@@ -1214,6 +1214,20 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
 #module-cuisine .stk-bx.d{background:#1b1f25;border-color:#2b323b;color:#aab1b8}#module-cuisine .stk-bx.e{color:#5b626b;font-weight:400}
 #module-cuisine .stk-card.act .stk-bx.t{border:2px solid #4c8dff}
 #module-cuisine .stk-cap{font-size:10px;color:#8f969e;text-align:center;min-height:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#module-cuisine .iv{max-width:560px;margin:0 auto}
+#module-cuisine .iv-hd,#module-cuisine .iv-rw{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.95fr) minmax(0,.95fr);gap:8px;align-items:center}
+#module-cuisine .iv-hd{padding:0 4px 8px;font-size:11px;color:#8a948d;align-items:end;line-height:1.3}#module-cuisine .iv-hd b{display:block;font-weight:600;font-size:12px;color:#d7dde3}#module-cuisine .iv-hd span{text-align:center}#module-cuisine .iv-hd>b:last-child{text-align:center}
+#module-cuisine .iv-sec{margin:12px 4px 6px;font-size:12px;font-weight:600;color:#9fb0c3;text-transform:uppercase;letter-spacing:.03em}
+#module-cuisine .iv-rw{padding:8px 6px;margin-bottom:6px;border:1px solid #3a4452;border-radius:12px;background:#1b1b1b;cursor:pointer}#module-cuisine .iv-rw.on{border:2px solid #4c8dff;padding:7px 5px;margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0}
+#module-cuisine .iv-n{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;min-width:0;font-size:15px;font-weight:600;color:#f2f2f2;line-height:1.2}#module-cuisine .iv-n i{font-style:normal;font-size:11px;font-weight:400;color:#8f969e}
+#module-cuisine .iv-l{text-align:center;font:500 17px 'IBM Plex Mono',monospace;color:#bdbdbd}
+#module-cuisine .iv-b{box-sizing:border-box;height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#232a33;border:1px solid #3a4452;color:#fff;font:500 19px 'IBM Plex Mono',monospace}#module-cuisine .iv-b.e{color:#7d868f}#module-cuisine .iv-rw.on .iv-b,#module-cuisine .iv-b.on{border-color:#4c8dff}
+#module-cuisine .iv-inl{margin:0 0 8px;padding:8px;border:2px solid #4c8dff;border-top:0;border-radius:0 0 12px 12px}#module-cuisine .iv-inl .ck-kp{max-width:none;width:100%;margin:0;gap:8px}#module-cuisine .iv-inl .ck-kp button{height:56px;font-size:22px;width:100%;border-radius:12px;background:#1b1b1b;border:1px solid #474747;color:#eee}
+@media (min-width:700px){#module-cuisine .iv-inl .ck-kp{grid-template-columns:repeat(6,minmax(0,1fr))}}
+#module-cuisine .iv-pt{margin-top:14px;padding:10px;border:1px solid #6b3a3a;border-radius:12px;background:#241b1b}#module-cuisine .iv-pth{font-size:13px;font-weight:600;color:#ff9a9a;margin-bottom:8px}
+#module-cuisine .iv-pr{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.8fr);gap:8px}#module-cuisine .iv-sel{height:44px;border-radius:10px;background:#232a33;border:1px solid #3a4452;color:#fff;font-size:16px;padding:0 8px;width:100%}
+#module-cuisine .iv-pt .iv-inl{margin-top:8px;border-top:2px solid #4c8dff;border-radius:12px}
+#module-cuisine .iv-pl{margin-top:10px;border-top:1px solid #3a2a2a;padding-top:6px}#module-cuisine .iv-pls{font-size:11px;color:#a98a8a;margin-bottom:4px}#module-cuisine .iv-pli{display:grid;grid-template-columns:1fr auto auto;gap:10px;font-size:14px;color:#e8d8d8;padding:3px 0}#module-cuisine .iv-pli b{font:500 15px 'IBM Plex Mono',monospace}#module-cuisine .iv-pli small{color:#a98a8a}
 #module-cuisine .stk-pe.ne{background:rgba(150,175,205,.14);color:#a9c0d8}
 </style>
   <main style="max-width:1000px;margin:0 auto;padding:12px 10px 50px;">
@@ -1355,7 +1369,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261204-2020';
+const APP_VERSION = '20261204-2040';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -8108,7 +8122,7 @@ function ck_pinKey(k){
   }, 130);
 }
 function ck_login(code){
-  ck_who = String(code); ck_ban = null; ck_form = null; ck_ingOpen = null; ck_last = Date.now(); ck_view = 'tiles';
+  stkS = null; ck_who = String(code); ck_ban = null; ck_form = null; ck_ingOpen = null; ck_last = Date.now(); ck_view = 'tiles';
   if(ck_sop()){ tstProd = ''; tstAdm = false; tstP = ''; tst_svLoad(); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_view = 'tst'; const sl = ((ck_cfg.cooks || {})[ck_who] || {}).sl; if(sl === 'fr' || sl === 'en' || sl === 'ar') tst_lang = sl; }
   try{ if(!ck_isWide() && !ck_isAdmin() && ck_ownCode() !== ck_who) localStorage.setItem(CK_SSK, ck_who); }catch(e){}
   ck_paused = false; ck_pullAll(); ck_syncSub(); ck_autoStart(); ck_wakeLock(); ck_render();
@@ -8331,6 +8345,7 @@ function rst_tileHtml(me){
 /* ----- côté cuisinier désigné ----- */
 function stk_tilesHtml(me){
   if(!stk_has(me)) return '';
+  if(me.fn === 'mag') return `<button class="ck-tile" style="--c:${CK_TCOL.autre}" onclick="iv_open()"><div class="nm"><span class="ico">${CK_TICO.autre}</span><span>${esc(iv_t('tile'))}</span></div><div class="st"><b>○</b><span>${esc(iv_t('tileSub'))}</span></div></button>`;   // magasinier : une seule tuile « Inventaire »
   const d = stk_doc(ck_service()), kinds = [];
   if((me.stk || []).includes('can')) kinds.push(['can', 'stk_can', stk_items('can').map(i=>i.id)]);
   const aut = stk_autIds(me); if(aut.length) kinds.push(['autre', 'stk_aut', aut]);
@@ -8382,6 +8397,76 @@ function stk_save(){
   }
   ck_write('stk_' + date, { sdate:date, [loss ? 'l' : 'c']:put });
   stkS = null; ck_view = 'tiles'; ck_render();
+}
+/* ==================== MAGASINIER : inventaire en une seule liste (articles + canettes, 3 colonnes) + pertes de canettes ==================== */
+const IV_T = {
+  art:['Article', 'Item', 'المادة'], last:['Dernier inventaire', 'Last inventory', 'آخر جرد'], cur:['En cours', 'Current', 'الحالي'],
+  secA:['Autres articles', 'Other items', 'مواد أخرى'], secC:['Canettes et eau', 'Cans and water', 'العلب والمياه'],
+  loss:['Perte', 'Loss', 'خسارة'], pick:['Choisir…', 'Choose…', 'اختر…'], tdy:['Pertes du jour', 'Losses today', 'خسائر اليوم'],
+  miss:['Indique le comptage de : {n}', 'Enter the count for: {n}', 'أدخل جرد: {n}'], needQ:['Indique la quantité perdue', 'Enter the lost quantity', 'أدخل الكمية المفقودة'],
+  needPick:['Choisis la canette ou l’eau perdue', 'Choose the lost item', 'اختر المادة المفقودة'], nothing:['Rien à enregistrer', 'Nothing to save', 'لا شيء للحفظ'],
+  ok:['Valider', 'Confirm', 'تأكيد'], none:['Aucun article ne t’est attribué. Demande à l’administrateur.', 'No item is assigned to you. Ask the administrator.', 'لا توجد مواد مخصصة لك.'],
+  tile:['Inventaire', 'Inventory', 'الجرد'], tileSub:['Articles, canettes et pertes', 'Items, cans and losses', 'المواد والعلب والخسائر'], back:['Retour', 'Back', 'رجوع']
+};
+function iv_t(k, o){ const lg = ck_view === 'tst' ? tst_lang : ck_lang, i = lg === 'ar' ? 2 : lg === 'en' ? 1 : 0, a = IV_T[k] || [k, k, k]; let t = a[i] || a[0]; Object.keys(o || {}).forEach(x=>{ t = t.replace('{' + x + '}', o[x]); }); return t; }
+const iv_dl = (iso)=>{ const d = new Date(iso); if(isNaN(d)) return ''; const z = (n)=>String(n).padStart(2, '0'); return z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() + ' · ' + z(d.getHours()) + ':' + z(d.getMinutes()); };
+function iv_items(me){ const A = stk_autIds(me).map(id=>stk_items('autre').find(x=>x.id === id)).filter(Boolean), C = me && (me.stk || []).includes('can') ? stk_items('can') : []; return { A, C }; }
+function iv_init(){ stkS = { kind:'inv', ids:[], i:0, act:'', v:{}, fresh:{}, err:'', pl:'', dps:{}, dpT:{} }; }
+function iv_open(){ iv_init(); ck_view = 'stk'; ck_render(); }
+function iv_lastOf(id, isA){   // dernier inventaire de CE magasinier pour l’article (hier ou aujourd’hui)
+  const me = String(ck_who), nm = String(ck_empName(me)), out = [];
+  [stk_doc(ck_addDays(ck_service(), -1)), stk_doc(ck_service())].forEach(dc=>{
+    if(isA){ const r0 = stk_autQ(dc, id, me); if(r0) out.push(r0); }
+    else { const r0 = (dc.c || {})[id]; if(r0 && stk_num(r0) !== null && String(r0.by || '') === nm) out.push(r0); }
+  });
+  out.sort((a, b)=>String(b.at || '').localeCompare(String(a.at || ''))); return out[0] || null;
+}
+function iv_pick(id){ const S = stkS; if(!S) return; S.pl = String(id || ''); S.err = ''; if(S.pl){ S.act = '__pl'; S.sc = 1; } ck_render(); }
+function iv_pad(){ return ['1', '2', '3', '4', '5', '6', '7', '8', '9', ','].map(x=>`<button onclick="stk_press('${x}')">${x}</button>`).join('') + `<button onclick="stk_press('0')">0</button><button onclick="stk_press('del')" aria-label="Effacer">⌫</button>`; }
+function iv_losses(){   // pertes du jour saisies par ce magasinier (chaque perte garde son heure)
+  const me = String(ck_who), nm = String(ck_empName(me)), lh = stk_doc(ck_service()).lh || {}, out = [];
+  Object.keys(lh).forEach(id=>Object.keys(lh[id] || {}).forEach(k=>{ const e = lh[id][k]; if(e && String(e.by || '') === nm && stk_num(e) !== null) out.push({ id, q:stk_num(e), at:String(e.at || '') }); }));
+  out.sort((a, b)=>b.at.localeCompare(a.at)); return out.slice(0, 12);
+}
+function iv_body(){
+  if(!stkS || stkS.kind !== 'inv') iv_init();
+  const S = stkS, me = ck_cook(ck_who) || { name:'' }, I = iv_items(me), all = I.A.concat(I.C);
+  if(!all.length) return `<div class="ck-empty">${esc(iv_t('none'))}</div>`;
+  const isE = (id)=>S.v[id] === undefined || S.v[id] === '', lasts = {}; let top = '';
+  I.A.forEach(i=>{ lasts[i.id] = iv_lastOf(i.id, true); }); I.C.forEach(i=>{ lasts[i.id] = iv_lastOf(i.id, false); });
+  Object.keys(lasts).forEach(id=>{ const a = lasts[id] && String(lasts[id].at || ''); if(a && a > top) top = a; });
+  const row = (i)=>{
+    const l = lasts[i.id], on = S.act === i.id;
+    return `<div class="iv-rw ${on ? 'on' : ''}" onclick="stk_focus(${ck_a(i.id)})"><div class="iv-n"><span>${esc(i.n)}</span>${i.u ? `<i>${esc(i.u)}</i>` : ''}${i.pe ? stk_pePill(i) : ''}</div><div class="iv-l">${l ? esc(ck_fmt(stk_num(l))) : '—'}</div><div class="iv-b ${isE(i.id) ? 'e' : ''}">${isE(i.id) ? '—' : esc(S.v[i.id])}</div></div>`
+      + (on ? `<div class="iv-inl"><div class="ck-kp" dir="ltr">${iv_pad()}</div>${i.pe ? stk_dtHtml(i.id) : ''}</div>` : '');
+  };
+  const sec = (k, L)=>L.length ? `<div class="iv-sec">${esc(iv_t(k))}</div>${L.map(row).join('')}` : '';
+  const pOn = S.act === '__pl', pq = S.v.__pl, lst = iv_losses();
+  const loss = I.C.length ? `<div class="iv-pt"><div class="iv-pth">${esc(iv_t('loss'))}</div><div class="iv-pr"><select class="iv-sel" onchange="iv_pick(this.value)"><option value="">${esc(iv_t('pick'))}</option>${I.C.map(i=>`<option value="${esc(i.id)}" ${S.pl === i.id ? 'selected' : ''}>${esc(i.n)}</option>`).join('')}</select><div class="iv-b ${pOn ? 'on' : ''} ${pq === undefined || pq === '' ? 'e' : ''}" onclick="stk_focus('__pl')">${pq === undefined || pq === '' ? '—' : esc(pq)}</div></div>${pOn ? `<div class="iv-inl"><div class="ck-kp" dir="ltr">${iv_pad()}</div></div>` : ''}${lst.length ? `<div class="iv-pl"><div class="iv-pls">${esc(iv_t('tdy'))}</div>${lst.map(x=>{ const it = I.C.find(c=>c.id === x.id); return `<div class="iv-pli"><span>${esc(it ? it.n : x.id)}</span><b>${esc(ck_fmt(x.q))}</b><small>${esc(ck_hm(x.at))}</small></div>`; }).join('')}</div>` : ''}</div>` : '';
+  return `<div class="iv"><div class="iv-hd"><b>${esc(iv_t('art'))}</b><span><b>${esc(iv_t('last'))}</b>${top ? `<small>${esc(iv_dl(top))}</small>` : ''}</span><b>${esc(iv_t('cur'))}</b></div>${sec('secA', I.A)}${sec('secC', I.C)}${loss}<div class="ck-err">${esc(S.err)}</div><button class="ck-ok" onclick="iv_save()">✓ ${esc(iv_t('ok'))}</button></div>`;
+}
+function iv_wrap(){ const me = ck_cook(ck_who) || { name:'' }; return `<div class="ck2-wrap"><div class="ck2-bar"><span>${esc(me.name)}</span><span style="display:flex;gap:8px;align-items:center">${ck_langBtn()}<button class="ck-btn" onclick="stk_back()">‹ ${esc(iv_t('back'))}</button></span></div>${ck_alerts()}${iv_body()}</div>`; }
+function iv_save(){
+  const S = stkS; if(!S || S.kind !== 'inv') return; const me = ck_cook(ck_who) || { name:'' }, I = iv_items(me), all = I.A.concat(I.C), date = ck_service(), at = ck_nowIso(), by = me.name;
+  const isE = (id)=>S.v[id] === undefined || S.v[id] === '', any = all.some(i=>!isE(i.id)), pq = S.v.__pl, pqE = pq === undefined || pq === '', hasPl = !!S.pl && !pqE;
+  const fail = (msg, act)=>{ S.err = msg; if(act) { S.act = act; S.sc = 1; } return ck_render(); };
+  if((S.pl && pqE) || (!S.pl && !pqE)) return fail(iv_t(S.pl ? 'needQ' : 'needPick'), S.pl ? '__pl' : '');
+  if(!any && !hasPl) return fail(iv_t('nothing'), '');
+  const data = { sdate:date };
+  if(any){
+    const miss = all.filter(i=>isE(i.id)); if(miss.length) return fail(iv_t('miss', { n:miss.slice(0, 6).map(i=>i.n).join(', ') + (miss.length > 6 ? ' …' : '') }), miss[0].id);
+    const ca = {}, c = {};
+    I.A.forEach(i=>{ const q = { q:ck_num(S.v[i.id]) || 0, at, by }; if(i.pe) q.dps = stk_peNorm(stk_peCur(i.id)); ca[i.id] = q; });
+    I.C.forEach(i=>{ c[i.id] = { q:ck_num(S.v[i.id]) || 0, at, by }; });
+    if(I.A.length) data.ca = { [String(ck_who)]:ca }; if(I.C.length) data.c = c;
+  }
+  if(hasPl){
+    const q = ck_num(pq); if(!(q > 0)) return fail(iv_t('needQ'), '__pl');
+    const cur = stk_num((stk_doc(date).l || {})[S.pl]) || 0, key = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    data.l = { [S.pl]:{ q:ck_r(cur + q), at, by } }; data.lh = { [S.pl]:{ [key]:{ q, at, by } } };   // l = total du jour (lu partout) ; lh = chaque perte avec son heure
+  }
+  ck_write('stk_' + date, data);
+  S.v = {}; S.fresh = {}; S.pl = ''; S.act = ''; S.err = ''; S.dps = {}; S.dpT = {}; ck_render();
 }
 const stk_ymd = (d)=>{ const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN; };
 const stk_dm = (d)=>String(d).slice(8, 10) + '/' + String(d).slice(5, 7);
@@ -8448,6 +8533,7 @@ function stk_htmlOne(){
     <div class="ck-card"><div class="ck2-hd"><b>${esc(ck_s('stk_aut'))}</b></div>${its.length ? `<div class="stk-gr"><div class="ck2-cap">${esc(ck_s('stk_capC'))}</div><div class="stk-lst hp">${rows}</div><div class="ck-err">${esc(S.err)}</div><button class="ck-ok" onclick="stk_one()">✓ ${esc(ck_s('k2_val'))}</button></div>` : `<div class="ck-empty">${esc(ck_s('stk_none'))}</div>`}</div></div>`;
 }
 function stk_html(){
+  if(stkS.kind === 'inv') return iv_wrap();
   if(stkS.kind === 'autre') return stk_htmlOne();
   const S = stkS, its = stk_items(S.kind), me = ck_cook(ck_who) || { name:'' }, can = S.kind === 'can';
   const isE = (id)=>S.v[id] === undefined || S.v[id] === '';
@@ -9808,7 +9894,8 @@ function ck_render(){
   document.body.classList.toggle('ck-saisie', cookView && (ck_view === 'ing2' || ck_view === 'stk') && !!ck_who);
   root.setAttribute('dir', ck_view === 'tst' ? (tst_lang === 'ar' ? 'rtl' : 'ltr') : cookView && ck_lang === 'ar' ? 'rtl' : 'ltr');
   root.innerHTML = h;
-  if(ck_view === 'stk' && stkS) stk_layout();
+  if(ck_view === 'stk' && stkS && stkS.kind !== 'inv') stk_layout();
+  if(stkS && stkS.kind === 'inv' && stkS.sc){ stkS.sc = 0; const t = root.querySelector('.iv-inl'); if(t && t.scrollIntoView) t.scrollIntoView({ block:'nearest', behavior:'smooth' }); }
   ck_wakeLock();
 }
 function ck_alerts(){ return `<div id="ck-alerts">${ck_alertsInner()}</div>`; }
@@ -11104,6 +11191,7 @@ function tst_guardHtml(){
 function tst_html(inline){
   const code = ck_who, c = tst_me(), D = ck_service();
   const top = inline ? '' : `<div class="ck-top"><button class="ck-btn" onclick="tst_back()">${esc(tsT(tstS.v === 'home' && tstProd ? 'backIng' : (ck_sop() && !tstAdm && tstS.v === 'home') ? 'out' : 'back'))}</button><div class="ck-tools">${tst_langBar()}<span class="ck-pill">${ck_sop() ? '' : 'Test · '}${esc(c.name)}${c.poste ? ' · ' + esc(c.poste) : ''}</span>${ck_sop() && tstSv ? `<button class="ck-btn sm" onclick="tst_svAsk()">${esc(tsT('svT', { s:tsT(tstSv === 's' ? 'svS' : 'svM') }))} ⇄</button>` : ''}</div></div>`;
+  if(!inline && !tstAdm && ck_sop() && c.fn === 'mag') return top + ck_alerts() + iv_body();   // magasinier : directement son inventaire
   if(ck_sop() && !tstSv) return top + (inline ? '' : ck_alerts()) + `<div class="ts"><b class="ts-ti">${esc(tsT('svcQ'))}</b><div class="ts-sb">${esc(tsT('svcSb'))}</div><div class="ts-ch"><button class="ts-op" style="--fam:#F5CB6B" onclick="tst_svSet('m')"><span class="ic" style="font-size:26px">☀️</span><span class="tx"><b>${esc(tsT('svM'))}</b></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button><button class="ts-op" style="--fam:#8AB4F8" onclick="tst_svSet('s')"><span class="ic" style="font-size:26px">🌙</span><span class="tx"><b>${esc(tsT('svS'))}</b></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button></div></div>`;
   try{ ck2_bNeed(); }catch(e){}   // charge les achats du jour (stock disponible pour les barrières)
   if(tstS.gv) return top + (inline ? '' : ck_alerts()) + `<div class="ts">${tst_guardHtml()}</div>`;
