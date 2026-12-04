@@ -1355,7 +1355,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261204-1830';
+const APP_VERSION = '20261204-1930';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -1766,7 +1766,7 @@ function showModule(name){
   if(!modEl(name)) name = 'home'; // module inexistant (ex. ancienne rubrique supprimée)
   const prevMod = activeModule;
   activeModule = name;
-  if((name === 'cuisine' || name === 'sopcuisine') && prevMod !== name && typeof ck_view !== 'undefined'){ ck_view = ''; tstAdm = false; tstProd = ''; tstP = ''; ck_form = null; ck_ingOpen = null; ck_tab = 'gs'; }
+  if((name === 'cuisine' || name === 'sopcuisine') && prevMod !== name && typeof ck_view !== 'undefined'){ ck_view = ''; tstAdm = false; tstProd = ''; tstP = ''; tstJ.who = ''; ck_form = null; ck_ingOpen = null; ck_tab = 'gs'; }
   document.querySelectorAll('.module').forEach(m=>m.classList.remove('active'));
   modEl(name).classList.add('active');
   document.querySelectorAll('#module-tabs button').forEach(b=>{
@@ -7657,6 +7657,7 @@ let ck_prevSrv = {}, ck_unsubPrev = null, ck_prevDate = '', ck_prevReady = false
 function ck_live(){ return activeModule === 'cuisine' || activeModule === 'sopcuisine'; }
 function ck_sop(){ return activeModule === 'sopcuisine'; }
 let ck_view = '', ck_tab = 'stock', ck_who = null, ck_pinFor = null, ck_pin = '', ck_pinErr = '', ck_adate = '';
+var tstJ = { who:'', sv:'m', hm:'', why:'', mag:false }, tstMagEd = null;   // journal des saisies (admin SOP) : personne choisie, service, heure et motif des saisies ajoutées
 let ck_form = null, ck_ingOpen = null, ck_err = '', ck_ban = null, ck_banT = null, ck_restored = false, ck_metaSent = '';
 let ck_lang = (()=>{ try{ return localStorage.getItem(CK_LGK) === 'ar' ? 'ar' : 'fr'; }catch(e){ return 'fr'; } })();
 let ck_last = Date.now(), ck_wl = null, ck_obBusy = false, ck_obFull = false;
@@ -7672,7 +7673,8 @@ const ck_r = (x)=>Math.round(x * 1000) / 1000;
 const ck_fmt = (x)=>String(ck_r(x)).replace('.', ',');
 const ck_hm = (iso)=>{ const d = new Date(iso); return isNaN(d) ? '' : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const ck_ymd = (d)=>d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-function ck_service(){ const h = Number((ck_cfg.settings || {}).cutoff), c = isNaN(h) ? 5 : h; return ck_ymd(new Date(Date.now() - c * 3600000)); }
+function ck_service0(){ const h = Number((ck_cfg.settings || {}).cutoff), c = isNaN(h) ? 5 : h; return ck_ymd(new Date(Date.now() - c * 3600000)); }
+function ck_service(){ return tstJ.who && ck_adate && tst_inJ() ? ck_adate : ck_service0(); }   // dans le journal, le « service du jour » est la date choisie
 function ck_frDate(ymd){ const p = String(ymd || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : ymd; }
 function ck_s(key, v){ const t = CK_T[key] || [key, key]; return String(ck_lang === 'ar' ? t[1] : t[0]).replace(/\{(\w+)\}/g, (m, k)=>v && v[k] !== undefined ? v[k] : m); }
 function ck_o(key, v){ const t = CK_T[key] || [key, key]; return String(ck_lang === 'ar' ? t[0] : t[1]).replace(/\{(\w+)\}/g, (m, k)=>v && v[k] !== undefined ? v[k] : m); }
@@ -10296,6 +10298,7 @@ const TST_T = {
   tl_ppn:['Perte de nems (pièces)', 'Nems lost (pieces)', 'نيم مفقود (قطع)'],
   tl_pfg:['Perte de farce gyoza', 'Gyoza filling lost', 'حشوة غيوزا مفقودة'],
   tl_pfn:['Perte de farce nem', 'Nem filling lost', 'حشوة نيم مفقودة'],
+  e_jwhy:['Indique le motif avant de valider (mode admin).', 'Enter the reason before confirming (admin mode).', 'اكتب السبب قبل التأكيد (وضع المسؤول).'],
   r_dq:['Découpe de l’achat', 'Purchase cutting', 'تقطيع المشتريات'],
   r_dqs:['Achat {a} − découpé {d} (Sushi {s} · Wok {w} · à hacher {h})', 'Purchase {a} − cut {d} (Sushi {s} · Wok {w} · to mince {h})', 'مشتريات {a} − مقطّع {d} (Sushi {s} · Wok {w} · للفرم {h})'],
   r_hq:['Hachage (Wok)', 'Mincing (Wok)', 'الفرم (Wok)'],
@@ -10739,7 +10742,7 @@ const TST_OFAM = { bt:'#8AB4F8', hq:'#F5A66B', dq:'#8AB4F8', cd:'#B79CF2', cf:'#
 const TST = { un:[], key:'', docs:{} };
 let tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }, tstF = '';
 let tstRepl = null, tstLangAdm = '', tstSv = '', tstBv = 'j';   // tstSv : service choisi par le cuisinier (m = midi, s = soir) ; tstBv : vue du bilan admin (m, s, j = journée)
-function tst_svView(){ if(ck_sop() && ck_view === 'tst') return tstSv; if(ck_sop() && ck_view === 'admin') return tstBv === 'm' ? 'm' : tstBv === 's' ? 's' : ''; return ''; }
+function tst_svView(){ if(ck_sop() && (ck_view === 'tst' || tst_inJ())) return tstSv; if(ck_sop() && ck_view === 'admin') return tstBv === 'm' ? 'm' : tstBv === 's' ? 's' : ''; return ''; }
 function tst_buy(n, u){   // achats du service selon leur heure : Midi = avant le dernier clic « fin de service » de midi, Soir = après ; Journée = tous
   const sv = tst_svView(); if(sv !== 'm' && sv !== 's') return stk_buyOf(n, u);
   const w = tst_win(ck_adate || ck_service(), sv); if(sv === 's' && w.t0 === -Infinity) return 0;   // midi pas encore terminé : tout compte dans le midi
@@ -10773,8 +10776,8 @@ function tst_sync(){
 function tst_doc(d){ const id = tst_id(d), o = ck_ob[id]; return o ? ck_deepMerge(JSON.parse(JSON.stringify(TST.docs[id] || {})), o.data) : (TST.docs[id] || {}); }
 function tst_evs(d){ const e = tst_doc(d).ev || {}; return Object.keys(e).filter(k=>e[k] && !e[k].del && e[k].k).map(k=>Object.assign({ id:k }, e[k])).sort((a, b)=>String(a.at).localeCompare(String(b.at))); }
 function tst_applyRepl(){ if(!tstRepl) return; const r = tstRepl; tstRepl = null; ck_write(tst_id(r.d), { tdate:r.d, ev:{ [r.id]:{ del:true, why:'modifiée', dat:ck_nowIso() } } }); }
-function tst_put(d, ev){ tst_applyRepl(); if(ck_sop() && tstSv) ev = Object.assign({}, ev, { s:tstSv }); const id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4); ck_write(tst_id(d), { tdate:d, ev:{ [id]:Object.assign({ at:ck_nowIso(), del:false }, ev) } }); }
-function tst_putMany(d, list){ tst_applyRepl(); if(ck_sop() && tstSv) list = list.map(x=>Object.assign({}, x, { s:tstSv })); const ev = {}, base = 't' + Date.now().toString(36), at = ck_nowIso(); list.forEach((x, i)=>{ ev[base + String.fromCharCode(97 + i) + Math.random().toString(36).slice(2, 4)] = Object.assign({ at, del:false }, x); }); ck_write(tst_id(d), { tdate:d, ev }); }
+function tst_put(d, ev){ tst_applyRepl(); if(ck_sop() && tstSv) ev = Object.assign({}, ev, { s:tstSv }); if(tst_inJ()) ev = tst_jStamp(ev); const id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4); ck_write(tst_id(d), { tdate:d, ev:{ [id]:Object.assign({ at:ck_nowIso(), del:false }, ev) } }); }
+function tst_putMany(d, list){ tst_applyRepl(); if(ck_sop() && tstSv) list = list.map(x=>Object.assign({}, x, { s:tstSv })); if(tst_inJ()) list = list.map(tst_jStamp); const ev = {}, base = 't' + Date.now().toString(36), at = ck_nowIso(); list.forEach((x, i)=>{ ev[base + String.fromCharCode(97 + i) + Math.random().toString(36).slice(2, 4)] = Object.assign({ at, del:false }, x); }); ck_write(tst_id(d), { tdate:d, ev }); }
 function tst_del(d, id, why){ ck_write(tst_id(d), { tdate:d, ev:{ [id]:why ? { del:true, why, by:'admin', dat:ck_nowIso() } : { del:true } } }); ck_render(); }
 let tstAdmEd = null;
 function tst_keyLab(e, k){
@@ -10971,7 +10974,7 @@ function tst_dqPrice(){   // prix moyen du g d’escalope acheté (montant ÷ qu
   return q > 0 && m > 0 ? m / q : null;
 }
 function tst_dqAt(hm){ const m = /^(\d{1,2}):(\d{2})$/.exec(String(hm || '')); if(!m) return ''; const d = new Date(); d.setHours(+m[1], +m[2], 0, 0); if(d.getTime() > Date.now() + 300000) d.setDate(d.getDate() - 1); return d.toISOString(); }
-function tst_dqTime(){ const d = new Date(), v = tstS.dqt || (String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')); return `<div class="ts-in" style="display:flex;align-items:center;justify-content:space-between;gap:10px"><span>${esc(tsT('dqt'))}</span><input type="time" id="tm-dqt" value="${esc(v)}" oninput="tstS.dqt=this.value" onchange="tstS.dqt=this.value" style="background:#1c1f1e;color:#fff;border:1px solid #3a403d;border-radius:8px;padding:6px 8px;font-size:16px"></div>`; }
+function tst_dqTime(){ if(tst_inJ()) return ''; const d = new Date(), v = tstS.dqt || (String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')); return `<div class="ts-in" style="display:flex;align-items:center;justify-content:space-between;gap:10px"><span>${esc(tsT('dqt'))}</span><input type="time" id="tm-dqt" value="${esc(v)}" oninput="tstS.dqt=this.value" onchange="tstS.dqt=this.value" style="background:#1c1f1e;color:#fff;border:1px solid #3a403d;border-radius:8px;padding:6px 8px;font-size:16px"></div>`; }
 function tst_partHtml(C, c){
   const L = C.ev.filter(e=>e.k === 'dq'); if(!L.length) return `<div class="ts-in">${esc(tsT('part_none'))}</div>`;
   const at = L.reduce((a, e)=>(e.at || '') > a ? e.at : a, '');
@@ -11011,6 +11014,7 @@ function tst_trt(d, id){ ck_write(tst_id(d), { tdate:d, ev:{ [id]:{ trt:true } }
 function tst_openN(){ return tst_evs(ck_service()).filter(e=>e.mq && !e.trt).length; }
 function tst_mok(){
   tstS.kp = false;
+  if(tst_jGuard()) return;
   const D = ck_service(), c = tst_me(), M = tst_mdef(), vals = M.f.map((f, i)=>ck_num(tstS.bufs[i] || ''));
   const miss = vals.map((v, i)=>v === null ? i : -1).filter(i=>i >= 0);
   if(miss.length){ tstS.cur = miss[0]; tstS.miss = miss; tstS.err = tsT(M.all ? (M.er ? M.er : M.av ? 'e_fina' : M.fin ? 'e_fin' : 'e_two') : 'e_loss'); return ck_render(); }   // chaque case doit contenir une valeur : 0 si rien
@@ -11054,6 +11058,7 @@ function tst_key(k){
 function tst_ok(){
   const D = ck_service(), c = tst_me(), v = ck_num(tstS.buf);
   if(v === null){ tstS.err = tsT('e_w'); return ck_render(); }
+  if(tst_jGuard()) return;
   if(tstS.v === 'bin'){
     const bl = ((TST_BINS[c.poste] || []).find(x=>x[0] === tstS.bin) || [0, 'tx_end'])[1], gv = tst_gFin([{ k:tstS.bin, l:bl, s:v }]);
     if(gv.length && !tstS.gAck){ tstS.gv = gv; return ck_render(); }
@@ -11080,7 +11085,7 @@ function tst_ok(){
   tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render();
 }
 function tst_prod(x){ tstProd = x === 'c' ? 'c' : x === 'a' ? 'a' : x === 'g' ? 'g' : x === 'b' ? 'b' : x === 's' ? 's' : 'p'; ck_render(); }
-function tst_end(){ const c = tst_me(); tst_put(ck_service(), { k:'end', c:String(ck_who), n:c.name, p:c.poste, f:{} }); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); }
+function tst_end(){ if(tst_jGuard()) return; const c = tst_me(); tst_put(ck_service(), { k:'end', c:String(ck_who), n:c.name, p:c.poste, f:{} }); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_render(); }
 const tst_kp = ()=>['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'del'].map(k=>`<button onclick="tst_key('${k}')">${k === 'del' ? '⌫' : k}</button>`).join('');
 function tst_keyScreen(title, unit, sub, fam){
   const b = tstS.buf;
@@ -11091,12 +11096,12 @@ function tst_guardHtml(){
   const rows = L.map(x=>`<div class="tg-b"><div class="tg-l">${esc(tsT(x.l))}</div><div class="tg-r"><span>${esc(tsT('gd_s'))}</span><b dir="ltr">${esc(ck_fmt(x.s))} ${esc(G)}</b></div><div class="tg-r"><span>${esc(tsT('gd_a'))}</span><b dir="ltr">${esc(ck_fmt(x.a))} ${esc(G)}</b></div><div class="tg-r m"><span>${esc(tsT(sup ? 'gd_x' : 'gd_m'))}</span><b dir="ltr">${esc(ck_fmt(x.m))} ${esc(G)}</b></div></div>`).join('');
   return `<div style="--fam:${fam}"><b class="ts-ti">${esc(tsT(sup ? 'gd_tiS' : 'gd_ti'))}</b>${rows}<div class="tg-tx">${esc(tsT(sup ? 'gd_txS' : 'gd_tx'))}</div><button class="ts-ok" onclick="tst_gok()">${esc(tsT('gd_ok'))}</button><button class="ts-b tg-fix" onclick="tst_gfix()">${esc(tsT('gd_fix'))}</button></div>`;
 }
-function tst_html(){
+function tst_html(inline){
   const code = ck_who, c = tst_me(), D = ck_service();
-  const top = `<div class="ck-top"><button class="ck-btn" onclick="tst_back()">${esc(tsT(tstS.v === 'home' && tstProd ? 'backIng' : (ck_sop() && !tstAdm && tstS.v === 'home') ? 'out' : 'back'))}</button><div class="ck-tools">${tst_langBar()}<span class="ck-pill">${ck_sop() ? '' : 'Test · '}${esc(c.name)}${c.poste ? ' · ' + esc(c.poste) : ''}</span>${ck_sop() && tstSv ? `<button class="ck-btn sm" onclick="tst_svAsk()">${esc(tsT('svT', { s:tsT(tstSv === 's' ? 'svS' : 'svM') }))} ⇄</button>` : ''}</div></div>`;
-  if(ck_sop() && !tstSv) return top + ck_alerts() + `<div class="ts"><b class="ts-ti">${esc(tsT('svcQ'))}</b><div class="ts-sb">${esc(tsT('svcSb'))}</div><div class="ts-ch"><button class="ts-op" style="--fam:#F5CB6B" onclick="tst_svSet('m')"><span class="ic" style="font-size:26px">☀️</span><span class="tx"><b>${esc(tsT('svM'))}</b></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button><button class="ts-op" style="--fam:#8AB4F8" onclick="tst_svSet('s')"><span class="ic" style="font-size:26px">🌙</span><span class="tx"><b>${esc(tsT('svS'))}</b></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button></div></div>`;
+  const top = inline ? '' : `<div class="ck-top"><button class="ck-btn" onclick="tst_back()">${esc(tsT(tstS.v === 'home' && tstProd ? 'backIng' : (ck_sop() && !tstAdm && tstS.v === 'home') ? 'out' : 'back'))}</button><div class="ck-tools">${tst_langBar()}<span class="ck-pill">${ck_sop() ? '' : 'Test · '}${esc(c.name)}${c.poste ? ' · ' + esc(c.poste) : ''}</span>${ck_sop() && tstSv ? `<button class="ck-btn sm" onclick="tst_svAsk()">${esc(tsT('svT', { s:tsT(tstSv === 's' ? 'svS' : 'svM') }))} ⇄</button>` : ''}</div></div>`;
+  if(ck_sop() && !tstSv) return top + (inline ? '' : ck_alerts()) + `<div class="ts"><b class="ts-ti">${esc(tsT('svcQ'))}</b><div class="ts-sb">${esc(tsT('svcSb'))}</div><div class="ts-ch"><button class="ts-op" style="--fam:#F5CB6B" onclick="tst_svSet('m')"><span class="ic" style="font-size:26px">☀️</span><span class="tx"><b>${esc(tsT('svM'))}</b></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button><button class="ts-op" style="--fam:#8AB4F8" onclick="tst_svSet('s')"><span class="ic" style="font-size:26px">🌙</span><span class="tx"><b>${esc(tsT('svS'))}</b></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button></div></div>`;
   try{ ck2_bNeed(); }catch(e){}   // charge les achats du jour (stock disponible pour les barrières)
-  if(tstS.gv) return top + ck_alerts() + `<div class="ts">${tst_guardHtml()}</div>`;
+  if(tstS.gv) return top + (inline ? '' : ck_alerts()) + `<div class="ts">${tst_guardHtml()}</div>`;
   let h = '';
   if(tstS.v === 'op'){
     const O = TST_OPS[tstS.op];
@@ -11150,10 +11155,11 @@ function tst_html(){
       h = `<div class="ts-sb">${esc(tsT('ingSb', { d:ck_frDate(D), n:c.name || '' }))}</div><b class="ts-ti">${esc(tsT('ingQ'))}</b><div class="ts-ch">${(hasP ? tile('ip', '#F5CB6B', tsT('prod_p'), tsT(c.poste === 'Wok' ? 'ing_pw' : 'ing_ps'), 'tst_prod(&quot;p&quot;)') : '') + (hasA ? tile('ia', TST_AVC, tsT('prod_a'), tsT('ing_a'), 'tst_prod(&quot;a&quot;)') : '') + (hasG ? tile('ig', TST_GAC, tsT('prod_g'), tsT('ing_g'), 'tst_prod(&quot;g&quot;)') : '') + (hasS ? tile('is', TST_SAC, tsT('prod_s'), tsT(c.poste === 'Wok' ? 'ing_sw' : 'ing_s'), 'tst_prod(&quot;s&quot;)') : '') + (hasC ? tile('ic', TST_CVC, tsT('prod_c'), tsT(c.poste === 'Wok' ? 'ing_cw' : 'ing_c'), 'tst_prod(&quot;c&quot;)') : '') + (hasB ? tile('ib', TST_BEC, tsT('prod_b'), tsT('ing_b'), 'tst_prod(&quot;b&quot;)') : '') + (finF.length || perF ? `<div class="ts-sb" style="margin-top:10px">${esc(tsT('sep_end'))}</div>` + (perF ? `<button class="ts-op" style="--fam:#FFB4A8" onclick="tst_op(&quot;perall&quot;)"><span class="ic">${tstIc('pe')}</span><span class="tx"><b>${esc(tsT('ti_peall'))}</b><small>${esc(tsT(perDone ? 'ing_pe2' : 'opd_pe'))}</small></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button>` : '') + (finF.length ? `<button class="ts-op fin" style="--fam:#9FD49A" onclick="tst_op(&quot;finall&quot;)"><span class="ic">${tstIc('fin')}</span><span class="tx"><b>${esc(tsT('endSvc'))}</b><small>${esc(tsT(finDone ? 'ing_fin2' : 'ing_fin'))}</small></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button>` : '') : '') + others.map(off).join('') || `<div class="ts-in">${esc(tsT('ing_none'))}</div>`}</div>` + tst_sopMine(mine, D);
     }
   }
+  if(inline && tst_inJ() && tstS.v === 'home') h = h.replace(/<div class="ts-hs">[\s\S]*$/, '') + tst_jMineHtml(D, code);
   const lockB = ck_sop() && !tstAdm && tstS.v === 'home' && tst_ended() ? `<div class="ts-in" style="border-style:solid;border-color:#2E7D5B;color:#9FD49A">🔒 ${esc(tsT('locked'))}</div>` : '';
   const ouvL = ck_sop() && tstS.v === 'home' && !tstProd && !tst_ended() ? tst_ouvList() : [];
   const ouvB = ouvL.length ? `<button class="ts-op" style="--fam:${tstSv === 's' ? '#F5CB6B' : '#8FB8E8'}" onclick="tst_op(&quot;ouv&quot;)"><span class="ic">${tstIc('fin')}</span><span class="tx"><b>${esc(tsT('ouvT'))}</b><small>${esc(tsT(tstSv === 's' ? 'ouvS' : 'ouvM', { n:ouvL.length }))}</small></span><span class="cv ts-cv">${tstIc('cv', 18)}</span></button>` : '';
-  return top + ck_alerts() + `<div class="ts">${lockB}${ouvB}${h}</div>`;
+  return top + (inline ? '' : ck_alerts()) + `<div class="ts">${lockB}${ouvB}${h}</div>`;
 }
 function tst_sopMine(mine, D){
   if(!ck_sop()) return '';
@@ -11565,6 +11571,101 @@ function tst_adminOpen(code){
   tstLangAdm = tst_lang; const sl = ((ck_cfg.cooks || {})[code] || {}).sl; if(sl === 'fr' || sl === 'en' || sl === 'ar') tst_lang = sl;
   tstP = c.poste; tstProd = ''; tstAdm = true; ck_who = c.code; tst_svLoad(); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; ck_view = 'tst'; ck_render();
 }
+
+/* ==================== ADMIN SOP : JOURNAL DES SAISIES (écran réel du cuisinier, modifiable, avec motif et historique) ==================== */
+function tst_inJ(){ return !!(tstJ.who && ck_sop() && ck_view === 'admin' && ck_tab === 'sj' && ck_isAdmin()); }
+const TST_HOME = ()=>({ v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' });
+function tst_jLeave(){ if(!tstJ.who) return; tstJ.who = ''; tstJ.mag = false; tstAdm = false; tstP = ''; tstSv = ''; ck_who = null; tstProd = ''; tstAdmEd = null; tstMagEd = null; tstS = TST_HOME(); }
+function tst_jDefHm(){ const D = ck_adate || ck_service0(); if(D === ck_service0()){ const d = new Date(); tstJ.hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); } else tstJ.hm = tstJ.sv === 's' ? '21:00' : '13:00'; }
+function tst_jReset(){ tstAdmEd = null; tstMagEd = null; tstProd = ''; tstS = TST_HOME(); }
+function tst_jPick(code){
+  tst_jReset(); if(!code){ tst_jLeave(); return ck_render(); }
+  const c = ck_cook(code); if(!c) return;
+  tstJ.who = String(code); tstJ.mag = c.fn === 'mag';
+  if(tstJ.mag){ tstAdm = false; ck_who = null; tstSv = ''; tstP = ''; } else { tstP = c.poste; tstAdm = true; ck_who = c.code; tstSv = tstJ.sv; }
+  tst_jDefHm(); ck_syncSub(); ck_render();
+}
+function tst_jSv(v){ tstJ.sv = v === 's' ? 's' : 'm'; tst_jReset(); if(tstJ.who && !tstJ.mag) tstSv = tstJ.sv; tst_jDefHm(); ck_render(); }
+function tst_jDate(v, mv){
+  let d = v; if(mv){ const p = (ck_adate || ck_service0()).split('-').map(Number); d = ck_ymd(new Date(p[0], p[1] - 1, p[2] + v)); }
+  if(d && !ck_okDate(d)) return; tst_jReset(); ck_adate = d || ck_service0(); tst_jDefHm(); ck_syncSub(); ck_render();
+}
+function tst_jGuard(){ if(!tst_inJ() || String(tstJ.why || '').trim()) return false; tstS.err = tsT('e_jwhy'); ck_render(); return true; }
+function tst_jAt(D){ const dt = new Date(D + 'T' + String(tstJ.hm || '').padStart(5, '0') + ':00'); return isNaN(dt) ? '' : dt.toISOString(); }
+function tst_jStamp(x){ const o = Object.assign({}, x); o.adm = { by:'admin', why:String(tstJ.why || '').trim(), dat:ck_nowIso(), add:true }; if(!o.at){ const at = tst_jAt(ck_service()); if(at) o.at = at; } return o; }
+const TST_JIN = 'background:#151A17;color:#EAEDE9;border:1px solid #262E29;border-radius:10px;padding:8px 10px;font-size:14px;width:100%;box-sizing:border-box';
+const TST_JBX = 'background:#151A17;border:1px solid #262E29;border-radius:14px;padding:10px 12px;margin-bottom:8px';
+const TST_JBT = 'border:1px solid #3a403d;border-radius:8px;padding:3px 10px;background:transparent;color:#EAEDE9;cursor:pointer;font-size:14px';
+function tst_jBarHtml(D, name){
+  return `<div style="border:1px solid #F5CB6B;border-radius:12px;padding:9px 12px;margin-bottom:12px"><div style="color:#F5CB6B;font-size:12px;text-align:center;margin-bottom:8px">Mode admin · ${esc(ck_frDate(D))} · ${tstJ.sv === 's' ? 'Soir' : 'Midi'} · ${esc(name)} · modifiable</div><div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><label style="font-size:12px;color:#8B958F">Heure<input type="time" value="${esc(tstJ.hm)}" oninput="tstJ.hm=this.value" style="${TST_JIN}"></label><label style="font-size:12px;color:#8B958F">Motif (obligatoire)<input value="${esc(tstJ.why)}" oninput="tstJ.why=this.value" placeholder="oubli de saisie" style="${TST_JIN}"></label></div></div>`;
+}
+function tst_jMineHtml(D, code){
+  const raw = tst_doc(D).ev || {}, L = Object.keys(raw).map(id=>Object.assign({ id }, raw[id])).filter(e=>e && e.k && String(e.c) === String(code) && (e.s || 'm') === tstSv).sort((a, b)=>String(a.at).localeCompare(String(b.at)));
+  const old = 'color:#8B958F;text-decoration:line-through', sm = 'font-size:11px;color:#8B958F;margin-top:2px';
+  const rows = L.map(e=>{
+    const a = e.adm || {}, hm = ck_hm(e.at);
+    if(e.del){ if(!e.why) return ''; return `<div style="${TST_JBX};border-style:dashed"><div style="font-size:13px;${old}"><span>${esc(hm)}</span> ${esc(tst_text(e))}</div><div style="${sm}">supprimée · ${esc(e.why)} · admin ${esc(ck_hm(e.dat))}</div></div>`; }
+    const was = a.was ? `<div style="font-size:13px;${old}"><span>${esc(ck_hm(a.was.at || e.at))}</span> ${esc(tst_text(Object.assign({}, e, { f:a.was.f || {} })))}</div>` : '';
+    const note = a.was ? `corrigée · ${esc(a.why || '')} · admin ${esc(ck_hm(a.dat))}` : a.add ? `ajoutée par admin · ${esc(a.why || '')} · ${esc(ck_hm(a.dat))}` : '';
+    const ed = e.k !== 'end' && e.f && Object.keys(e.f).length ? `<button style="${TST_JBT}" onclick="tst_admEd(${ck_a(D)},${ck_a(e.id)})">✎</button>` : '';
+    return `<div style="${TST_JBX}${a.add && !a.was ? ';border-color:#2E7D5B' : ''}">${was}<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px"><span><span style="color:#8B958F">${esc(hm)}</span> ${esc(tst_text(e))}</span><span style="display:flex;gap:6px;flex:none">${ed}<button style="${TST_JBT}" onclick="tst_admDel(${ck_a(D)},${ck_a(e.id)})">✕</button></span></div>${note ? `<div style="${sm}">${note}</div>` : ''}</div>`;
+  }).join('');
+  return `<div style="margin-top:14px"><b style="display:block;font-size:16px;font-weight:500;margin-bottom:8px">Mes saisies du service</b>${rows || '<div class="ts-sb">Rien saisi pour l’instant.</div>'}</div>`;
+}
+/* magasinier : comptages de la date (canettes, autres articles) */
+function tst_jMagRows(D){
+  const p = ck_cook(tstJ.who), nm = p ? p.name : '', d = stk_doc(D), out = [];
+  Object.keys(d.c || {}).forEach(id=>{ const r = d.c[id]; if(r && typeof r === 'object' && String(r.by || '') === nm) out.push({ kind:'c', id, code:'', r }); });
+  Object.keys(d.ca || {}).forEach(code=>{ if(String(code) !== String(tstJ.who)) return; Object.keys(d.ca[code] || {}).forEach(id=>{ const r = d.ca[code][id]; if(r && typeof r === 'object') out.push({ kind:'ca', id, code:String(code), r }); }); });
+  return out.sort((a, b)=>String(a.r.at || '').localeCompare(String(b.r.at || '')));
+}
+function tst_jMagName(id){ const it = stk_items('can').concat(stk_items('autre')).find(i=>i.id === id); return it ? it.n : id; }
+function tst_jMagEd(kind, id, code){ const D = ck_adate || ck_service0(), r = (kind === 'c' ? (stk_doc(D).c || {})[id] : ((stk_doc(D).ca || {})[code] || {})[id]) || {}; tstMagEd = { d:D, kind, id, code, q:stk_num(r) === null ? '' : String(r.q).replace('.', ','), hm:r.at ? ck_hm(r.at) : tstJ.hm, why:'', err:'', del:false, add:false }; ck_render(); }
+function tst_jMagDel(kind, id, code){ const w = prompt('Motif de la suppression (obligatoire)'); if(w === null) return; if(!String(w).trim()){ alert('Entre un motif.'); return; } tst_jMagEd(kind, id, code); tstMagEd.del = true; tstMagEd.why = String(w).trim(); tst_jMagSave(); }
+function tst_jMagAdd(){ const first = stk_items('can').concat(stk_items('autre'))[0]; tstMagEd = { d:ck_adate || ck_service0(), kind:'', id:first ? first.id : '', code:'', q:'', hm:tstJ.hm, why:'', err:'', del:false, add:true }; ck_render(); }
+function tst_jMagSet(k, v){ if(tstMagEd) tstMagEd[k] = v; }
+function tst_jMagCancel(){ tstMagEd = null; ck_render(); }
+function tst_jMagSave(){
+  const a = tstMagEd; if(!a) return; const p = ck_cook(tstJ.who) || { name:'' };
+  const q = a.del ? '' : ck_num(String(a.q)); if(!a.del && (q === null || q < 0)){ a.err = 'Quantité invalide.'; return ck_render(); }
+  if(!String(a.why || '').trim()){ a.err = 'Indique le motif.'; return ck_render(); }
+  const dt = new Date(a.d + 'T' + String(a.hm || '').padStart(5, '0') + ':00');
+  let kind = a.kind, id = a.id, code = a.code, was = null;
+  if(a.add){ kind = stk_items('can').some(i=>i.id === id) ? 'c' : 'ca'; code = kind === 'ca' ? String(tstJ.who) : ''; }
+  else { const r = (kind === 'c' ? (stk_doc(a.d).c || {})[id] : ((stk_doc(a.d).ca || {})[code] || {})[id]) || {}; was = { q:stk_num(r) === null ? '' : r.q, at:r.at || '' }; }
+  const adm = { by:'admin', why:String(a.why).trim(), dat:ck_nowIso() }; if(was) adm.was = was; if(a.del) adm.del = true; if(a.add) adm.add = true;
+  const rec = { q, adm }; if(a.add){ rec.at = isNaN(dt) ? ck_nowIso() : dt.toISOString(); rec.by = p.name; }
+  ck_write('stk_' + a.d, kind === 'c' ? { sdate:a.d, c:{ [id]:rec } } : { sdate:a.d, ca:{ [code]:{ [id]:rec } } });
+  tstMagEd = null; ck_render();
+}
+function tst_jMagHtml(D){
+  const p = ck_cook(tstJ.who) || { name:'' }, rows = tst_jMagRows(D), a = tstMagEd, sm = 'font-size:11px;color:#8B958F;margin-top:2px', old = 'color:#8B958F;text-decoration:line-through';
+  let form = '';
+  if(a){
+    const its = stk_items('can').concat(stk_items('autre'));
+    form = `<div style="${TST_JBX};border-color:#F5CB6B"><b style="display:block;font-size:15px;font-weight:500;margin-bottom:8px">${a.add ? 'Ajouter un comptage oublié' : 'Corriger le comptage'}</b>${a.add ? `<label style="font-size:12px;color:#8B958F">Article<select onchange="tst_jMagSet('id',this.value)" style="${TST_JIN}">${its.map(i=>`<option value="${esc(i.id)}" ${i.id === a.id ? 'selected' : ''}>${esc(i.n)}</option>`).join('')}</select></label>` : `<div style="font-size:14px;margin-bottom:6px">${esc(tst_jMagName(a.id))}</div>`}<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px"><label style="font-size:12px;color:#8B958F">Quantité<input inputmode="decimal" dir="ltr" value="${esc(a.q)}" oninput="tst_jMagSet('q',this.value)" style="${TST_JIN}"></label>${a.add ? `<label style="font-size:12px;color:#8B958F">Heure<input type="time" value="${esc(a.hm)}" oninput="tst_jMagSet('hm',this.value)" style="${TST_JIN}"></label>` : '<span></span>'}</div><label style="font-size:12px;color:#8B958F;display:block;margin-top:6px">Motif (obligatoire)<input value="${esc(a.why)}" oninput="tst_jMagSet('why',this.value)" placeholder="oubli de saisie" style="${TST_JIN}"></label>${a.err ? `<div class="ts-err" style="margin-top:6px">${esc(a.err)}</div>` : ''}<div style="display:flex;gap:8px;margin-top:10px"><button class="ck-btn" onclick="tst_jMagSave()">Valider</button><button class="ck-btn" onclick="tst_jMagCancel()">Annuler</button></div></div>`;
+  }
+  const list = rows.map(x=>{
+    const r = x.r, ad = r.adm || {}, q = stk_num(r), nm = tst_jMagName(x.id), hm = r.at ? ck_hm(r.at) : '';
+    const was = ad.was ? `<div style="font-size:13px;${old}"><span>${esc(ad.was.at ? ck_hm(ad.was.at) : hm)}</span> ${esc(nm)} · ${esc(ad.was.q === '' ? '—' : ck_fmt(Number(ad.was.q)))}</div>` : '';
+    const note = ad.del ? `supprimé · ${esc(ad.why || '')} · admin ${esc(ck_hm(ad.dat))}` : ad.was ? `corrigé · ${esc(ad.why || '')} · admin ${esc(ck_hm(ad.dat))}` : ad.add ? `ajouté par admin · ${esc(ad.why || '')} · ${esc(ck_hm(ad.dat))}` : '';
+    const btn = q === null ? '' : `<span style="display:flex;gap:6px;flex:none"><button style="${TST_JBT}" onclick="tst_jMagEd(${ck_a(x.kind)},${ck_a(x.id)},${ck_a(x.code)})">✎</button><button style="${TST_JBT}" onclick="tst_jMagDel(${ck_a(x.kind)},${ck_a(x.id)},${ck_a(x.code)})">✕</button></span>`;
+    return `<div style="${TST_JBX}${q === null ? ';border-style:dashed' : ad.add && !ad.was ? ';border-color:#2E7D5B' : ''}">${was}<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px"><span><span style="color:#8B958F">${esc(hm)}</span> ${q === null ? `<span style="${old}">${esc(nm)}</span>` : esc(nm) + ' · ' + esc(ck_fmt(q))}</span>${btn}</div>${note ? `<div style="${sm}">${note}</div>` : ''}</div>`;
+  }).join('');
+  return `<div style="border:1px solid #F5CB6B;border-radius:12px;padding:9px 12px;margin-bottom:12px;color:#F5CB6B;font-size:12px;text-align:center">Mode admin · ${esc(ck_frDate(D))} · ${esc(p.name)} · magasinier · modifiable</div>${form}<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="font-size:16px;font-weight:500">Comptages du magasin</b><button class="ck-btn sm" onclick="tst_jMagAdd()">+ Ajouter un comptage oublié</button></div>${list || '<div class="ts-sb">Rien saisi pour l’instant.</div>'}<div style="${sm};margin-top:8px">Les achats se corrigent dans l’onglet Dépenses.</div>`;
+}
+function sc_journalHtml(){
+  const D = ck_adate || ck_service0(), cooks = ck_cooks().filter(c=>c.ings.length || c.fn === 'mag'), me = tstJ.who ? ck_cook(tstJ.who) : null;
+  const cell = 'background:#151A17;border:1px solid #262E29;border-radius:12px;padding:8px 0;text-align:center;font-size:14px;cursor:pointer;color:#EAEDE9';
+  const on = 'background:#EAEDE9;color:#0B0F0D;font-weight:500;border-radius:12px;padding:8px 0;text-align:center;font-size:14px;cursor:pointer;border:0';
+  const head = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px"><div style="display:flex;align-items:center;justify-content:space-between;background:#151A17;border:1px solid #262E29;border-radius:12px;padding:0 6px"><button class="ck-btn sm" onclick="tst_jDate(-1,1)">‹</button><input type="date" value="${esc(D)}" onchange="tst_jDate(this.value)" style="background:transparent;color:#EAEDE9;border:0;font-size:13px;width:92px;min-width:0"><button class="ck-btn sm" onclick="tst_jDate(1,1)">›</button></div><button style="${tstJ.sv === 'm' ? on : cell}" onclick="tst_jSv('m')">Midi</button><button style="${tstJ.sv === 's' ? on : cell}" onclick="tst_jSv('s')">Soir</button></div>`
+    + `<div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:12px"><select onchange="tst_jPick(this.value)" style="${TST_JIN}"><option value="">Choisir une personne…</option>${cooks.map(c=>`<option value="${esc(c.code)}" ${c.code === tstJ.who ? 'selected' : ''}>${esc(c.name)} · ${c.fn === 'mag' ? 'Magasinier' : esc(c.poste || '')}</option>`).join('')}</select><button class="ck-btn sm" onclick="tst_jDate(${ck_a(ck_service0())})">Aujourd’hui</button></div>`;
+  let body;
+  if(!me) body = '<div class="ck-empty">Choisis une personne pour voir son écran, corriger ses saisies ou ajouter une saisie oubliée.</div>';
+  else if(tstJ.mag) body = tst_jMagHtml(D);
+  else body = tst_jBarHtml(D, me.name) + (tstAdmEd ? tst_admEdHtml() : tst_html(true));
+  return head + body;
+}
 /* ==================== ADMIN : ÉTAT GÉNÉRAL DU STOCK (Article · dernier comptage cuisine · dernier comptage magasin) ==================== */
 const gs = { ok:false, busy:false, err:'', ck:{}, tst:{}, stk:{}, q:'', f:'' };
 const GS_DAYS = 8, GS_OLD = 2;
@@ -11668,8 +11769,8 @@ function gs_html(){
 }
 function sc_adminHtml(){
   if(['gs', 'sj', 'test', 'sp'].indexOf(ck_tab) < 0) ck_tab = 'gs';
-  const tabs = [['gs', 'État du stock'], ['sj', 'Aujourd’hui'], ['test', 'Bilan'], ['sp', 'Paramètres']].map(t=>`<button class="ck-btn ${ck_tab === t[0] ? 'on' : ''}" onclick="${t[0] === 'gs' ? 'gs_open()' : `ck_tab='${t[0]}';ck_syncSub();ck_render()`}">${t[1]}${t[0] === 'test' && tst_openN() ? ` <span class="tb-bd">${tst_openN()}</span>` : ''}</button>`).join('');
-  const body = ck_tab === 'gs' ? gs_html() : ck_tab === 'test' ? tst_adminHtml() : ck_tab === 'sp' ? sc_paramHtml() : sc_todayHtml();
+  const tabs = [['gs', 'État du stock'], ['sj', 'Journal des saisies'], ['test', 'Bilan'], ['sp', 'Paramètres']].map(t=>`<button class="ck-btn ${ck_tab === t[0] ? 'on' : ''}" onclick="${t[0] === 'sj' ? `ck_tab='sj';ck_syncSub();ck_render()` : t[0] === 'gs' ? 'tst_jLeave();gs_open()' : `tst_jLeave();ck_tab='${t[0]}';ck_syncSub();ck_render()`}">${t[1]}${t[0] === 'test' && tst_openN() ? ` <span class="tb-bd">${tst_openN()}</span>` : ''}</button>`).join('');
+  const body = ck_tab === 'gs' ? gs_html() : ck_tab === 'test' ? tst_adminHtml() : ck_tab === 'sp' ? sc_paramHtml() : sc_journalHtml();
   return `<div class="ck-top"><div class="ck-who"><div><div class="ck-h1" style="margin:0;">📋 SOP Cuisine</div><div class="ck-sub">Administration</div></div></div><div class="ck-tools"><button class="ck-btn" onclick="ck_kiosk()">Mode cuisiniers</button></div></div>
     <div class="ck-tabs">${tabs}</div>${ck_alerts()}${body}`;
 }
