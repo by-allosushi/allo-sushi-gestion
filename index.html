@@ -1369,7 +1369,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261204-2420';
+const APP_VERSION = '20261204-2440';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -11747,6 +11747,7 @@ function tst_jMineHtml(D, code){
   const rows = tst_jList(D, code, '').reverse().map(e=>tst_jRow(D, e)).join('');
   return `<div style="margin-top:14px"><b style="display:block;font-size:16px;font-weight:500;margin-bottom:8px">Mes saisies du service</b>${rows || '<div class="ts-sb">Rien saisi pour l’instant.</div>'}</div>`;
 }
+let tstJT = 0;   // onglet ouvert dans la fenêtre d’un ingrédient : 0 pendant service, 1 perte, 2 fin de service
 let tstJE = null, tstJI = '';   // tstJI : ingrédient ouvert dans le Journal ; tstJE : { d, ing, rows:{id:{f,del}}, adds:[{ti,who,hm,sv,f}], err }
 function tst_jeKeys(e, ing){   // champs de la saisie qui appartiennent à l’ingrédient (une fin de service contient les bacs de tous les ingrédients)
   const ks = Object.keys(e.f || {});
@@ -11776,7 +11777,7 @@ function tst_jeNew(ti, ing, D){   // bloc vide pour un type : personne = celle q
   return { ti, who:last && ck_cook(last.c) && ck_cook(last.c).fn !== 'mag' ? String(last.c) : (C.length ? String(C[0].code) : ''), hm, sv:hm && hm >= '17:00' ? 's' : 'm', f:{} };
 }
 function tst_jIng(x){   // ouvre l’ingrédient : tous les champs que peut remplir un cuisinier ; remplis = corrigeables, vides = à compléter
-  const D = ck_adate || ck_service0(), rows = {}, T = tst_jeTypes(x), L = tst_jListAll(D, x); tst_jDefHm(); tstJI = x;
+  const D = ck_adate || ck_service0(), rows = {}, T = tst_jeTypes(x), L = tst_jListAll(D, x); tst_jDefHm(); tstJI = x; tstJT = 0;
   L.forEach(e=>{ const ks = tst_jeKeys(e, x); if(e.k !== 'end' && ks.length){ const f = {}; ks.forEach(k=>{ f[k] = String(e.f[k]).replace('.', ','); }); rows[e.id] = { f, del:false }; } });
   tstJE = { d:D, ing:x, rows, adds:[], err:'' };
   ck_render();
@@ -11822,16 +11823,18 @@ function tst_jIngHtml(D){   // fenêtre d’un ingrédient : un bloc par opérat
   const sel = 'style="' + TST_JIN + ';padding:7px 8px"';
   const rowH = (e, t)=>{ const r = J.rows[e.id]; return `<div style="${TST_JBX}${r.del ? ';opacity:.45' : ''}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:13px"><b style="font-weight:500">${esc(t ? t.lab : e.k === 'ouv' ? 'Pesée de départ (bacs)' : tsT(TST_OPS[e.k] ? TST_OPS[e.k].lab : 'op_' + e.k))}</b><span style="display:flex;gap:6px;align-items:center">${tag(true, 'saisi · ' + (e.n || ck_empName(e.c)) + ' ' + ck_hm(e.at) + ((e.s || 'm') === 's' ? ' · soir' : ''))}<button style="${TST_JBT}" onclick="tst_jeDelRow(${ck_a(e.id)})">${r.del ? '↺' : '✕'}</button></span></div>${r.del ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap">${Object.keys(r.f).map(k=>inp('data-jr="' + esc(String(e.id)) + '"', k, r.f[k], tst_jeLab(k, e.k))).join('')}</div>`}</div>`; };
   const addH = (a, n, t)=>`<div style="${TST_JBX};border-style:dashed"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px"><b style="font-weight:500">${esc(t.lab)}</b><span style="display:flex;gap:6px;align-items:center">${tag(false, 'pas saisi')}<button style="${TST_JBT}" onclick="tst_jeDelAdd(${n})">✕</button></span></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${t.f.map(k=>inp('data-ja="' + n + '"', k, a.f[k] === undefined ? '' : a.f[k], tst_jeLab(k, t.k))).join('')}</div><div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:6px"><select data-ja="${n}" data-ek="#who" onchange="tst_jeSync()" ${sel}>${C.map(c=>`<option value="${esc(c.code)}" ${String(c.code) === String(a.who) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select><input type="time" data-ja="${n}" data-ek="#hm" value="${esc(a.hm)}" oninput="tst_jeSync()" onchange="tst_jeSync();ck_render()" ${sel}><select data-ja="${n}" data-ek="#sv" onchange="tst_jeSync()" ${sel}><option value="m" ${a.sv !== 's' ? 'selected' : ''}>Midi</option><option value="s" ${a.sv === 's' ? 'selected' : ''}>Soir</option></select></div></div>`;
-  const used = {}; let out = '';
+  const used = {}, outC = ['', '', ''], catOf = k=>k === 'pe' ? 1 : (k === 'fin' ? 2 : 0), CT = ['Pendant service', 'Perte', 'Fin de service'], cnt = [0, 0, 0];
   T.forEach((t, ti)=>{
     const ex = L.filter(e=>tst_jeMatch(t, e)); ex.forEach(e=>{ used[e.id] = 1; });
     const ad = J.adds.map((a, n)=>({ a, n })).filter(o=>o.a.ti === ti);
-    out += ex.map(e=>rowH(e, t)).join('') + ad.map(o=>addH(o.a, o.n, t)).join('');
-    if(ex.length && !ad.length) out += `<button style="${TST_JBT};display:block;width:100%;margin:0 0 8px;padding:7px;font-size:13px;border-style:dashed" onclick="tst_jeAdd(${ti})">+ Autre saisie · ${esc(t.lab)}</button>`;
+    const c = catOf(t.k); cnt[c] += ex.length + ad.length;
+    outC[c] += ex.map(e=>rowH(e, t)).join('') + ad.map(o=>addH(o.a, o.n, t)).join('');
+    if(ex.length && !ad.length) outC[c] += `<button style="${TST_JBT};display:block;width:100%;margin:0 0 8px;padding:7px;font-size:13px;border-style:dashed" onclick="tst_jeAdd(${ti})">+ Autre saisie · ${esc(t.lab)}</button>`;
   });
-  const miss = T.map((t, ti)=>({ t, ti })).filter(o=>!L.some(e=>tst_jeMatch(o.t, e)) && !J.adds.some(a=>a.ti === o.ti)), chips = miss.length ? `<div style="font-size:12px;color:#8B958F;margin:0 0 6px">Pas saisi · touche pour ajouter</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${miss.map(o=>`<button style="${TST_JBT};font-size:13px;padding:6px 10px" onclick="tst_jeAdd(${o.ti})">+ ${esc(o.t.lab)}</button>`).join('')}</div>` : '';
-  const oth = L.filter(e=>!used[e.id]); if(oth.length) out += `<div style="font-size:12px;color:#8B958F;margin:10px 0 6px">Autres saisies</div>` + oth.map(e=>rowH(e, null)).join('');
-  return `<div>${hd}${chips}${out || (J.adds.length ? '' : '<div class="ts-sb">Rien saisi pour cet ingrédient.</div>')}${J.err ? `<div style="color:#FF8A7A;font-size:14px;margin:8px 0">${esc(J.err)}</div>` : ''}<div style="position:sticky;bottom:0;z-index:5;background:#0B0F0D;padding:10px 0 12px;margin-top:10px;border-top:1px solid #262E29;display:flex;gap:8px"><button style="flex:1;background:#EAEDE9;color:#0B0F0D;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:600;cursor:pointer" onclick="tst_jeSave()">Valider</button><button style="background:#151A17;color:#EAEDE9;border:1px solid #3a403d;border-radius:12px;padding:14px 18px;font-size:15px;cursor:pointer" onclick="tst_jBackIng()">Annuler</button></div></div>`;
+  const tc = Math.min(2, Math.max(0, tstJT)), miss = T.map((t, ti)=>({ t, ti })).filter(o=>catOf(o.t.k) === tc && !L.some(e=>tst_jeMatch(o.t, e)) && !J.adds.some(a=>a.ti === o.ti)), chips = miss.length ? `<div style="font-size:12px;color:#8B958F;margin:0 0 6px">Pas saisi · touche pour ajouter</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${miss.map(o=>`<button style="${TST_JBT};font-size:13px;padding:6px 10px" onclick="tst_jeAdd(${o.ti})">+ ${esc(o.t.lab)}</button>`).join('')}</div>` : '';
+  const oth = L.filter(e=>!used[e.id]); oth.forEach(e=>{ cnt[catOf(e.k)]++; }); const othC = oth.filter(e=>catOf(e.k) === tc); let out = outC[tc]; if(othC.length) out += `<div style="font-size:12px;color:#8B958F;margin:10px 0 6px">Autres saisies</div>` + othC.map(e=>rowH(e, null)).join('');
+  const tabs = `<div style="display:flex;gap:6px;margin:0 0 12px">${CT.map((lb, i)=>`<button onclick="tst_jeSync();tstJT=${i};ck_render()" style="flex:1;border-radius:10px;padding:9px 4px;font-size:13px;cursor:pointer;${i === tc ? 'background:#EAEDE9;color:#0B0F0D;border:1px solid #EAEDE9;font-weight:600' : 'background:#151A17;color:#EAEDE9;border:1px solid #3a403d'}">${lb}${cnt[i] ? ' (' + cnt[i] + ')' : ''}</button>`).join('')}</div>`;
+  return `<div>${hd}${tabs}${chips}${out || '<div class="ts-sb">Rien saisi dans cette catégorie.</div>'}${J.err ? `<div style="color:#FF8A7A;font-size:14px;margin:8px 0">${esc(J.err)}</div>` : ''}<div style="position:sticky;bottom:0;z-index:5;background:#0B0F0D;padding:10px 0 12px;margin-top:10px;border-top:1px solid #262E29;display:flex;gap:8px"><button style="flex:1;background:#EAEDE9;color:#0B0F0D;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:600;cursor:pointer" onclick="tst_jeSave()">Valider</button><button style="background:#151A17;color:#EAEDE9;border:1px solid #3a403d;border-radius:12px;padding:14px 18px;font-size:15px;cursor:pointer" onclick="tst_jBackIng()">Annuler</button></div></div>`;
 }
 /* magasinier : comptages de la date (canettes, autres articles) */
 function tst_jMagRows(D){
