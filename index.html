@@ -1369,7 +1369,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261204-2340';
+const APP_VERSION = '20261204-2400';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -11757,7 +11757,6 @@ function tst_jIng(x){   // ouvre l’ingrédient : tous les champs que peut remp
   const D = ck_adate || ck_service0(), rows = {}, T = tst_jeTypes(x), L = tst_jListAll(D, x); tst_jDefHm(); tstJI = x;
   L.forEach(e=>{ const ks = tst_jeKeys(e, x); if(e.k !== 'end' && ks.length){ const f = {}; ks.forEach(k=>{ f[k] = String(e.f[k]).replace('.', ','); }); rows[e.id] = { f, del:false }; } });
   tstJE = { d:D, ing:x, rows, adds:[], err:'' };
-  T.forEach((t, ti)=>{ if(!L.some(e=>tst_jeMatch(t, e))) tstJE.adds.push(tst_jeNew(ti, x, D)); });
   ck_render();
 }
 function tst_jBackIng(){ tstJI = ''; tstJE = null; ck_render(); }
@@ -11806,10 +11805,11 @@ function tst_jIngHtml(D){   // fenêtre d’un ingrédient : un bloc par opérat
     const ex = L.filter(e=>tst_jeMatch(t, e)); ex.forEach(e=>{ used[e.id] = 1; });
     const ad = J.adds.map((a, n)=>({ a, n })).filter(o=>o.a.ti === ti);
     out += ex.map(e=>rowH(e, t)).join('') + ad.map(o=>addH(o.a, o.n, t)).join('');
-    if(ex.length && !ad.length) out += `<button class="ts-b" style="border-style:dashed;text-align:center;padding:6px;font-size:13px" onclick="tst_jeAdd(${ti})">+ Autre saisie · ${esc(t.lab)}</button>`;
+    if(ex.length && !ad.length) out += `<button style="${TST_JBT};display:block;width:100%;margin:0 0 8px;padding:7px;font-size:13px;border-style:dashed" onclick="tst_jeAdd(${ti})">+ Autre saisie · ${esc(t.lab)}</button>`;
   });
+  const miss = T.map((t, ti)=>({ t, ti })).filter(o=>!L.some(e=>tst_jeMatch(o.t, e)) && !J.adds.some(a=>a.ti === o.ti)), chips = miss.length ? `<div style="font-size:12px;color:#8B958F;margin:0 0 6px">Pas saisi · touche pour ajouter</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${miss.map(o=>`<button style="${TST_JBT};font-size:13px;padding:6px 10px" onclick="tst_jeAdd(${o.ti})">+ ${esc(o.t.lab)}</button>`).join('')}</div>` : '';
   const oth = L.filter(e=>!used[e.id]); if(oth.length) out += `<div style="font-size:12px;color:#8B958F;margin:10px 0 6px">Autres saisies</div>` + oth.map(e=>rowH(e, null)).join('');
-  return `<div>${hd}${out}${J.err ? `<div class="ts-err">${esc(J.err)}</div>` : ''}<div style="display:flex;gap:8px;margin-top:10px"><button class="ts-ok" style="flex:1" onclick="tst_jeSave()">Valider</button><button class="ck-btn" onclick="tst_jBackIng()">Annuler</button></div></div>`;
+  return `<div>${hd}${chips}${out || (J.adds.length ? '' : '<div class="ts-sb">Rien saisi pour cet ingrédient.</div>')}${J.err ? `<div style="color:#FF8A7A;font-size:14px;margin:8px 0">${esc(J.err)}</div>` : ''}<div style="position:sticky;bottom:0;z-index:5;background:#0B0F0D;padding:10px 0 12px;margin-top:10px;border-top:1px solid #262E29;display:flex;gap:8px"><button style="flex:1;background:#EAEDE9;color:#0B0F0D;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:600;cursor:pointer" onclick="tst_jeSave()">Valider</button><button style="background:#151A17;color:#EAEDE9;border:1px solid #3a403d;border-radius:12px;padding:14px 18px;font-size:15px;cursor:pointer" onclick="tst_jBackIng()">Annuler</button></div></div>`;
 }
 /* magasinier : comptages de la date (canettes, autres articles) */
 function tst_jMagRows(D){
