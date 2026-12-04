@@ -1369,7 +1369,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261204-2120';
+const APP_VERSION = '20261204-2200';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -10987,7 +10987,6 @@ function tst_swPick(k){ const d = (tstS.dl || []).find(x=>x.k === k); if(!d) ret
 function tst_op(op){
   tstRepl = null;
   if(ck_sop() && !tstAdm && tst_ended()) return;
-  if(ck_sop() && tstSv === 's' && op !== 'ouv' && tst_ouvList().length) op = 'ouv';   // le soir : les bacs non pesés à midi se pèsent d’abord
   if(op === 'cw'){
     const dl = tst_cwDishes(), d1 = dl.length === 1 ? dl[0] : null;
     tstS = { v:'op', op, st:dl.length > 1 ? -1 : 0, vals:{}, buf:'', err:'', bin:'', dl, dish:d1 ? d1.k : '', dn:d1 ? d1.n : '', lim:d1 ? d1.g : 0 }; return ck_render();
@@ -11716,13 +11715,27 @@ function tst_jList(D, code, ing){   // saisies (actives et supprimées par l’a
   const raw = tst_doc(D).ev || {};
   return Object.keys(raw).map(id=>Object.assign({ id }, raw[id])).filter(e=>e && e.k && String(e.c) === String(code) && (e.s || 'm') === tstSv && (!ing || tst_ingOf(e) === ing)).sort((a, b)=>String(b.at).localeCompare(String(a.at)));
 }
-function tst_jRow(D, e){
-  const old = 'color:#8B958F;text-decoration:line-through', sm = 'font-size:11px;color:#8B958F;margin-top:2px', a = e.adm || {}, hm = ck_hm(e.at);
+function tst_jRow(D, e){   // une ligne = heure + valeur(s) modifiables sur place ; ✓ n’apparaît que si une valeur a changé
+  const sm = 'font-size:11px;color:#8B958F;margin-top:2px', a = e.adm || {}, hm = ck_hm(e.at);
   if(e.del) return '';
-  const was = '';
   const note = a.was ? `corrigée · admin ${esc(ck_hm(a.dat))}` : a.add ? `ajoutée par admin · ${esc(ck_hm(a.dat))}` : '';
-  const ed = e.k !== 'end' && e.f && Object.keys(e.f).length ? `<button style="${TST_JBT}" onclick="tst_admEd(${ck_a(D)},${ck_a(e.id)})">✎</button>` : '';
-  return `<div style="${TST_JBX}${a.add && !a.was ? ';border-color:#2E7D5B' : ''}">${was}<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px"><span><span style="color:#8B958F">${esc(hm)}</span> ${esc(tst_text(e))}</span><span style="display:flex;gap:6px;flex:none">${ed}<button style="${TST_JBT}" onclick="tst_admDel(${ck_a(D)},${ck_a(e.id)})">✕</button></span></div>${note ? `<div style="${sm}">${note}</div>` : ''}</div>`;
+  const keys = e.k !== 'end' && e.f ? Object.keys(e.f) : [], rid = esc(String(e.id));
+  const flds = keys.map(k=>{ const v = String(e.f[k]).replace('.', ','); return `<label style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:80px">${keys.length > 1 ? `<span style="${sm};margin:0">${esc(tst_keyLab(e, k))}</span>` : ''}<input inputmode="decimal" dir="ltr" data-rid="${rid}" data-ek="${esc(k)}" data-orig="${esc(v)}" value="${esc(v)}" oninput="tst_jChg(this)" style="${TST_JIN};padding:6px 8px"></label>`; }).join('');
+  const head = keys.length ? `<span style="color:#8B958F;font-size:13px">${esc(hm)}</span>` : `<span><span style="color:#8B958F">${esc(hm)}</span> ${esc(tst_text(e))}</span>`;
+  return `<div data-jrow="${rid}" style="${TST_JBX}${a.add && !a.was ? ';border-color:#2E7D5B' : ''}"><div style="display:flex;align-items:center;gap:8px;font-size:14px">${head}${flds}<span style="display:flex;gap:6px;flex:none;align-items:center">${keys.length ? `<button class="jok" style="${TST_JBT};display:none;background:#2E7D5B;border-color:#2E7D5B" onclick="tst_jOk(${ck_a(D)},${ck_a(e.id)})">✓</button>` : ''}<button style="${TST_JBT}" onclick="tst_admDel(${ck_a(D)},${ck_a(e.id)})">✕</button></span></div>${note ? `<div style="${sm}">${note}</div>` : ''}</div>`;
+}
+function tst_jChg(el){   // montre ✓ dès qu’une valeur de la ligne diffère de l’origine
+  const row = el.closest('[data-jrow]'); if(!row) return;
+  const ch = [...row.querySelectorAll('[data-ek]')].some(i=>i.value.trim() !== i.getAttribute('data-orig'));
+  const b = row.querySelector('.jok'); if(b) b.style.display = ch ? '' : 'none';
+}
+function tst_jOk(d, id){   // enregistre la correction : l’heure du cuisinier est conservée
+  const e = tst_evs(d).find(x=>x.id === id); if(!e) return;
+  const row = [...document.querySelectorAll('[data-jrow]')].find(r=>r.getAttribute('data-jrow') === String(id)); if(!row) return;
+  const f = {}; let bad = false;
+  row.querySelectorAll('[data-ek]').forEach(i=>{ const n = ck_num(i.value); if(n === null || n < 0){ bad = true; i.style.borderColor = '#FF8A7A'; } else f[i.getAttribute('data-ek')] = n; });
+  if(bad) return;
+  ck_write(tst_id(d), { tdate:d, ev:{ [id]:{ f, adm:{ by:'admin', dat:ck_nowIso(), why:'', was:{ at:e.at, f:e.f || {}, s:e.s || 'm' } } } } }); ck_render();
 }
 function tst_jMineHtml(D, code){
   const rows = tst_jList(D, code, '').reverse().map(e=>tst_jRow(D, e)).join('');
