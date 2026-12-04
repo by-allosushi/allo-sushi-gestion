@@ -1355,7 +1355,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261204-1030';
+const APP_VERSION = '20261204-1800';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -10185,13 +10185,13 @@ let tst_lang = (()=>{ try{ const l = localStorage.getItem('tst_lang'); return l 
 const TST_T = {
   op_dc:['J’ai découpé du poulet', 'I cut chicken', 'قطّعتُ الدجاج'],
   op_bh:['J’ai pris du brut pour le haché', 'I took raw chicken for the mince', 'أخذتُ دجاجًا خامًا للفرم'],
-  op_fr:['J’ai fait frire des boudins', 'I fried boudins', 'قليتُ الشرائح'],
-  op_fa:['J’ai préparé une farce', 'I prepared a filling', 'حضّرتُ حشوة'],
+  op_fr:['J’ai fait du crispy', 'I made crispy chicken', 'حضّرتُ الكريسبي'],
+  op_fa:['J’ai haché du poulet', 'I minced chicken', 'قمتُ بفرم الدجاج'],
   op_pe:['Perte', 'Loss', 'خسارة'],
   st_b:['Poulet brut pris', 'Raw chicken taken', 'الدجاج الخام المأخوذ'],
   st_n:['Boudins obtenus après découpe', 'Boudins obtained after cutting', 'الشرائح الناتجة بعد التقطيع'],
   st_bh:['Poulet brut pris pour le haché', 'Raw chicken taken for the mince', 'الدجاج الخام المأخوذ للفرم'],
-  st_c:['Boudins cuits pesés', 'Cooked boudins weighed', 'الشرائح المطبوخة الموزونة'],
+  st_c:['Crispy pesé', 'Crispy weighed', 'الكريسبي الموزون'],
   st_fa:['Poulet haché pesé pour cette farce', 'Minced chicken weighed for this filling', 'الدجاج المفروم الموزون لهذه الحشوة'],
   st_pe:['Quantité perdue', 'Quantity lost', 'الكمية المفقودة'],
   ch_nem:['Nems', 'Nems', 'النيم'], ch_gyoza:['Gyoza', 'Gyoza', 'الغيوزا'],
@@ -10200,25 +10200,25 @@ const TST_T = {
   ch_fn:['Farce nem', 'Nem filling', 'حشوة النيم'],
   ch_pn:['Nems (pièces)', 'Nems (pieces)', 'النيم (قطع)'],
   ch_fg:['Farce gyoza', 'Gyoza filling', 'حشوة الغيوزا'],
-  bin_bac:['Bac à haché', 'Mince bin', 'حوض المفروم'],
-  bin_fn:['Farce nem', 'Nem filling', 'حشوة النيم'],
-  bin_pn:['Nems restants', 'Nems left', 'النيم المتبقي'],
-  bin_fg:['Farce gyoza', 'Gyoza filling', 'حشوة الغيوزا'],
-  bin_bw:['Boudins restants', 'Boudins left', 'الشرائح المتبقية'],
+  bin_bac:['Reste de poulet à haché', 'Chicken left to mince', 'المتبقي من الدجاج للفرم'],
+  bin_fn:['Reste de farce nem', 'Nem filling left', 'المتبقي من حشوة النيم'],
+  bin_pn:['Nems restants (pièces)', 'Nems left (pieces)', 'النيم المتبقي (قطع)'],
+  bin_fg:['Reste de farce gyoza', 'Gyoza filling left', 'المتبقي من حشوة الغيوزا'],
+  bin_bw:['Reste de poulet découpé', 'Cut chicken left', 'المتبقي من الدجاج المقطّع'],
   bin_br:['Poulet brut restant', 'Raw chicken left', 'الدجاج الخام المتبقي'],
-  bin_bn:['Boudins crus restants', 'Raw boudins left', 'الشرائح النيّئة المتبقية'],
-  bin_bc:['Boudins cuits restants', 'Cooked boudins left', 'الشرائح المطبوخة المتبقية'],
+  bin_bn:['Reste de poulet découpé', 'Cut chicken left', 'المتبقي من الدجاج المقطّع'],
+  bin_bc:['Reste de crispy', 'Crispy left', 'المتبقي من الكريسبي'],
   pl_bac:['Qualité ou déchet du bac à haché', 'Mince bin quality or waste', 'جودة أو نفايات حوض المفروم'],
   pl_bd:['Boudins', 'Boudins', 'الشرائح'],
-  pl_bdS:['Boudin cru', 'Raw boudin', 'شريحة نيّئة'],
-  pl_bdW:['Qualité du boudin', 'Boudin quality', 'جودة الشرائح'],
+  pl_bdS:['Poulet découpé cru jeté', 'Raw cut chicken thrown away', 'دجاج مقطّع نيّئ مرمي'],
+  pl_bdW:['Poulet découpé cru jeté', 'Raw cut chicken thrown away', 'دجاج مقطّع نيّئ مرمي'],
   pl_fn:['Farce nem', 'Nem filling', 'حشوة النيم'],
   pl_pn:['Nems en pièces, pré cuits', 'Nem pieces, pre-cooked', 'قطع النيم المطبوخة مسبقًا'],
   pl_fg:['Farce gyoza', 'Gyoza filling', 'حشوة الغيوزا'],
   pl_br:['Poulet brut', 'Raw chicken', 'الدجاج الخام'],
   pl_bk:['Boudin cuit', 'Cooked boudin', 'شريحة مطبوخة'],
-  ti_fa:['J’ai préparé une farce', 'I prepared a filling', 'حضّرتُ حشوة'],
-  sb_fa:['Poulet haché pesé pour chaque farce', 'Minced chicken weighed for each filling', 'الدجاج المفروم الموزون لكل حشوة'],
+  ti_fa:['Hachage du poulet', 'Chicken mincing', 'فرم الدجاج'],
+  sb_fa:['Poulet pris sur ma part à haché, pour chaque farce', 'Chicken taken from my share to mince, for each filling', 'الدجاج المأخوذ من حصتي للفرم، لكل حشوة'],
   f_nem:['Farce nems', 'Nem filling', 'حشوة النيم'], f_gyoza:['Farce gyoza', 'Gyoza filling', 'حشوة الغيوزا'],
   ti_pe:['Perte', 'Loss', 'خسارة'],
   sb_pe:['Ce que j’ai perdu pendant le service', 'What I lost during the service', 'ما فقدتُه أثناء الخدمة'],
@@ -10271,20 +10271,31 @@ const TST_T = {
   opd_hq:['À hacher pris, haché obtenu', 'To mince taken, minced obtained', 'المأخوذ للفرم والمفروم الناتج'],
   op_dq:['Découpe de l’achat', 'Cutting the purchase', 'تقطيع المشتريات'],
   opd_dq:['Boudins Sushi, boudins Wok, à hacher', 'Sushi boudins, Wok boudins, to mince', 'شرائح Sushi وWok والمخصص للفرم'],
-  sb_dq:['Pèse ce que tu as découpé de l’achat, par part. Mets 0 si rien.', 'Weigh what you cut from the purchase, by share. Enter 0 if none.', 'زِن ما قطّعته من المشتريات لكل حصة. اكتب 0 إن لم يوجد.'],
+  sb_dq:['Pèse ce que tu as découpé, par part, et indique l’heure. Mets 0 si rien.', 'Weigh what you cut, by share, and set the time. Enter 0 if none.', 'زِن ما قطّعته لكل حصة وحدّد الوقت. اكتب 0 إن لم يوجد.'],
   e_dq:['Remplis les trois cases (0 si rien), avec au moins un poids.', 'Fill the three boxes (0 if none), with at least one weight.', 'املأ الخانات الثلاث (0 إن لم يوجد) بوزن واحد على الأقل.'],
   e_hqb:['Le haché ne peut pas dépasser le poulet à hacher pris.', 'The minced chicken cannot exceed the chicken taken to mince.', 'لا يمكن أن يتجاوز المفروم الدجاج المأخوذ للفرم.'],
   st_bt:['Boudins crus pris', 'Raw boudins taken', 'الشرائح النيّئة المأخوذة'],
   st_hqa:['Poulet à hacher pris', 'Chicken taken to mince', 'الدجاج المأخوذ للفرم'],
   st_hqq:['Haché obtenu', 'Minced obtained', 'المفروم الناتج'],
-  tl_dqs:['Boudins crus Sushi', 'Raw boudins Sushi', 'شرائح Sushi النيّئة'],
-  tl_dqw:['Boudins crus Wok', 'Raw boudins Wok', 'شرائح Wok النيّئة'],
-  tl_dqh:['Haché du Wok (nems et gyoza)', 'Chicken to mince (Wok)', 'دجاج للفرم (Wok)'],
+  tl_dqs:['Part Sushi (poulet cru)', 'Sushi share (raw chicken)', 'حصة Sushi (دجاج نيّئ)'],
+  tl_dqw:['Part Wok (poulet cru)', 'Wok share (raw chicken)', 'حصة Wok (دجاج نيّئ)'],
+  tl_dqh:['Part à haché (Wok)', 'Share to mince (Wok)', 'حصة الفرم (Wok)'],
   tl_dqt:['Total découpé', 'Total cut', 'مجموع المقطّع'],
   bin_ah:['Poulet à hacher restant', 'Chicken to mince left', 'الدجاج المتبقي للفرم'],
   tx_bt:['Boudins crus pris · {q} g', 'Raw boudins taken · {q} g', 'شرائح نيّئة مأخوذة · {q} غ'],
   tx_hq:['Haché · {a} g à hacher → {q} g ({r} perdus)', 'Minced · {a} g to mince → {q} g ({r} lost)', 'فرم · {a} غ ← {q} غ ({r} مفقود)'],
   tx_dq:['Découpe de l’achat · Sushi {s} · Wok {w} · haché {h}', 'Purchase cut · Sushi {s} · Wok {w} · to mince {h}', 'تقطيع المشتريات · Sushi {s} · Wok {w} · للفرم {h}'],
+  e_dqx:['Tu ne peux pas dépasser la quantité achetée : il reste {x} g à découper.', 'You cannot exceed the quantity bought: {x} g left to cut.', 'لا يمكنك تجاوز الكمية المشتراة: بقي {x} غ للتقطيع.'],
+  dqt:['Heure de la découpe', 'Cutting time', 'وقت التقطيع'],
+  part_s:['Ma part reçue : <b>{s} g</b> de poulet découpé · découpe de {t}', 'My share received: <b>{s} g</b> of cut chicken · cut at {t}', 'حصتي المستلمة: <b>{s} غ</b> من الدجاج المقطّع · التقطيع عند {t}'],
+  part_w:['Ma part reçue : <b>{w} g</b> de poulet découpé cru, <b>{h} g</b> à haché · découpe de {t}', 'My share received: <b>{w} g</b> raw cut chicken, <b>{h} g</b> to mince · cut at {t}', 'حصتي المستلمة: <b>{w} غ</b> دجاج مقطّع نيّئ و<b>{h} غ</b> للفرم · التقطيع عند {t}'],
+  part_none:['Aucune part reçue pour le moment.', 'No share received yet.', 'لم تُستلم أي حصة بعد.'],
+  r_dqd:[' · écart non découpé {d} g ≈ {v}', ' · uncut difference {d} g ≈ {v}', ' · فرق غير مقطّع {d} غ ≈ {v}'],
+  tl_han:['Haché pour les nems', 'Minced for nems', 'مفروم للنيم'],
+  tl_hag:['Haché pour les gyoza', 'Minced for gyoza', 'مفروم للغيوزا'],
+  tl_ppn:['Perte de nems (pièces)', 'Nems lost (pieces)', 'نيم مفقود (قطع)'],
+  tl_pfg:['Perte de farce gyoza', 'Gyoza filling lost', 'حشوة غيوزا مفقودة'],
+  tl_pfn:['Perte de farce nem', 'Nem filling lost', 'حشوة نيم مفقودة'],
   r_dq:['Découpe de l’achat', 'Purchase cutting', 'تقطيع المشتريات'],
   r_dqs:['Achat {a} − découpé {d} (Sushi {s} · Wok {w} · à hacher {h})', 'Purchase {a} − cut {d} (Sushi {s} · Wok {w} · to mince {h})', 'مشتريات {a} − مقطّع {d} (Sushi {s} · Wok {w} · للفرم {h})'],
   r_hq:['Hachage (Wok)', 'Mincing (Wok)', 'الفرم (Wok)'],
@@ -10556,9 +10567,9 @@ const TST_T = {
   c_ph:['à mesurer', 'to measure', 'يُقاس'],
   tl_nem:['Nems', 'Nems', 'النيم'], tl_gyoza:['Gyoza', 'Gyoza', 'الغيوزا'],
   tl_fn:['Farce nem', 'Nem filling', 'حشوة النيم'], tl_fg:['Farce gyoza', 'Gyoza filling', 'حشوة الغيوزا'],
-  tl_bdW:['Boudin (qualité)', 'Boudin (quality)', 'الشرائح (الجودة)'], tl_bac:['Bac à haché (qualité ou déchet)', 'Mince bin (quality or waste)', 'حوض المفروم (جودة أو نفايات)'],
+  tl_bdW:['Perte de qualité · poulet découpé cru (jeté)', 'Quality loss · raw cut chicken (thrown away)', 'خسارة الجودة · دجاج مقطّع نيّئ (يُرمى)'], tl_bac:['Bac à haché (qualité ou déchet)', 'Mince bin (quality or waste)', 'حوض المفروم (جودة أو نفايات)'],
   tl_pn:['Nem pré-cuit', 'Pre-cooked nem', 'نيم مطبوخ مسبقًا'],
-  tl_br:['Poulet brut', 'Raw chicken', 'الدجاج الخام'], tl_bdS:['Boudin cru', 'Raw boudin', 'شريحة نيّئة'], tl_bk:['Boudin cuit', 'Cooked boudin', 'شريحة مطبوخة'],
+  tl_br:['Poulet brut', 'Raw chicken', 'الدجاج الخام'], tl_bdS:['Perte de qualité · poulet découpé cru (jeté)', 'Quality loss · raw cut chicken (thrown away)', 'خسارة الجودة · دجاج مقطّع نيّئ (يُرمى)'], tl_bk:['Boudin cuit', 'Cooked boudin', 'شريحة مطبوخة'],
   gr_far:['Farces', 'Fillings', 'الحشوات'], gr_qua:['Qualité', 'Quality', 'الجودة'], gr_pie:['Pièces', 'Pieces', 'القطع'], gr_cru:['Cru', 'Raw', 'نيّئ'], gr_cui:['Cuit', 'Cooked', 'مطبوخ'],
   gr_bac:['Bac et boudins', 'Bin and boudins', 'الحوض والشرائح'],
   sb_fin:['Je touche une case, je pèse ou je compte.', 'I tap a box, then weigh or count.', 'ألمس الخانة ثم أزن أو أعدّ.'],
@@ -10566,8 +10577,8 @@ const TST_T = {
   okEnd:['Valider et terminer mon service', 'Confirm and finish my service', 'تأكيد وإنهاء خدمتي'],
   opd_dc:['Brut pris, boudins obtenus', 'Raw taken, boudins obtained', 'الخام المأخوذ والشرائح الناتجة'],
   opd_bh:['Poids de poulet brut', 'Weight of raw chicken', 'وزن الدجاج الخام'],
-  opd_fr:['Pesée des boudins cuits', 'Cooked boudins weighed', 'وزن الشرائح المطبوخة'],
-  opd_fa:['Nems et gyoza', 'Nems and gyoza', 'النيم والغيوزا'],
+  opd_fr:['Pesée du crispy', 'Crispy weighed', 'وزن الكريسبي'],
+  opd_fa:['Pris sur ma part à haché · nems ou gyoza', 'Taken from my mince share · nems or gyoza', 'من حصتي للفرم · نيم أو غيوزا'],
   opd_pe:['Ce que j’ai jeté ou perdu', 'What I threw away or lost', 'ما رميتُه أو فقدتُه'],
   opd_fin:['Peser mes bacs et terminer', 'Weigh my bins and finish', 'وزن أحواضي وإنهاء الخدمة'],
   opd_fin2:['Service terminé · modifier mes pesées', 'Service finished · edit my weights', 'الخدمة منتهية · تعديل أوزاني'],
@@ -10666,7 +10677,7 @@ const TST_OPS = {
   bt:{ lab:'op_bt', ps:[], steps:[['q', 'st_bt', 'g']] },   // poulet : boudins crus pris dans sa part (1re opération du service)
   hq:{ lab:'op_hq', ps:[], steps:[['a', 'st_hqa', 'g'], ['q', 'st_hqq', 'g']] },   // poulet (Wok) : à hacher pris, haché obtenu
   dc:{ lab:'op_dc', ps:[], steps:[['b', 'st_b', 'g'], ['n', 'st_n', 'g']] },
-  bh:{ lab:'op_bh', ps:['Wok'], steps:[['q', 'st_bh', 'g']] },
+  bh:{ lab:'op_bh', ps:[], steps:[['q', 'st_bh', 'g']] },
   fr:{ lab:'op_fr', ps:['Sushi'], steps:[['c', 'st_c', 'g']] },
   fa:{ lab:'op_fa', ps:['Wok'], choice:[['nem', 'ch_nem'], ['gyoza', 'ch_gyoza']], steps:[['q', 'st_fa', 'g']] },
   pe:{ lab:'op_pe', ps:['Sushi', 'Wok'], choice:[['bac', 'ch_bac'], ['bd', 'ch_bd'], ['fn', 'ch_fn'], ['pn', 'ch_pn'], ['fg', 'ch_fg']], steps:[['q', 'st_pe', 'g']] },
@@ -10686,9 +10697,9 @@ const TST_BINS = { Wok:[['bac', 'bin_bac', 'g'], ['fn', 'bin_fn', 'g'], ['pn', '
 const TST_PL = { bac:'pl_bac', bd:'pl_bd', fn:'pl_fn', pn:'pl_pn', fg:'pl_fg', br:'pl_br', bk:'pl_bk', av:'pl_av', gf:'pl_gf', gp:'pl_gp', gb:'pl_gb', gn:'pl_gn', eb:'pl_eb', eh:'pl_eh', ef:'pl_ef', sp:'pl_sp', sn:'pl_sn', cb:'pl_cb', cn:'pl_cn', cc:'pl_cc' };
 /* Écrans à saisies multiples : farce (nems + gyoza) et pertes (selon le poste), un clavier commun, une saisie enregistrée par case remplie. */
 const TST_MULTI = {
-  fa:{ ti:'ti_fa', sb:'sb_fa', all:true, f:[['nem', 'tl_nem', 'g', 'far'], ['gyoza', 'tl_gyoza', 'g', 'far']] },
-  peWok:{ ti:'ti_pe', sb:'sb_pe', all:false, f:[['fn', 'tl_fn', 'g', 'far'], ['fg', 'tl_fg', 'g', 'far'], ['bd', 'tl_bdW', 'g', 'qua'], ['bac', 'tl_bac', 'g', 'qua'], ['pn', 'tl_pn', 'pièces', 'pie']] },
-  peSushi:{ ti:'ti_pe', sb:'sb_pe', all:false, f:[['bd', 'tl_bdS', 'g', 'cru'], ['bk', 'tl_bk', 'g', 'cui']] },
+  fa:{ ti:'ti_fa', sb:'sb_fa', all:true, f:[['nem', 'tl_han', 'g', 'hac'], ['gyoza', 'tl_hag', 'g', 'hac']] },
+  peWok:{ ti:'ti_pe', sb:'sb_pe', all:false, f:[['bd', 'tl_bdW', 'g', 'qua'], ['pn', 'tl_ppn', 'pièces', 'pie'], ['fg', 'tl_pfg', 'g', 'far'], ['fn', 'tl_pfn', 'g', 'far']] },
+  peSushi:{ ti:'ti_pe', sb:'sb_pe', all:false, f:[['bd', 'tl_bdS', 'g', 'cru']] },
   peAv:{ ti:'ti_pe', sb:'sb_pa', all:false, f:[['av', 'tl_av', 'g', 'avo']] },
   peGa:{ ti:'ti_pe', sb:'sb_pe', all:false, f:[['gb', 'tl_gb', 'g', 'gam'], ['gn', 'tl_gn', 'g', 'gam'], ['gf', 'tl_gf', 'g', 'nm'], ['gp', 'tl_gp', 'pièces', 'nm']] },
   peBe:{ ti:'ti_pe', sb:'sb_pe', all:false, f:[['eb', 'tl_eb', 'g', 'boe'], ['eh', 'tl_eh', 'g', 'hac'], ['ef', 'tl_ef', 'g', 'far']] },
@@ -10705,7 +10716,7 @@ const TST_FINB = { ti:'endBe', sb:'sb_fin', all:true, fin:true, ne:true, er:'e_f
 const TST_FINC = { ti:'endCv', sb:'sb_fin', all:true, fin:true, ne:true, er:'e_fing', f:[['cb', 'bin_cb', 'g', 'cvb'], ['cn', 'bin_cn', 'g', 'cvn'], ['cc', 'bin_cc', 'g', 'cvc']] };
 const TST_FINS = { ti:'endSa', sb:'sb_fin', all:true, fin:true, ne:true, er:'e_fing', f:[['zp', 'bin_zp', 'g', 'spn'], ['zn', 'bin_zn', 'g', 'snt']] };
 const TST_FIN = {
-  Wok:[['fn', 'bin_fn', 'g', 'far'], ['fg', 'bin_fg', 'g', 'far'], ['pn', 'bin_pn', 'pièces', 'pie'], ['bac', 'bin_bac', 'g', 'bac'], ['bw', 'bin_bw', 'g', 'bac']],
+  Wok:[['bw', 'bin_bw', 'g', 'bac'], ['bac', 'bin_bac', 'g', 'bac'], ['fg', 'bin_fg', 'g', 'far'], ['fn', 'bin_fn', 'g', 'far'], ['pn', 'bin_pn', 'pièces', 'pie']],
   Sushi:[['bn', 'bin_bn', 'g', 'cru'], ['bc', 'bin_bc', 'g', 'cui']]
 };
 const TST_ICP = {
@@ -10953,6 +10964,19 @@ function tst_viol(list){   // saisie au-dessus du stock calculé + tolérance
 }
 function tst_mqOf(gv){ const o = {}; gv.forEach((x, i)=>{ o['a' + i] = { l:x.l, s:x.s, a:x.a, m:x.m, t:x.t }; }); return o; }
 function tst_dqBuy(){ const it = ck_ingList().find(t=>ck_kind(t.id) === 'escalope'); if(!it || ck2_bNeed() || (ck2_bc.fail && !(stk.adm && stk.date === ck_service()))) return null; return stk_buyOf(it.n, 'g'); }
+function tst_dqPrice(){   // prix moyen du g d’escalope acheté (montant ÷ quantité des achats du jour) ; null si illisible
+  const it = ck_ingList().find(t=>ck_kind(t.id) === 'escalope'); if(!it || ck2_bNeed()) return null;
+  let q = 0, m = 0; const b = stk_unitF('g');
+  (stk.buy || []).forEach(x=>{ if(x.type !== 'Achat' || String(x.articleNom || '').trim().toLowerCase() !== String(it.n || '').trim().toLowerCase()) return; const a = stk_unitF(x.unite), qq = Number(x.quantite) || 0; q += (a && b) ? qq * a / b : qq; m += Number(x.montant) || 0; });
+  return q > 0 && m > 0 ? m / q : null;
+}
+function tst_dqAt(hm){ const m = /^(\d{1,2}):(\d{2})$/.exec(String(hm || '')); if(!m) return ''; const d = new Date(); d.setHours(+m[1], +m[2], 0, 0); if(d.getTime() > Date.now() + 300000) d.setDate(d.getDate() - 1); return d.toISOString(); }
+function tst_dqTime(){ const d = new Date(), v = tstS.dqt || (String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')); return `<div class="ts-in" style="display:flex;align-items:center;justify-content:space-between;gap:10px"><span>${esc(tsT('dqt'))}</span><input type="time" id="tm-dqt" value="${esc(v)}" oninput="tstS.dqt=this.value" onchange="tstS.dqt=this.value" style="background:#1c1f1e;color:#fff;border:1px solid #3a403d;border-radius:8px;padding:6px 8px;font-size:16px"></div>`; }
+function tst_partHtml(C, c){
+  const L = C.ev.filter(e=>e.k === 'dq'); if(!L.length) return `<div class="ts-in">${esc(tsT('part_none'))}</div>`;
+  const at = L.reduce((a, e)=>(e.at || '') > a ? e.at : a, '');
+  return `<div class="ts-in">${tsT(c.poste === 'Wok' ? 'part_w' : 'part_s', { s:esc(ck_fmt(C.dqS)), w:esc(ck_fmt(C.dqW)), h:esc(ck_fmt(C.dqH)), t:esc(ck_hm(at)) })}</div>`;
+}
 function tst_buyerCode(){ const b = String((ck_cfg.tst || {}).buyer || ''); if(b) return b; const c = ck_cooks().find(x=>/sidahmed/i.test(x.name || '')); return c ? String(c.code) : ''; }
 function tst_setBuyer(v){ if(!ck_cfg.tst) ck_cfg.tst = {}; if(v) ck_cfg.tst.buyer = String(v); else delete ck_cfg.tst.buyer; ck_cfgSave(); ck_render(); }
 function tst_gOne(op, key, v){   // une étape : gamba non décortiquée prise, décortiquée mise en farce
@@ -10973,7 +10997,7 @@ function tst_gFin(items){   // fin de service : un restant ne peut pas dépasser
 }
 function tst_gMulti(M, vals){
   if(M.ouv) return [];
-  if(M.dq){ const C0 = tst_calc(ck_service(), ''); return tst_viol([{ k:'dq', l:'tl_dqt', s:ck_r(C0.dqS + C0.dqW + C0.dqH + vals.reduce((a, x)=>a + (x || 0), 0)), a:tst_dqBuy() }]); }
+  if(M.dq) return [];
   const C = tst_calc(ck_service()), A = tst_stock(C), L = [];
   if(M.fin) return tst_gFin(M.f.map((f, i)=>({ k:f[0], l:f[1], s:vals[i] })));
   if(tstS.op === 'fa') L.push({ k:'bac', l:'ti_fa', s:ck_r(vals.reduce((a, v)=>a + (v || 0), 0)), a:A.bac });
@@ -10991,10 +11015,11 @@ function tst_mok(){
   const miss = vals.map((v, i)=>v === null ? i : -1).filter(i=>i >= 0);
   if(miss.length){ tstS.cur = miss[0]; tstS.miss = miss; tstS.err = tsT(M.all ? (M.er ? M.er : M.av ? 'e_fina' : M.fin ? 'e_fin' : 'e_two') : 'e_loss'); return ck_render(); }   // chaque case doit contenir une valeur : 0 si rien
   if(M.all && !M.fin && !vals.some(v=>v > 0)){ tstS.err = tsT(M.er || 'e_one'); return ck_render(); }
+  if(M.dq){ const by = tst_dqBuy(); if(by !== null){ const C0 = tst_calc(D, ''), prev = ck_r(C0.dqS + C0.dqW + C0.dqH), tot = ck_r(prev + vals.reduce((a, x)=>a + (x || 0), 0)); if(tot > by + 1e-9){ tstS.err = tsT('e_dqx', { x:ck_fmt(Math.max(0, ck_r(by - prev))) }); return ck_render(); } } }   // blocage dur : jamais plus que l’achat
   const gv = tst_gMulti(M, vals);
   if(gv.length && !tstS.gAck){ tstS.gv = gv; return ck_render(); }
   const mq = gv.length ? tst_mqOf(gv) : null; tstS.gAck = false; tstS.gv = null;
-  if(M.dq){ const de = { k:'dq', c:String(ck_who), n:c.name, p:c.poste, f:{ s:vals[0], w:vals[1], h:vals[2] } }; if(mq) de.mq = mq; tst_putMany(D, [de]); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; return ck_render(); }
+  if(M.dq){ const de = { k:'dq', c:String(ck_who), n:c.name, p:c.poste, f:{ s:vals[0], w:vals[1], h:vals[2] } }, dEl = document.getElementById('tm-dqt'), dAt = tst_dqAt(dEl && dEl.value ? dEl.value : tstS.dqt); if(dAt) de.at = dAt; if(mq) de.mq = mq; tst_putMany(D, [de]); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; return ck_render(); }
   if(M.fin){ const f = {}; M.f.forEach((x, i)=>{ f[x[0]] = vals[i]; }); const fe = { k:M.ouv ? 'ouv' : 'fin', c:String(ck_who), n:c.name, p:c.poste, f }; if(mq) fe.mq = mq; const L = [fe]; if(!M.av && !M.ne) L.push({ k:'end', c:String(ck_who), n:c.name, p:c.poste, f:{} }); tst_putMany(D, L); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; return ck_render(); }
   if(M.sa){ tst_putMany(D, [{ k:'sa', c:String(ck_who), n:c.name, p:c.poste, f:{ d:vals[0], p:vals[1] } }]); tstS = { v:'home', op:'', st:0, vals:{}, buf:'', err:'', bin:'' }; return ck_render(); }
   const kk = (tstS.op === 'pa' || tstS.op === 'pg' || tstS.op === 'pb' || tstS.op === 'ps' || tstS.op === 'perall' ? 'pe' : tstS.op), evs = []; M.f.forEach((f, i)=>{ if(vals[i] !== null && vals[i] > 0) evs.push({ k:kk, c:String(ck_who), n:c.name, p:c.poste, x:f[0], f:{ q:vals[i] } }); });
@@ -11095,7 +11120,7 @@ function tst_html(){
       });
       gh += '</div></div>';
     });
-    h = `<div><b class="ts-ti">${esc(tsT(M.ti))}</b><div class="ts-sb">${esc(tsT(M.sb))}</div><div onclick="if(!event.target.closest('.ts-fl,.ts-kx'))tst_mclose()">` + gh + `</div><div class="ts-er" id="ts-er">${esc(tstS.err)}</div><button id="tm-ok" class="ts-ok" onclick="tst_mok()">${esc(tsT(M.fin && !M.av && !M.ne ? 'okEnd' : 'ok'))}</button></div>`;
+    h = `<div><b class="ts-ti">${esc(tsT(M.ti))}</b><div class="ts-sb">${esc(tsT(M.sb))}</div>${M.dq ? tst_dqTime() : ''}<div onclick="if(!event.target.closest('.ts-fl,.ts-kx'))tst_mclose()">` + gh + `</div><div class="ts-er" id="ts-er">${esc(tstS.err)}</div><button id="tm-ok" class="ts-ok" onclick="tst_mok()">${esc(tsT(M.fin && !M.av && !M.ne ? 'okEnd' : 'ok'))}</button></div>`;
   } else if(tstS.v === 'bin'){
     const b = (TST_BINS[c.poste] || []).find(x=>x[0] === tstS.bin) || [tstS.bin, '', 'g'];
     h = tst_keyScreen(b[1] ? tsT(b[1]) : '', tsU(b[2]), tsT('endSvc'), TST_BFAM[b[0]]) + `<button class="ts-ok" onclick="tst_ok()">${esc(tsT('ok'))}</button>`;
@@ -11112,7 +11137,7 @@ function tst_html(){
     const endedS = sm && (C.F.by[String(code)] || {}).zp !== undefined;
     const endedB = bm && (C.F.by[String(code)] || {}).xb !== undefined;
     const endedG = gm && (C.F.by[String(code)] || {}).gb !== undefined;
-    const lst = cm ? (c.poste === 'Wok' ? row('cw', TST_CVC, tsT('op_cw'), tsT('opd_cw'), 'tst_op(&quot;cw&quot;)') : [row('cd', TST_CVC, tsT('op_cd'), tsT('opd_cd'), 'tst_op(&quot;cd&quot;)'), row('cf', TST_CVC, tsT('op_cf'), tsT('opd_cf'), 'tst_op(&quot;cf&quot;)'), `<div class="ts-sb" style="margin-top:10px">${esc(tsT('sep_need'))}</div>`, row('cr', TST_CVC, tsT('op_cr'), tsT('opd_cr'), 'tst_op(&quot;cr&quot;)')].join('')) : sm && c.poste === 'Wok' ? row('sw', TST_SAC, tsT('op_sw'), tsT('opd_sw'), 'tst_op(&quot;sw&quot;)') : sm ? [row('sn', TST_SAC, tsT('op_sn'), tsT('opd_sn'), 'tst_op(&quot;sn&quot;)'), `<div class="ts-sb" style="margin-top:10px">${esc(tsT('sep_need'))}</div>`, row('sa', '#F5CB6B', tsT('op_sa'), tsT('opd_sa'), 'tst_op(&quot;sa&quot;)')].join('') : bm ? [row('bp', TST_BEC, tsT('op_bp'), tsT('opd_bp'), 'tst_op(&quot;bp&quot;)'), row('bf', TST_BEC, tsT('op_bf'), tsT('opd_bf'), 'tst_op(&quot;bf&quot;)')].join('') : gm ? [row('gd', TST_GAC, tsT('op_gd'), tsT('opd_gd'), 'tst_op(&quot;gd&quot;)'), row('gf', TST_GAC, tsT('op_gf'), tsT('opd_gf'), 'tst_op(&quot;gf&quot;)')].join('') : av ? [row('av', TST_AVC, tsT('op_av'), tsT('opd_av'), 'tst_op(&quot;av&quot;)')].join('') : (tst_buyerCode() === String(code) ? row('dq', TST_OFAM.dq, tsT('op_dq'), tsT('opd_dq'), 'tst_op(&quot;dq&quot;)') : '') + ops.map(k=>row(k, TST_OFAM[k], tsT(TST_OPS[k].lab), tsT('opd_' + k), 'tst_op(' + ck_a(k).replace(/"/g, '&quot;') + ')')).join('');
+    const lst = cm ? (c.poste === 'Wok' ? row('cw', TST_CVC, tsT('op_cw'), tsT('opd_cw'), 'tst_op(&quot;cw&quot;)') : [row('cd', TST_CVC, tsT('op_cd'), tsT('opd_cd'), 'tst_op(&quot;cd&quot;)'), row('cf', TST_CVC, tsT('op_cf'), tsT('opd_cf'), 'tst_op(&quot;cf&quot;)'), `<div class="ts-sb" style="margin-top:10px">${esc(tsT('sep_need'))}</div>`, row('cr', TST_CVC, tsT('op_cr'), tsT('opd_cr'), 'tst_op(&quot;cr&quot;)')].join('')) : sm && c.poste === 'Wok' ? row('sw', TST_SAC, tsT('op_sw'), tsT('opd_sw'), 'tst_op(&quot;sw&quot;)') : sm ? [row('sn', TST_SAC, tsT('op_sn'), tsT('opd_sn'), 'tst_op(&quot;sn&quot;)'), `<div class="ts-sb" style="margin-top:10px">${esc(tsT('sep_need'))}</div>`, row('sa', '#F5CB6B', tsT('op_sa'), tsT('opd_sa'), 'tst_op(&quot;sa&quot;)')].join('') : bm ? [row('bp', TST_BEC, tsT('op_bp'), tsT('opd_bp'), 'tst_op(&quot;bp&quot;)'), row('bf', TST_BEC, tsT('op_bf'), tsT('opd_bf'), 'tst_op(&quot;bf&quot;)')].join('') : gm ? [row('gd', TST_GAC, tsT('op_gd'), tsT('opd_gd'), 'tst_op(&quot;gd&quot;)'), row('gf', TST_GAC, tsT('op_gf'), tsT('opd_gf'), 'tst_op(&quot;gf&quot;)')].join('') : av ? [row('av', TST_AVC, tsT('op_av'), tsT('opd_av'), 'tst_op(&quot;av&quot;)')].join('') : tst_partHtml(C, c) + (tst_buyerCode() === String(code) ? row('dq', TST_OFAM.dq, tsT('op_dq'), tsT('opd_dq'), 'tst_op(&quot;dq&quot;)') : '') + ops.map(k=>row(k, TST_OFAM[k], tsT(TST_OPS[k].lab), tsT('opd_' + k), 'tst_op(' + ck_a(k).replace(/"/g, '&quot;') + ')')).join('');
     h = `<div class="ts-sb">${esc(tsT(cm ? 'svcOfC' : sm ? 'svcOfS' : bm ? 'svcOfB' : gm ? 'svcOfG' : av ? 'svcOfA' : 'svcOf', { d:ck_frDate(D) }))}</div><b class="ts-ti">${esc(tsT('whatDid'))}</b><div class="ts-ch">${lst}</div>`
       + (c.poste === 'Wok' && (C.bacDispo > 0 || C.faN + C.faG > 0) ? `<div class="ts-in">${tsT('bacCalc', { a:esc(ck_fmt(Math.max(0, C.bacAtt))) })}</div>` : '')
       + `<div class="ts-hs"><b>${esc(tsT('mine'))}</b>${mineP.length ? mineP.slice().reverse().map(e=>`<div class="ts-hl"><span class="ts-hm">${esc(ck_hm(e.at))}</span><span>${esc(tst_text(e))}</span>${ck_sop() && !tstAdm && ended ? '<span class="ts-lk">🔒</span>' : `<button aria-label="${esc(tsT('del'))}" onclick="tst_del(${ck_a(D)},${ck_a(e.id)})">✕</button>`}</div>`).join('') : `<div class="ts-sb">${esc(tsT('nothing'))}</div>`}</div>`;
@@ -11177,7 +11202,7 @@ function tst_adminHtml(){
     else bal(tsT('r2c'), tsT('r2cs', { c:f(C.frC), s:f(vK), l:lost(C.peS.bk), w:tsT('weighed', { w:f(ck_r(C.F.t.bc)) }) }), ck_r(C.frC - vK - C.peS.bk), ck_r(C.F.t.bc), C.frC, G);
   }
   const eIt = ck_ingList().find(t=>ck_kind(t.id) === 'escalope');
-  if(C.dqC > 0){ const ach = eIt && !ck2_bNeed() && !(ck2_bc.fail && !(stk.adm && stk.date === D)) ? tst_buy(eIt.n, 'g') : null, tot = ck_r(C.dqS + C.dqW + C.dqH); if(ach === null) rows.push({ k:'no', t:tsT('r_dq'), s:tsT('noCount'), r:'—' }); else bal(tsT('r_dq'), tsT('r_dqs', { a:f(ach), d:f(tot), s:f(C.dqS), w:f(C.dqW), h:f(C.dqH) }), ach, tot, ach, G); }
+  if(C.dqC > 0){ const ach = eIt && !ck2_bNeed() && !(ck2_bc.fail && !(stk.adm && stk.date === D)) ? tst_buy(eIt.n, 'g') : null, tot = ck_r(C.dqS + C.dqW + C.dqH); if(ach === null) rows.push({ k:'no', t:tsT('r_dq'), s:tsT('noCount'), r:'—' }); else { const pr = tst_dqPrice(), ec = ck_r(ach - tot); bal(tsT('r_dq'), tsT('r_dqs', { a:f(ach), d:f(tot), s:f(C.dqS), w:f(C.dqW), h:f(C.dqH) }) + (ec !== 0 && pr ? tsT('r_dqd', { d:f(Math.abs(ec)), v:ca_fmtMoney(Math.abs(ec) * pr) }) : ''), ach, tot, ach, G); } }
   const hasBac = C.F.has.bac;
   if(C.bacDispo > 0 || C.faN + C.faG > 0) bal(tsT('r3'), tsT('r3s', { a:f(C.bacDispo), u:f(ck_r(C.faN + C.faG)), l:C.pe.bac ? tsT('lostD', { x:f(C.pe.bac) }) : '' }), C.bacAtt, hasBac ? ck_r(C.F.t.bac) : null, C.bacDispo, G); else rows.push({ k:'no', t:tsT('r3'), s:tsT('noEntry'), r:'—' });
   const entN = ck_r((C.V.t.fn || 0) + (C.V.t.pn || 0) * cfg.nem + C.faN);
