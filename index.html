@@ -1271,6 +1271,11 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     #module-sopstock .ss-tog button{height:42px;border-radius:9px;border:none;background:transparent;color:#B9C4BD;font-size:15px;font-weight:600;}
     #module-sopstock .ss-tog button.on{background:#F2F5F3;color:#0F1412;}
     #module-sopstock .ss-note{font-size:12px;color:#A9B5AE;margin:0 0 10px;}
+    #module-sopstock .ss-ings{display:flex;gap:8px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px;}
+    #module-sopstock .ss-ing{flex:0 0 auto;display:flex;align-items:center;gap:7px;height:40px;padding:0 14px;border-radius:999px;background:#18201C;border:1px solid #2B3630;color:#B9C4BD;font-size:14px;font-weight:600;}
+    #module-sopstock .ss-ing.on{border:2px solid #F2F5F3;color:#F2F5F3;padding:0 13px;}
+    #module-sopstock .ss-ing i{width:9px;height:9px;border-radius:50%;display:inline-block;}
+    #module-sopstock .ss-ing small{font-size:12px;font-weight:600;color:#B9C4BD;}
     #module-sopstock .ss-seg{display:flex;gap:6px;margin-bottom:14px;}
     #module-sopstock .ss-seg button{flex:1;min-width:0;height:38px;border-radius:10px;background:#18201C;border:1px solid #2B3630;color:#B9C4BD;font-size:12px;font-weight:600;padding:0 4px;}
     #module-sopstock .ss-seg button.on{background:#F2F5F3;color:#0F1412;}
@@ -1428,7 +1433,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261206-2463';
+const APP_VERSION = '20261206-2464';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -11957,7 +11962,7 @@ function sc_journalHtml(){
    t : cut (découpe) · loss (perte de découpe) · rec (réception) · fn (lot de farce nem) · fg (lot de farce gyoza) · cr (cuisson crispy)
    Toutes les quantités sont en grammes ; les pièces en pcs. */
 const SS_LK = 'ss_who_v1', SS_HOUR = 3600000;
-const SS = { who:null, view:'', wt:'rec', st:'rec', ft:'nem', at:'jour', pin:'', pinFor:'', pinErr:'', date:'', adate:'', un:[], docs:{}, cfg:{}, rp:null, buy:[], hist:null, histAt:0, histBusy:false,
+const SS = { who:null, view:'', ing:'poulet', wt:'rec', st:'rec', ft:'nem', at:'jour', pin:'', pinFor:'', pinErr:'', date:'', adate:'', un:[], docs:{}, cfg:{}, rp:null, buy:[], hist:null, histAt:0, histBusy:false,
   fk:'', fl:'all', openCut:null, openFor:'', draft:{}, rd:{}, gap:null, err:'', started:false, dirty:true, q:'', sig:'' };
 const ss_root = ()=>document.getElementById('ss-root');
 const ss_isAdm = ()=>!!(session && session.isAdmin);
@@ -12205,9 +12210,29 @@ function ss_gapDo(ch){
 }
 function ss_syncInputs(){ document.querySelectorAll('#ss-root input[data-k]').forEach(el=>{ if(document.activeElement === el) el.blur(); }); }
 
+/* ---------- niveaux : Réception | Service | Fin + pastilles d'ingrédients ---------- */
+const SS_ING = [{ k:'poulet', n:'Poulet', ic:'🍗' }];
+function ss_ingSt(g, P, lv){
+  const doc = ss_doc(SS.date), evs = ss_evs(doc);
+  if(g.k !== 'poulet') return { s:'none', n:0 };
+  if(lv === 'rec'){
+    const cuts = evs.filter(e=>e.t === 'cut' && e.ok && (P === 'Wok' ? ss_n(e.f.w) > 0 || ss_n(e.f.h) > 0 : ss_n(e.f.s) > 0));
+    if(!cuts.length) return { s:'none', n:0 };
+    const pend = cuts.filter(c=>{ const r = (doc.ev || {})['r_' + c.id + '_' + P]; return !(r && r.ok); }).length;
+    return { s:pend ? 'todo' : 'done', n:pend };
+  }
+  if(lv === 'svc'){ const ty = P === 'Wok' ? ['fn', 'fg'] : ['cr']; return { s:evs.some(e=>ty.indexOf(e.t) >= 0 && !e.del) ? 'done' : 'todo', n:0 }; }
+  const fo = (doc.fin || {})[P] || {}; return { s:Object.keys(fo.f || {}).length ? 'done' : 'todo', n:0 };
+}
+function ss_ingBar(P, lv){
+  const col = { todo:'#FFCB66', done:'#7FE3A6', none:'#6B756F' };
+  return `<div class="ss-ings">${SS_ING.map(g=>{ const st = ss_ingSt(g, P, lv); return `<button class="ss-ing ${g.k === SS.ing ? 'on' : ''}" onclick="SS.ing=${ck_a(g.k)};ss_render()">${g.ic} ${esc(g.n)}<i style="background:${col[st.s]}"></i>${st.n ? `<small>${st.n}</small>` : ''}</button>`; }).join('')}</div>`;
+}
+
 /* ---------- Wok ---------- */
 function ss_wokHtml(){
-  let h = ss_top('Poulet · Wok', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['farce', 'Farce'], ['fin', 'Fin']], SS.wt, 'ss_setWt');
+  const lv = SS.wt === 'farce' ? 'svc' : SS.wt;
+  let h = ss_top('Wok', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['farce', 'Service'], ['fin', 'Fin']], SS.wt, 'ss_setWt') + ss_ingBar('Wok', lv);
   return h + (SS.wt === 'rec' ? ss_recHtml('Wok') : SS.wt === 'farce' ? ss_farceHtml() : ss_finHtml('Wok'));
 }
 const ss_setWt = (v)=>{ SS.wt = v; SS.err = ''; ss_render(); }, ss_setSt = (v)=>{ SS.st = v; SS.err = ''; ss_render(); };
@@ -12276,7 +12301,7 @@ function ss_finHtml(P){
 
 /* ---------- sushi ---------- */
 function ss_sushiHtml(){
-  let h = ss_top('Poulet · Sushi', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['cuis', 'Cuisson'], ['fin', 'Fin']], SS.st, 'ss_setSt');
+  let h = ss_top('Sushi', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['cuis', 'Service'], ['fin', 'Fin']], SS.st, 'ss_setSt') + ss_ingBar('Sushi', SS.st === 'cuis' ? 'svc' : SS.st);
   if(SS.st === 'rec') return h + ss_recHtml('Sushi');
   if(SS.st === 'fin') return h + ss_finHtml('Sushi');
   const doc = ss_doc(SS.date), evs = ss_evs(doc).filter(e=>e.t === 'cr'), dId = ss_curDraft('cr'), dr = (doc.ev || {})[dId];
