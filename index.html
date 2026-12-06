@@ -1443,7 +1443,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261206-2466';
+const APP_VERSION = '20261206-2467';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -11972,7 +11972,7 @@ function sc_journalHtml(){
    t : cut (découpe) · loss (perte de découpe) · rec (réception) · fn (lot de farce nem) · fg (lot de farce gyoza) · cr (cuisson crispy)
    Toutes les quantités sont en grammes ; les pièces en pcs. */
 const SS_LK = 'ss_who_v1', SS_HOUR = 3600000;
-const SS = { who:null, view:'', ing:'poulet', cvOn:{}, res:{}, rf:'', wt:'rec', st:'rec', ft:'nem', at:'jour', pin:'', pinFor:'', pinErr:'', date:'', adate:'', un:[], docs:{}, cfg:{}, rp:null, buy:[], hist:null, histAt:0, histBusy:false,
+const SS = { who:null, view:'', ing:'poulet', cvOn:{}, cvV:{}, res:{}, rf:'', wt:'rec', st:'rec', ft:'nem', at:'jour', pin:'', pinFor:'', pinErr:'', date:'', adate:'', un:[], docs:{}, cfg:{}, rp:null, buy:[], hist:null, histAt:0, histBusy:false,
   fk:'', fl:'all', openCut:null, openFor:'', draft:{}, rd:{}, gap:null, err:'', started:false, dirty:true, q:'', sig:'' };
 const ss_root = ()=>document.getElementById('ss-root');
 const ss_isAdm = ()=>!!(session && session.isAdmin);
@@ -11996,7 +11996,7 @@ const ss_locked = (fa)=>!!fa && !ss_isAdm() && Date.now() - Date.parse(fa) > SS_
 function ss_unsub(){ SS.un.forEach(u=>{ try{ u(); }catch(e){} }); SS.un = []; }
 function ss_sync(){
   const D = ss_day(); if(SS.date === D && SS.un.length) return;
-  ss_unsub(); SS.date = D; SS.rp = null; SS.buy = []; SS.gap = null; SS.err = ''; SS.cvOn = {}; SS.rf = '';
+  ss_unsub(); SS.date = D; SS.rp = null; SS.buy = []; SS.gap = null; SS.err = ''; SS.cvOn = {}; SS.cvV = {}; SS.rf = '';
   const P = ck_addDays(D, -1), ref = (d)=>CK_COL.doc('ss_' + d).onSnapshot(s=>{ SS.docs['ss_' + d] = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e));
   SS.un.push(ref(P), ref(D));
   SS.un.push(CK_COL.doc('ss_res').onSnapshot(s=>{ SS.res = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
@@ -12041,6 +12041,8 @@ function ss_ifld(key, val, unit, fa, o){
   o = o || {}; const has = val !== null && val !== undefined && val !== '', lk = ss_locked(fa);
   return `<div class="ss-fld ${has ? 'done' : ''} ${lk ? 'lk' : ''}"><input type="text" inputmode="decimal" autocomplete="off" data-k="${esc(key)}" value="${has ? esc(ss_fmt(val)) : ''}" placeholder="0" ${lk ? 'readonly' : ''} onfocus="this.select()" onblur="ss_blur(this)"><span class="u">${esc(unit)}</span></div>`;
 }
+function ss_flush(){ const a = document.activeElement; if(a && a.tagName === 'INPUT' && a.hasAttribute('data-k')) a.blur(); }
+document.addEventListener('pointerdown', function(ev){ const a = document.activeElement; if(!a || a.tagName !== 'INPUT' || !a.hasAttribute('data-k')) return; const t = ev.target; if(t === a || (t && t.closest && t.closest('input,textarea,select,button,a,label'))) return; a.blur(); }, true);
 function ss_blur(el){
   const k = String(el.getAttribute('data-k') || '').split('|'); if(el.readOnly) return;
   const raw = String(el.value || '').trim(), v = raw === '' ? null : ck_num(raw); if(raw !== '' && (v === null || v < 0)){ el.value = ''; return; }
@@ -12358,7 +12360,8 @@ function ss_crFinRo(){
   const fo = (ss_doc(SS.date).fin || {}).Wok || {}, v = (k)=>ss_fg((fo.f || {})[k] === undefined ? null : ss_n(fo.f[k]));
   return SS_FIN_CRW.map(c=>`<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:${c.c}"></span><b>${esc(c.t)}</b></div>` + c.r.map(r=>ss_kv(r[1], v(r[0]))).join('') + '</div>').join('') + '<div class="ss-note" style="padding:0 4px">Ces chiffres sont saisis par le cuisinier Sushi.</div>';
 }
-function ss_cvNew(type, P){ const id = ss_newDraft(type, P); SS.cvOn[type + '|' + P] = id; SS.err = ''; ss_render(); }
+function ss_cvNew(type, P){ ss_flush(); const id = ss_newDraft(type, P); SS.cvOn[type + '|' + P] = id; SS.cvV[P] = type; SS.err = ''; ss_render(); }
+function ss_cvBack(P){ ss_flush(); SS.cvV[P] = ''; ss_render(); }
 function ss_crCard(e, type){
   const f = e.f || {}, id = e.id, done = !!(e.ok || e.no), k0 = type === 'dc' ? 'b' : type === 'cc' ? 'm' : 'q', fl = (lab, k)=>ss_row(lab, `ev|${id}|${k}`, ss_fval(e, k), 'g', ss_ffa(e, k));
   const cx = done && !ss_locked(((e.fa || {})[k0]) || '') ? `<button class="ss-bt" style="height:30px;font-size:12px" onclick="ss_cancel(${ck_a(id)})">Annuler</button>` : '';
@@ -12375,12 +12378,20 @@ function ss_crCard(e, type){
   return `<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span class="ss-ttl" style="font-size:16px">${ttl}</span>${cx}</div>${body}</div>`;
 }
 function ss_crSvc(P){
-  const doc = ss_doc(SS.date), types = P === 'Wok' ? ['dc', 'cc', 'cp'] : ['dc', 'cc'], all = ss_evs(doc).filter(e=>e.p === P && types.indexOf(e.t) >= 0);
-  let h = `<div class="ss-two"><button onclick="ss_cvNew('dc',${ck_a(P)})">+ Décorticage</button><button onclick="ss_cvNew('cc',${ck_a(P)})">+ Lot crispy</button></div>` + (P === 'Wok' ? `<button class="ss-one" onclick="ss_cvNew('cp','Wok')">Prendre du crispy chez le Sushi</button>` : ''), n = 0;
-  types.forEach(t=>{ const id = SS.cvOn[t + '|' + P]; if(!id) return; const x = (doc.ev || {})[id]; if(x && (x.ok || x.no || x.del)) return; h += ss_crCard(Object.assign({ id }, x || { f:{}, fa:{} }), t); n++; });
-  all.filter(e=>e.ok || e.no).reverse().forEach(e=>{ h += ss_crCard(e, e.t); n++; });
-  if(P === 'Sushi'){ const take = ss_evs(doc).filter(e=>e.t === 'cp' && e.ok).reduce((a, e)=>a + ss_n((e.f || {}).q), 0); if(take > 0) h += `<div class="ss-res rs-i" style="margin-bottom:10px"><span>Crispy pris par le Wok</span><span>${ss_fg(take)}</span></div>`; }
-  return h + (n ? '' : '<div class="ss-empty">Touche un bouton pour commencer.</div>');
+  const doc = ss_doc(SS.date), types = P === 'Wok' ? ['dc', 'cc', 'cp'] : ['dc', 'cc'], ty = (SS.cvV || {})[P] || '', NM = { dc:'Décorticage', cc:'Lot crispy', cp:'Crispy pris chez le Sushi' }, mine = (t)=>ss_evs(doc).filter(e=>e.p === P && e.t === t && (e.ok || e.no));
+  if(types.indexOf(ty) < 0){
+    const bt = (t, lab, cls)=>{ const n = mine(t).length; return `<button${cls ? ' class="' + cls + '"' : ''} onclick="ss_cvNew('${t}',${ck_a(P)})">${lab}${n ? ' · ' + n : ''}</button>`; };
+    let h = `<div class="ss-two">${bt('dc', '+ Décorticage')}${bt('cc', '+ Lot crispy')}</div>` + (P === 'Wok' ? bt('cp', 'Prendre du crispy chez le Sushi', 'ss-one') : '');
+    if(P === 'Sushi'){ const take = ss_evs(doc).filter(e=>e.t === 'cp' && e.ok).reduce((a, e)=>a + ss_n((e.f || {}).q), 0); if(take > 0) h += `<div class="ss-res rs-i" style="margin-bottom:10px"><span>Crispy pris par le Wok</span><span>${ss_fg(take)}</span></div>`; }
+    return h + '<div class="ss-empty">Touche un bouton pour saisir.</div>';
+  }
+  let h = `<div style="display:flex;align-items:center;gap:10px;margin:0 0 10px"><button class="ss-bt" onclick="ss_cvBack(${ck_a(P)})">‹ Retour</button><span class="ss-ttl" style="font-size:16px">${esc(NM[ty])}</span></div>`;
+  let id = SS.cvOn[ty + '|' + P], x = id ? (doc.ev || {})[id] : null;
+  if(!id || (x && (x.ok || x.no || x.del))){ id = ss_newDraft(ty, P); SS.cvOn[ty + '|' + P] = id; x = null; }
+  h += ss_crCard(Object.assign({ id }, x || { f:{}, fa:{} }), ty);
+  const old = mine(ty).filter(e=>e.id !== id).reverse();
+  if(old.length) h += '<div class="ss-note" style="padding:4px 4px 8px">Historique du jour</div>' + old.map(e=>ss_crCard(e, ty)).join('');
+  return h;
 }
 function ss_crRec(P){
   if(P === 'Wok') return '<div class="ss-empty">Pas de réception de crevette au Wok.<br>Décortique du stock, ou prends du crispy chez le Sushi (onglet Service).</div>';
