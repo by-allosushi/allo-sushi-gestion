@@ -1428,7 +1428,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261206-2461';
+const APP_VERSION = '20261206-2462';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -12171,13 +12171,13 @@ function ss_aideHtml(){
   const sum = ss_n(f.w) + ss_n(f.h) + ss_n(f.s), av = c.avail;
   let h = ss_top('Découpe · Poulet', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban();
   h += `<div class="ss-card"><div class="ss-kv f"><span>Acheté aujourd’hui</span><span>${ss_fg(c.buy)}</span></div><div class="ss-kv"><span>Déjà découpé</span><span>${ss_fg(c.tot)}</span></div><div class="ss-kv"><span>Reste à découper</span><span>${av === null ? '…' : ss_fg(Math.max(0, av))}</span></div></div>`;
-  done.forEach(d=>{ h += `<div class="ss-card" style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>Découpe de ${esc(ss_hm(d.at))}</b><span class="ss-chip c-g">validée</span></div><div class="ss-note" style="margin:6px 0 0">Wok ${ss_fg(d.f.w)} · À hacher ${ss_fg(d.f.h)} · Sushi ${ss_fg(d.f.s)}</div></div>`; });
   if(SS.gap){ h += `<div class="ss-card" style="border-color:#8A6B1C"><div class="ss-sh"><span class="ss-dot" style="background:#FFCB66"></span><b>Il manque ${ss_fg(SS.gap.rem)}</b></div><div class="ss-note">Tu as découpé ${ss_fg(SS.gap.sum)} sur ${ss_fg(SS.gap.av)} à découper. Que faire de la différence ?</div><button class="ss-cta red" style="margin-top:6px" onclick="ss_gapDo('loss')">Perte de découpe</button><button class="ss-cta alt" onclick="ss_gapDo('rest')">Reste à découper</button></div>`; }
   else {
     h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Nouvelle découpe</b></div>`
       + ss_row('Partie chaude · wok', `ev|${id}|w`, ss_fval(e, 'w'), 'g', ss_ffa(e, 'w')) + ss_row('Partie chaude · à hacher', `ev|${id}|h`, ss_fval(e, 'h'), 'g', ss_ffa(e, 'h')) + ss_row('Partie sushi', `ev|${id}|s`, ss_fval(e, 's'), 'g', ss_ffa(e, 's'))
       + `<div class="ss-res rs-i"><span>Total découpé</span><span>${ss_fg(sum)}</span></div>${SS.err ? '' : ''}<button class="ss-cta" onclick="ss_cutOk(${ck_a(id)})">✓ Valider la découpe</button></div>`;
   }
+  done.slice().reverse().forEach(d=>{ h += `<div class="ss-card" style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>Découpe de ${esc(ss_hm(d.at))}</b><span class="ss-chip c-g">validée</span></div><div class="ss-note" style="margin:6px 0 0">Wok ${ss_fg(d.f.w)} · À hacher ${ss_fg(d.f.h)} · Sushi ${ss_fg(d.f.s)}</div></div>`; });
   return h;
 }
 function ss_cutOk(id){
@@ -12206,7 +12206,9 @@ const ss_setWt = (v)=>{ SS.wt = v; SS.err = ''; ss_render(); }, ss_setSt = (v)=>
 function ss_recHtml(P){
   const doc = ss_doc(SS.date), evs = ss_evs(doc), cuts = evs.filter(e=>e.t === 'cut' && e.ok && (P === 'Wok' ? ss_n(e.f.w) > 0 || ss_n(e.f.h) > 0 : ss_n(e.f.s) > 0));
   if(!cuts.length) return '<div class="ss-empty">Rien n’a encore été préparé par l’aide cuisinier.</div>';
-  return cuts.map(c=>{
+  const isOk = (c)=>{ const r = (doc.ev || {})['r_' + c.id + '_' + P]; return !!(r && r.ok); };
+  const ordered = cuts.filter(c=>!isOk(c)).concat(cuts.filter(isOk).reverse());
+  return ordered.map(c=>{
     const rid = 'r_' + c.id + '_' + P, r = (doc.ev || {})[rid], flds = P === 'Wok' ? [['w', 'Poulet wok'], ['h', 'Poulet à hacher']] : [['s', 'Poulet sushi (cru)']];
     if(r && r.ok){
       return `<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center"><span class="ss-ttl" style="font-size:16px">Réception de ${esc(ss_hm(c.at))}</span><span class="ss-chip c-g">validée ${esc(ss_hm(r.at))}</span></div>`
@@ -12243,9 +12245,8 @@ function ss_farceHtml(){
   const doc = ss_doc(SS.date), type = SS.ft === 'nem' ? 'fn' : 'fg', evs = ss_evs(doc).filter(e=>e.t === type);
   let h = `<div class="ss-card"><span class="ss-lab" style="margin:0">Quelle farce ?</span><div class="ss-tog"><button class="${SS.ft === 'nem' ? 'on' : ''}" onclick="SS.ft='nem';ss_render()">Nem</button><button class="${SS.ft === 'gyoza' ? 'on' : ''}" onclick="SS.ft='gyoza';ss_render()">Gyoza</button></div></div>`;
   const dId = ss_curDraft(type), dr = (doc.ev || {})[dId];
-  evs.forEach(e=>{ if(e.id !== dId) h += ss_lotCard(e, type); });
   h += ss_lotCard(dr ? Object.assign({ id:dId }, dr) : { id:dId, f:{}, fa:{} }, type);
-  if(dr && dr.no) h += `<button class="ss-cta alt" onclick="ss_newDraft(${ck_a(type)});ss_render()">+ Nouveau lot</button>`;
+  evs.slice().reverse().forEach(e=>{ if(e.id !== dId) h += ss_lotCard(e, type); });
   return h;
 }
 
@@ -12267,8 +12268,7 @@ function ss_sushiHtml(){
   if(SS.st === 'fin') return h + ss_finHtml('Sushi');
   const doc = ss_doc(SS.date), evs = ss_evs(doc).filter(e=>e.t === 'cr'), dId = ss_curDraft('cr'), dr = (doc.ev || {})[dId];
   const card = (e)=>`<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span class="ss-ttl" style="font-size:16px">${e.no ? 'Lot ' + esc(e.no) : 'Nouvelle cuisson'}</span>${e.no && !ss_locked(((e.fa || {}).c) || '') ? `<button class="ss-bt" style="height:30px;font-size:12px" onclick="ss_cancel(${ck_a(e.id)})">Annuler</button>` : ''}</div>${ss_row('Crispy obtenu (poids cuit)', `ev|${e.id}|c`, ss_fval(e, 'c'), 'g', ss_ffa(e, 'c'))}${e.no ? `<div class="ss-res rs-i"><span>${esc(e.no)}</span><span>${ss_fg(ss_fval(e, 'c'))}</span></div>` : '<div class="ss-note" style="margin:8px 0 0">Pèse seulement le crispy obtenu. Le lot est créé tout seul.</div>'}</div>`;
-  evs.forEach(e=>{ if(e.id !== dId) h += card(e); }); h += card(dr ? Object.assign({ id:dId }, dr) : { id:dId, f:{}, fa:{} });
-  if(dr && dr.no) h += `<button class="ss-cta alt" onclick="ss_newDraft('cr');ss_render()">+ Nouvelle cuisson</button>`;
+  h += card(dr ? Object.assign({ id:dId }, dr) : { id:dId, f:{}, fa:{} }); evs.slice().reverse().forEach(e=>{ if(e.id !== dId) h += card(e); });
   return h;
 }
 
