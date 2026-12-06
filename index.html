@@ -1428,7 +1428,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261206-2460';
+const APP_VERSION = '20261206-2461';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -12003,7 +12003,7 @@ function ss_typing(){ try{ const a = document.activeElement, r = ss_root(); retu
 function ss_refresh(){ SS.dirty = true; if(activeModule !== 'sopstock') return; if(ss_typing()) return; ss_render(); }
 function ss_show(){
   try{ ck_start(); }catch(e){}
-  if(!SS.started){ SS.started = true; setInterval(()=>{ if(activeModule === 'sopstock' && ck_cfgReady && SS.dirty && !ss_typing()) ss_render(); }, 1500); }
+  if(!SS.started){ SS.started = true; setInterval(()=>{ if(activeModule === 'sopstock' && SS.dirty && !ss_typing()) ss_render(); }, 800); }
   if(!ss_isAdm() && !SS.who){ let w = ''; try{ w = ck_ownCode() || (!ck_isWide() ? localStorage.getItem(SS_LK) : '') || ''; }catch(e){} if(w && ck_cook(w)) { SS.who = String(w); } }
   SS.view = SS.who && !ss_isAdm() && ss_roles(SS.who).length === 1 ? ss_roles(SS.who)[0] : ''; SS.dirty = true; ss_render();
 }
@@ -12139,7 +12139,7 @@ const ss_ffa = (e, f)=>e && e.fa ? e.fa[f] : '';
 
 function ss_render(){
   const r = ss_root(); if(!r) return; SS.dirty = false;
-  if(!ck_cfgReady){ r.innerHTML = '<div class="ss-empty">Chargement…</div>'; return; }
+  if(!ck_cfgReady){ SS.dirty = true; r.innerHTML = '<div class="ss-empty">Chargement…</div>'; return; }
   ss_sync();
   let h;
   if(!ss_isAdm() && !SS.who) h = SS.view === 'pin' && SS.pinFor ? ss_pinHtml() : ss_gate();
