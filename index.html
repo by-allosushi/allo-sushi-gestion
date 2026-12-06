@@ -1234,6 +1234,65 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     <div id="ck-root" class="ck"></div>
   </main>
 </div>
+<div id="module-sopstock" class="module">
+  <style>
+    #module-sopstock .ss{max-width:520px;margin:0 auto;background:#0F1412;color:#F2F5F3;border-radius:18px;padding:14px 12px 22px;font-family:'Inter',-apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-size:14px;line-height:1.4;}
+    #module-sopstock .ss *{box-sizing:border-box;}
+    #module-sopstock .ss button{font-family:inherit;cursor:pointer;}
+    #module-sopstock .ss-hd{display:flex;align-items:center;gap:10px;margin:0 2px 12px;}
+    #module-sopstock .ss-av{flex:none;width:40px;height:40px;border-radius:50%;background:#26332C;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px;color:#9FE5BD;}
+    #module-sopstock .ss-av.ad{background:#33281A;color:#FFCB66;}
+    #module-sopstock .ss-ttl{font-size:18px;font-weight:600;color:#F2F5F3;}
+    #module-sopstock .ss-sub{font-size:12px;color:#A9B5AE;}
+    #module-sopstock .ss-grow{flex:1;min-width:0;}
+    #module-sopstock .ss-bt{flex:none;height:38px;padding:0 12px;border-radius:10px;border:1px solid #3A4740;background:#18201C;color:#DCE5DF;font-size:13px;font-weight:600;}
+    #module-sopstock .ss-card{background:#18201C;border:1px solid #2B3630;border-radius:16px;padding:14px;margin-bottom:10px;}
+    #module-sopstock .ss-chip{display:inline-flex;align-items:center;font-size:12px;font-weight:600;border-radius:999px;padding:4px 10px;white-space:nowrap;}
+    #module-sopstock .c-b{background:#16324A;color:#8FC8FF}#module-sopstock .c-g{background:#173A29;color:#7FE3A6}#module-sopstock .c-a{background:#4A3A14;color:#FFCB66}#module-sopstock .c-n{background:#26302B;color:#C5D0C9}#module-sopstock .c-r{background:#4A1F1F;color:#FF9A8C}
+    #module-sopstock .ss-row{margin-bottom:12px;}#module-sopstock .ss-row:last-child{margin-bottom:0;}
+    #module-sopstock .ss-lab{font-size:13px;color:#C5D0C9;margin-bottom:5px;display:block;}
+    #module-sopstock .ss-fld{display:flex;align-items:center;background:#0B100E;border:1.5px solid #3A4740;border-radius:12px;height:52px;padding:0 14px;min-width:0;}
+    #module-sopstock .ss-fld input{flex:1;min-width:0;width:100%;height:100%;background:transparent;border:none;outline:none;color:#F2F5F3;font-size:22px;font-weight:600;text-align:right;padding:0;font-family:inherit;}
+    #module-sopstock .ss-fld input.pre{color:#7C8A82;}
+    #module-sopstock .ss-fld .u{flex:none;margin-left:8px;color:#A9B5AE;font-size:14px;font-weight:600;min-width:26px;}
+    #module-sopstock .ss-fld.done{border-color:#2E7D52;background:#102219;}
+    #module-sopstock .ss-fld.lk{border-color:#3A4740;background:#141A17;opacity:.8;}
+    #module-sopstock .ss-fld.lk input{color:#A9B5AE;}
+    #module-sopstock .ss-cta{width:100%;height:54px;border-radius:14px;border:none;background:#2FBF71;color:#06130C;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:12px;}
+    #module-sopstock .ss-cta.alt{background:#18201C;border:1.5px solid #3A4740;color:#F2F5F3;}
+    #module-sopstock .ss-cta.red{background:#FF9A8C;color:#2A0C08;}
+    #module-sopstock .ss-sh{display:flex;align-items:center;gap:8px;margin:2px 0 12px;}#module-sopstock .ss-sh b{font-weight:600;font-size:15px;}
+    #module-sopstock .ss-dot{width:10px;height:10px;border-radius:50%;flex:none;}
+    #module-sopstock .ss-kv{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid #26302B;font-size:14px;}
+    #module-sopstock .ss-kv.f{border-top:none;}#module-sopstock .ss-kv span:first-child{color:#C5D0C9;}#module-sopstock .ss-kv span:last-child{font-weight:600;text-align:right;}
+    #module-sopstock .ss-res{display:flex;justify-content:space-between;align-items:center;border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14px;font-weight:600;}
+    #module-sopstock .rs-w{background:#4A3A14;color:#FFCB66}#module-sopstock .rs-o{background:#173A29;color:#7FE3A6}#module-sopstock .rs-i{background:#16324A;color:#8FC8FF}#module-sopstock .rs-r{background:#4A1F1F;color:#FF9A8C}
+    #module-sopstock .ss-tog{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#0B100E;border-radius:12px;padding:4px;margin-top:10px;}
+    #module-sopstock .ss-tog button{height:42px;border-radius:9px;border:none;background:transparent;color:#B9C4BD;font-size:15px;font-weight:600;}
+    #module-sopstock .ss-tog button.on{background:#F2F5F3;color:#0F1412;}
+    #module-sopstock .ss-note{font-size:12px;color:#A9B5AE;margin:0 0 10px;}
+    #module-sopstock .ss-seg{display:flex;gap:6px;margin-bottom:14px;}
+    #module-sopstock .ss-seg button{flex:1;min-width:0;height:38px;border-radius:10px;background:#18201C;border:1px solid #2B3630;color:#B9C4BD;font-size:12px;font-weight:600;padding:0 4px;}
+    #module-sopstock .ss-seg button.on{background:#F2F5F3;color:#0F1412;}
+    #module-sopstock .ss-names{display:grid;gap:8px;margin-top:10px;}
+    #module-sopstock .ss-name{display:flex;align-items:center;gap:12px;height:62px;padding:0 14px;border-radius:14px;border:1px solid #2B3630;background:#18201C;color:#F2F5F3;font-size:16px;font-weight:600;text-align:left;}
+    #module-sopstock .ss-name small{display:block;font-size:12px;color:#A9B5AE;font-weight:400;}
+    #module-sopstock .ss-kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:300px;margin:12px auto 0;}
+    #module-sopstock .ss-kp button{height:58px;border-radius:14px;border:1px solid #2B3630;background:#18201C;color:#F2F5F3;font-size:22px;font-weight:600;}
+    #module-sopstock .ss-dots{display:flex;justify-content:center;gap:10px;margin:12px 0 4px;}#module-sopstock .ss-dots i{width:14px;height:14px;border-radius:50%;border:2px solid #3A4740;}#module-sopstock .ss-dots i.f{background:#2FBF71;border-color:#2FBF71;}
+    #module-sopstock .ss-err{color:#FF9A8C;font-size:13px;min-height:18px;text-align:center;margin:6px 0;}
+    #module-sopstock .ss-ban{border-radius:12px;padding:8px 12px;margin:0 0 10px;font-size:13px;}
+    #module-sopstock .ss-ban.er{background:#4A1F1F;color:#FF9A8C;border:1px solid #6B2A2A;}
+    #module-sopstock .ss-ban.wa{background:#4A3A14;color:#FFCB66;border:1px solid #5a4a14;}
+    #module-sopstock .ss-empty{padding:30px 10px;text-align:center;color:#A9B5AE;}
+    #module-sopstock .ss-inp{height:44px;border-radius:10px;border:1.5px solid #3A4740;background:#0B100E;color:#F2F5F3;font-size:15px;padding:0 10px;width:100%;font-family:inherit;}
+    #module-sopstock .ss-tb{width:100%;border-collapse:collapse;font-size:13px;}#module-sopstock .ss-tb td,#module-sopstock .ss-tb th{padding:7px 4px;border-top:1px solid #26302B;text-align:right;}#module-sopstock .ss-tb th{color:#A9B5AE;font-weight:500;}#module-sopstock .ss-tb td:first-child,#module-sopstock .ss-tb th:first-child{text-align:left;}
+    #module-sopstock .ss-pc{width:64px;height:38px;border-radius:9px;border:1.5px solid #3A4740;background:#0B100E;color:#F2F5F3;font-size:15px;text-align:center;}
+  </style>
+  <main style="max-width:1000px;margin:0 auto;padding:12px 10px 50px;">
+    <div id="ss-root" class="ss"></div>
+  </main>
+</div>
 <div id="module-restopro" class="module">
   <style>
     #module-restopro .rp-hero{text-align:center;padding:18px 14px;margin-bottom:10px;}
@@ -1369,7 +1428,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261204-2440';
+const APP_VERSION = '20261206-2460';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -1410,6 +1469,7 @@ const MODULE_DEFS = [
   { key:'pointage', label:'Pointage',  ic:'⏱️', desc:'Heures, anomalies & paie' },
   { key:'cuisine', label:'Cuisine', ic:'🍳', desc:'Saisie des cuisiniers' },
   { key:'sopcuisine', label:'SOP Cuisine', ic:'📋', desc:'Saisie et suivi des cuisiniers (nouvelle version)' },
+  { key:'sopstock', label:'SOP Stock cuisine', ic:'📦', desc:'Stock du poulet : découpe, Wok, Sushi, écarts' },
   { key:'restopro', label:'CA Resto Pro', ic:'📈', desc:'Chiffre d’affaires & remises' },
   { key:'paie',     label:'Ma fiche de paie', ic:'💵', desc:'Ma paie de la semaine' },
 ];
@@ -1788,6 +1848,7 @@ function showModule(name){
   });
   if(name==='home') renderHome();
   if((name==='cuisine' || name==='sopcuisine') && typeof ck_show==='function') ck_show();
+  if(name==='sopstock' && typeof ss_show==='function') ss_show();
   if(name==='users'){ if(typeof pt_start==='function') pt_start(); uu_render(); uu_fillNewEmp(); }
   if(name==='caisse'){ if(typeof ca_startSync==='function') ca_startSync(); if(typeof ca_render==='function') ca_render(); }
   if(name==='depenses'){ if(typeof dp_start==='function') dp_start(); if(typeof dp_render==='function') dp_render(); }
@@ -11889,6 +11950,479 @@ function sc_journalHtml(){
   }
   return head + body;
 }
+/* ==================== SOP STOCK CUISINE (poulet) ====================
+   Documents Firestore (collection mise_en_place) :
+     ss_cfg    : { aide:{<codeCuisinier>:true}, plats:{<nom normalisé>:{nem,gyo}} }
+     ss_<date> : { ssdate, cl, clb, ev:{<id>:{t,p,by,at,ok,no,lat,f:{},fa:{},h:{}}}, fin:{Wok:{f,fa,h},Sushi:{f,fa,h}} }
+   t : cut (découpe) · loss (perte de découpe) · rec (réception) · fn (lot de farce nem) · fg (lot de farce gyoza) · cr (cuisson crispy)
+   Toutes les quantités sont en grammes ; les pièces en pcs. */
+const SS_LK = 'ss_who_v1', SS_HOUR = 3600000;
+const SS = { who:null, view:'', wt:'rec', st:'rec', ft:'nem', at:'jour', pin:'', pinFor:'', pinErr:'', date:'', adate:'', un:[], docs:{}, cfg:{}, rp:null, buy:[], hist:null, histAt:0, histBusy:false,
+  fk:'', fl:'all', openCut:null, openFor:'', draft:{}, rd:{}, gap:null, err:'', started:false, dirty:true, q:'', sig:'' };
+const ss_root = ()=>document.getElementById('ss-root');
+const ss_isAdm = ()=>!!(session && session.isAdmin);
+const ss_n = (x)=>Number(x) || 0;
+const ss_rd = (x)=>Math.round(x * 10) / 10;
+const ss_fmt = (x)=>x === null || x === undefined || isNaN(x) ? '—' : String(ss_rd(x)).replace('.', ',');
+const ss_fg = (x, u)=>x === null || x === undefined || isNaN(x) ? '—' : ss_rd(x).toLocaleString('fr-FR', { maximumFractionDigits:1 }).replace(/ | /g, ' ') + '\u00a0' + (u || 'g');
+const ss_day = ()=>SS.adate && ss_isAdm() ? SS.adate : ck_service0();
+const ss_hm = (iso)=>iso ? ck_hm(iso) : '';
+const ss_name = (code)=>code === 'admin' ? 'Admin' : ck_empName(code);
+function ss_doc(D){ const id = 'ss_' + D, o = ck_ob[id]; return o ? ck_deepMerge(JSON.parse(JSON.stringify(SS.docs[id] || {})), o.data) : (SS.docs[id] || {}); }
+function ss_cfgNow(){ const o = ck_ob['ss_cfg']; return o ? ck_deepMerge(JSON.parse(JSON.stringify(SS.cfg || {})), o.data) : (SS.cfg || {}); }
+function ss_evs(doc){ return Object.keys((doc || {}).ev || {}).map(id=>Object.assign({ id }, doc.ev[id])).filter(e=>e && !e.del).sort((a, b)=>String(a.at || '').localeCompare(String(b.at || ''))); }
+const ss_fin = (doc, P, k)=>{ const v = ((((doc || {}).fin || {})[P] || {}).f || {})[k]; return v === undefined || v === null ? null : Number(v); };
+const ss_escId = ()=>{ const t = ck_ingList().find(x=>ck_kind(x.id) === 'escalope'); return t ? t.id : ''; };
+const ss_escName = ()=>{ const t = ck_ingList().find(x=>ck_kind(x.id) === 'escalope'); return t ? t.n : ''; };
+const ss_buyG = (list)=>{ const nm = String(ss_escName()).trim().toLowerCase(); if(!nm) return 0; let t = 0; (list || []).forEach(m=>{ if(m.type !== 'Achat' || String(m.articleNom || '').trim().toLowerCase() !== nm) return; const f = stk_unitF(m.unite); t += ss_n(m.quantite) * (f || 1); }); return Math.round(t); };
+const ss_locked = (fa)=>!!fa && !ss_isAdm() && Date.now() - Date.parse(fa) > SS_HOUR;
+
+/* ---------- données en direct ---------- */
+function ss_unsub(){ SS.un.forEach(u=>{ try{ u(); }catch(e){} }); SS.un = []; }
+function ss_sync(){
+  const D = ss_day(); if(SS.date === D && SS.un.length) return;
+  ss_unsub(); SS.date = D; SS.rp = null; SS.buy = []; SS.gap = null; SS.err = '';
+  const P = ck_addDays(D, -1), ref = (d)=>CK_COL.doc('ss_' + d).onSnapshot(s=>{ SS.docs['ss_' + d] = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e));
+  SS.un.push(ref(P), ref(D));
+  SS.un.push(CK_COL.doc('ss_cfg').onSnapshot(s=>{ SS.cfg = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
+  SS.un.push(db.collection('restopro_jours').doc(D).onSnapshot(s=>{ SS.rp = s.exists ? (s.data() || {}) : null; ss_refresh(); }, e=>console.warn(e)));
+  SS.un.push(db.collection('depenses_mouvements').where('date', '==', D).onSnapshot(s=>{ SS.buy = s.docs.map(d=>d.data() || {}); ss_refresh(); }, e=>console.warn(e)));
+  ss_loadOpen(D);
+}
+async function ss_loadOpen(D){
+  if(SS.openFor === D) return; SS.openFor = D; SS.openCut = null;
+  try{
+    let L = null, cl = 0, clb = 0;
+    for(let i = 1; i <= 10; i++){ const d = ck_addDays(D, -i), s = await CK_COL.doc('ss_' + d).get(), dd = s.exists ? (s.data() || {}) : {}; if(dd.cl !== undefined && dd.cl !== null){ L = d; cl = ss_n(dd.cl); clb = ss_n(dd.clb); break; } }
+    let extra = 0;
+    if(L){ const sn = await db.collection('depenses_mouvements').where('date', '>=', L).where('date', '<', D).get(), by = {}; sn.forEach(x=>{ const m = x.data() || {}; (by[m.date] = by[m.date] || []).push(m); }); Object.keys(by).forEach(d=>{ extra += ss_buyG(by[d]) - (d === L ? clb : 0); }); }
+    if(SS.openFor === D){ SS.openCut = Math.max(0, Math.round(cl + extra)); ss_refresh(); }
+  }catch(e){ console.warn('ss open', e); if(SS.openFor === D){ SS.openCut = 0; ss_refresh(); } }
+}
+function ss_typing(){ try{ const a = document.activeElement, r = ss_root(); return !!(a && r && r.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)); }catch(e){ return false; } }
+function ss_refresh(){ SS.dirty = true; if(activeModule !== 'sopstock') return; if(ss_typing()) return; ss_render(); }
+function ss_show(){
+  try{ ck_start(); }catch(e){}
+  if(!SS.started){ SS.started = true; setInterval(()=>{ if(activeModule === 'sopstock' && ck_cfgReady && SS.dirty && !ss_typing()) ss_render(); }, 1500); }
+  if(!ss_isAdm() && !SS.who){ let w = ''; try{ w = ck_ownCode() || (!ck_isWide() ? localStorage.getItem(SS_LK) : '') || ''; }catch(e){} if(w && ck_cook(w)) { SS.who = String(w); } }
+  SS.view = SS.who && !ss_isAdm() && ss_roles(SS.who).length === 1 ? ss_roles(SS.who)[0] : ''; SS.dirty = true; ss_render();
+}
+
+/* ---------- rôles ---------- */
+const ss_isAide = (code)=>!!((ss_cfgNow().aide || {})[code]);
+function ss_roles(code){ const c = ck_cook(code) || {}, r = []; if(ss_isAide(code)) r.push('aide'); if(c.poste === 'Wok') r.push('wok'); if(c.poste === 'Sushi') r.push('sushi'); return r; }
+const ss_roleLab = { aide:'Découpe poulet', wok:'Poulet · Wok', sushi:'Poulet · Sushi' };
+function ss_login(code){ SS.err = ''; SS.who = String(code); SS.pin = ''; SS.pinErr = ''; try{ if(!ck_isWide() && !ss_isAdm()) localStorage.setItem(SS_LK, SS.who); }catch(e){} const r = ss_roles(code); SS.view = r.length === 1 ? r[0] : 'home'; ss_render(); }
+function ss_logout(){ SS.err = ''; SS.gap = null; if(ss_isAdm()){ SS.who = null; SS.view = 'adm'; } else if(ck_ownCode() && String(SS.who) === ck_ownCode()){ SS.who = null; SS.view = ''; try{ showModule('home'); }catch(e){} return; } else { SS.who = null; SS.view = 'gate'; try{ localStorage.removeItem(SS_LK); }catch(e){} } ss_render(); }
+function ss_pick(code){ if(ss_isAdm()){ ss_login(code); return; } SS.pinFor = String(code); SS.pin = ''; SS.pinErr = ''; SS.view = 'pin'; ss_render(); }
+function ss_key(k){
+  if(SS.pin.length >= 4 && k !== 'del') return; if(k === 'del') SS.pin = SS.pin.slice(0, -1); else SS.pin += k; SS.pinErr = ''; ss_render();
+  if(SS.pin.length === 4) setTimeout(()=>{ const c = ck_cook(SS.pinFor); if(c && c.pin && c.pin === SS.pin) ss_login(SS.pinFor); else { SS.pin = ''; SS.pinErr = c && !c.pin ? 'Aucun code défini pour vous. Voyez l’administrateur.' : 'Code incorrect. Réessayez.'; ss_render(); } }, 120);
+}
+
+/* ---------- saisie automatique : on quitte la case → c’est enregistré ---------- */
+function ss_ifld(key, val, unit, fa, o){
+  o = o || {}; const has = val !== null && val !== undefined && val !== '', lk = ss_locked(fa);
+  return `<div class="ss-fld ${has ? 'done' : ''} ${lk ? 'lk' : ''}"><input type="text" inputmode="decimal" autocomplete="off" data-k="${esc(key)}" value="${has ? esc(ss_fmt(val)) : ''}" placeholder="0" ${lk ? 'readonly' : ''} onfocus="this.select()" onblur="ss_blur(this)"><span class="u">${esc(unit)}</span></div>`;
+}
+function ss_blur(el){
+  const k = String(el.getAttribute('data-k') || '').split('|'); if(el.readOnly) return;
+  const raw = String(el.value || '').trim(), v = raw === '' ? null : ck_num(raw); if(raw !== '' && (v === null || v < 0)){ el.value = ''; return; }
+  const D = SS.date, doc = ss_doc(D), now = ck_nowIso(), who = SS.who || '', byN = ss_name(who);
+  if(k[0] === 'ev'){
+    const id = k[1], f = k[2], e = (doc.ev || {})[id] || {}, old = e.f && e.f[f] !== undefined ? e.f[f] : null;
+    if(old === v || (old === null && v === null)) return;
+    if(e.fa && e.fa[f] && ss_locked(e.fa[f])){ el.value = old === null ? '' : ss_fmt(old); return; }
+    const d = SS.draft[id] || {}, ev = { f:{ [f]:v } };
+    if(!e.t){ ev.t = d.t || 'x'; ev.p = d.p || ''; ev.by = String(who); ev.byN = byN; ev.at = now; }
+    if(!(e.fa && e.fa[f])) ev.fa = { [f]:now };
+    if(old !== null) ev.h = { [Date.now()]:{ k:f, o:old, n:v === null ? '' : v, w:byN, a:now } };
+    ck_write('ss_' + D, { ssdate:D, ev:{ [id]:ev } });
+    ss_lotHook(id, f, v);
+  } else if(k[0] === 'fin'){
+    const P = k[1], f = k[2], fo = (doc.fin || {})[P] || {}, old = fo.f && fo.f[f] !== undefined ? fo.f[f] : null;
+    if(old === v) return;
+    if(fo.fa && fo.fa[f] && ss_locked(fo.fa[f])){ el.value = old === null ? '' : ss_fmt(old); return; }
+    const o = { f:{ [f]:v }, by:String(who), byN }; if(!(fo.fa && fo.fa[f])) o.fa = { [f]:now }; if(old !== null) o.h = { [Date.now()]:{ k:f, o:old, n:v === null ? '' : v, w:byN, a:now } };
+    ck_write('ss_' + D, { ssdate:D, fin:{ [P]:o } });
+  }
+  el.parentNode.classList.toggle('done', v !== null);
+  SS.dirty = true; setTimeout(()=>{ if(!ss_typing()) ss_render(); }, 450);
+}
+function ss_lotHook(id, f, v){   // numéro de lot : créé tout seul dès que les cases obligatoires sont remplies
+  const D = SS.date, doc = ss_doc(D), e = (doc.ev || {})[id]; if(!e || e.no || e.del) return;
+  const fv = e.f || {}, ok = e.t === 'fn' ? ss_n(fv.u) > 0 && ss_n(fv.f) > 0 && ss_n(fv.n) > 0 : e.t === 'fg' ? ss_n(fv.u) > 0 && ss_n(fv.f) > 0 : e.t === 'cr' ? ss_n(fv.c) > 0 : false; if(!ok) return;
+  const pf = e.t === 'fn' ? 'N' : e.t === 'fg' ? 'G' : 'C', mmdd = D.slice(5, 7) + D.slice(8, 10);
+  let mx = 0; Object.keys(doc.ev || {}).forEach(k=>{ const o = doc.ev[k]; if(o && o.t === e.t && o.no){ const m = /-(\d+)$/.exec(o.no); if(m) mx = Math.max(mx, Number(m[1])); } });
+  ck_write('ss_' + D, { ssdate:D, ev:{ [id]:{ no:pf + '-' + mmdd + '-' + String(mx + 1).padStart(2, '0'), lat:ck_nowIso() } } });
+}
+function ss_cancel(id){ if(!confirm('Annuler cet enregistrement ? Le numéro ne sera pas réutilisé.')) return; ck_write('ss_' + SS.date, { ssdate:SS.date, ev:{ [id]:{ del:true, delBy:ss_name(SS.who), delAt:ck_nowIso() } } }); SS.draft = {}; ss_render(); }
+function ss_newDraft(type, p){ const id = type + '_' + Date.now().toString(36); SS.draft[type] = { id, t:type, p:p || '' }; SS.draft[id] = SS.draft[type]; return id; }
+function ss_curDraft(type, p){ const d = SS.draft[type]; if(d){ const e = ((ss_doc(SS.date).ev || {})[d.id]); if(!(e && (e.no || e.ok || e.del))) return d.id; } return ss_newDraft(type, p); }
+
+/* ---------- le calcul (fonction pure : un jour, ses ventes, la veille) ---------- */
+function ss_fifo(lots, sales, open){
+  const L = (open > 0 ? [{ id:'Veille', t:-1, q:open, left:open, sold:0, loss:0 }] : []).concat(lots.map(l=>({ id:l.id, t:l.t, q:l.q, left:l.q, sold:0, loss:0, f:l.f, u:l.u }))).sort((a, b)=>a.t - b.t); let short = 0;
+  sales.slice().sort((a, b)=>a.t - b.t).forEach(s=>{ let r = s.q;
+    [true, false].forEach(strict=>{ L.forEach(l=>{ if(r <= 0 || l.left <= 0) return; if(strict && l.t > s.t) return; const x = Math.min(r, l.left); l.left -= x; l.sold += x; r -= x; }); });
+    if(r > 0) short += r; });
+  return { L, short };
+}
+function ss_fifoLoss(L, q){ let r = q; L.forEach(l=>{ if(r <= 0 || l.left <= 0) return; const x = Math.min(r, l.left); l.left -= x; l.loss += x; r -= x; }); return r; }
+function ss_calc(D, doc, prev, rp, buy, openCut){
+  const ev = ss_evs(doc), R = { D };
+  const cuts = ev.filter(e=>e.t === 'cut' && e.ok), loss = ev.filter(e=>e.t === 'loss'), recs = ev.filter(e=>e.t === 'rec' && e.ok);
+  const sum = (l, k)=>l.reduce((a, e)=>a + ss_n((e.f || {})[k]), 0);
+  const cW = sum(cuts, 'w'), cH = sum(cuts, 'h'), cS = sum(cuts, 's'), lossQ = sum(loss, 'q'), bg = ss_buyG(buy);
+  R.cut = { buy:bg, open:openCut, w:cW, h:cH, s:cS, tot:cW + cH + cS, loss:lossQ, lossPct:bg > 0 ? lossQ / bg * 100 : null, avail:openCut === null || openCut === undefined ? null : Math.round(openCut + bg - (cW + cH + cS) - lossQ), n:cuts.length };
+  const recOf = (P)=>recs.filter(r=>r.p === P), pend = (P, k)=>cuts.filter(c=>!recs.some(r=>r.cut === c.id && r.p === P)).reduce((a, c)=>a + ss_n((c.f || {})[k]), 0);
+  const tr = (P, k)=>recOf(P).reduce((a, r)=>a + Math.max(0, ss_n((r.pr || {})[k]) - ss_n((r.f || {})[k])), 0), su = (P, k)=>recOf(P).reduce((a, r)=>a + Math.max(0, ss_n((r.f || {})[k]) - ss_n((r.pr || {})[k])), 0);
+  const gOf = (P, k)=>recOf(P).reduce((a, r)=>a + ss_n((r.f || {})[k]), 0);
+  /* ventes : chaque ligne de ticket est lue avec la fiche du plat (poulet wok, crispy, pièces de nem, pièces de gyoza) ; le plat choisi dans une formule est lu sur la ligne attachée du ticket */
+  const nemS = [], gyoS = [], crS = [], ctl = { plats:{}, nofiche:{}, noChoice:0 }; let nemQ = 0, gyoQ = 0, wokG = 0;
+  const addT = (k, t, q, tm)=>{ const o = ctl.plats[k] || (ctl.plats[k] = { q:0, wok:0, crispy:0, nem:0, gyo:0 }); o.q += q; ['wok', 'crispy', 'nem', 'gyo'].forEach(x=>{ o[x] += t[x] * q; });
+    wokG += t.wok * q; if(t.nem > 0){ nemS.push({ t:tm, q:t.nem * q }); nemQ += t.nem * q; } if(t.gyo > 0){ gyoS.push({ t:tm, q:t.gyo * q }); gyoQ += t.gyo * q; } if(t.crispy > 0) crS.push({ t:tm, q:t.crispy * q }); };
+  ((rp && rp.tickets) || []).forEach(tk=>{
+    let tm = stk_tkMs(D, tk); if(isNaN(tm)) tm = 1e15; const lines = Array.isArray(tk.l) ? tk.l : [], isNote = (l)=>l.p && String(l.p) !== String(l.i), notes = {};
+    lines.filter(isNote).forEach(l=>{ (notes[String(l.p)] = notes[String(l.p)] || []).push(l); });
+    lines.filter(l=>!isNote(l)).forEach(l=>{
+      const k = fi_key(l.n), q = ss_n(l.q); if(!k || !q) return; const fc = ss_fiches()[k], v = ss_fv(k, D);
+      if(!v){ if(!(fc && fc.none) && !fi_isDrink(k)) ctl.nofiche[k] = (ctl.nofiche[k] || 0) + q; return; }
+      addT(k, ss_tot(k, D, 0), q, tm);
+      if(v.ch && v.ch.length){
+        const hits = []; (notes[String(l.i)] || []).forEach(n=>{ const nk = fi_key(n.n), o = v.ch.find(x=>x === nk) || v.ch.find(x=>nk.includes(x) || x.includes(nk)); if(o) hits.push({ k:o, q:ss_n(n.q) || 1 }); });
+        if(!hits.length) ctl.noChoice += q; else if(hits.length === 1) addT(hits[0].k, ss_tot(hits[0].k, D, 0), q, tm); else hits.forEach(h=>addT(h.k, ss_tot(h.k, D, 0), h.q, tm));
+      }
+    });
+  });
+  wokG = Math.round(wokG); const crG = Math.round(crS.reduce((a, s)=>a + s.q, 0)); R.ctl = ctl;
+  const fnL = ev.filter(e=>e.t === 'fn' && e.no), fgL = ev.filter(e=>e.t === 'fg' && e.no), crL = ev.filter(e=>e.t === 'cr' && e.no);
+  /* Wok : poulet wok */
+  const oW = ss_fin(prev, 'Wok', 'r_wok') || 0, rW = gOf('Wok', 'w'), pW = ss_fin(doc, 'Wok', 'p_wok') || 0, dW = ss_fin(doc, 'Wok', 'r_wok');
+  const thW = oW + rW - wokG - pW; R.wok = { open:oW, rec:rW, sold:wokG, perte:pW, theo:thW, decl:dW, ecart:dW === null ? null : dW - thW, transfer:tr('Wok', 'w'), surplus:su('Wok', 'w'), transit:pend('Wok', 'w') };
+  /* poulet à hacher */
+  const uN = fnL.reduce((a, e)=>a + ss_n(e.f.u), 0), uG = fgL.reduce((a, e)=>a + ss_n(e.f.u), 0), oH = ss_fin(prev, 'Wok', 'r_hac') || 0, rH = gOf('Wok', 'h'), pH = ss_fin(doc, 'Wok', 'p_hac') || 0, dH = ss_fin(doc, 'Wok', 'r_hac');
+  const thH = oH + rH - uN - uG - pH; R.hac = { open:oH, rec:rH, usedN:uN, usedG:uG, perte:pH, theo:thH, decl:dH, ecart:dH === null ? null : dH - thH, transfer:tr('Wok', 'h'), surplus:su('Wok', 'h'), transit:pend('Wok', 'h') };
+  /* lots de nems, du plus ancien au plus récent */
+  const oP = ss_fin(prev, 'Wok', 'nem_pcs') || 0, fo = ss_fifo(fnL.map(e=>({ id:e.no, t:Date.parse(e.lat || e.at), q:ss_n(e.f.n), f:ss_n(e.f.f), u:ss_n(e.f.u) })), nemS, oP), pP = ss_fin(doc, 'Wok', 'p_nem') || 0;
+  ss_fifoLoss(fo.L, pP); const thP = fo.L.reduce((a, l)=>a + l.left, 0), dP = ss_fin(doc, 'Wok', 'nem_pcs');
+  R.nem = { lots:fo.L, open:oP, made:fnL.reduce((a, e)=>a + ss_n(e.f.n), 0), sold:nemQ, perte:pP, theo:thP, decl:dP, ecart:dP === null ? null : dP - thP, short:fo.short };
+  /* gyoza : farce utilisée = farce faite − restante − perte, ÷ gyoza vendus */
+  const oG = ss_fin(prev, 'Wok', 'r_fg') || 0, fG = fgL.reduce((a, e)=>a + ss_n(e.f.f), 0), rG = ss_fin(doc, 'Wok', 'r_fg'), pG = ss_fin(doc, 'Wok', 'p_fg') || 0, usedG = rG === null ? null : oG + fG - rG - pG;
+  R.gyo = { lots:fgL, open:oG, made:fG, rest:rG, perte:pG, used:usedG, sold:gyoQ, gpp:usedG !== null && gyoQ > 0 && usedG > 0 ? usedG / gyoQ : null };
+  /* farce de nem : bilan global */
+  const oF = ss_fin(prev, 'Wok', 'r_fn') || 0; R.fn = { open:oF, made:fnL.reduce((a, e)=>a + ss_n(e.f.f), 0), perte:ss_fin(doc, 'Wok', 'p_fn') || 0, rest:ss_fin(doc, 'Wok', 'r_fn') };
+  /* sushi : cru, crispy */
+  const oC = ss_fin(prev, 'Sushi', 'r_cru') || 0, rC = gOf('Sushi', 's'), restC = ss_fin(doc, 'Sushi', 'r_cru'), pC = ss_fin(doc, 'Sushi', 'p_cru') || 0, usedC = restC === null ? null : oC + rC - restC - pC;
+  const cobt = crL.reduce((a, e)=>a + ss_n(e.f.c), 0), cf = ss_fifo(crL.map(e=>({ id:e.no, t:Date.parse(e.lat || e.at), q:ss_n(e.f.c) })), crS, 0), jete = ss_fin(doc, 'Sushi', 'c_rest');
+  const thCr = cobt - crG; R.sushi = { open:oC, rec:rC, perte:pC, rest:restC, used:usedC, crispy:cobt, rend:usedC !== null && usedC > 0 && cobt > 0 ? cobt / usedC * 100 : null, sold:crG, lots:cf.L, short:cf.short, jete, jetePct:jete !== null && cobt > 0 ? jete / cobt * 100 : null, theo:thCr, ecart:jete === null ? null : jete - thCr, transfer:tr('Sushi', 's'), surplus:su('Sushi', 's'), transit:pend('Sushi', 's') };
+  R.noSales = !rp;
+  return R;
+}
+function ss_today(){ return ss_calc(SS.date, ss_doc(SS.date), ss_doc(ck_addDays(SS.date, -1)), SS.rp, SS.buy, SS.openCut); }
+
+/* ---------- habillage ---------- */
+function ss_top(title, sub, back){
+  const c = SS.who ? ss_name(SS.who) : 'Admin';
+  return `<div class="ss-hd"><div class="ss-av ${SS.who === 'admin' || !SS.who ? 'ad' : ''}">${esc(String(c).charAt(0).toUpperCase())}</div><div class="ss-grow"><div class="ss-ttl">${esc(title)}</div><div class="ss-sub">${esc(sub || '')}</div></div>${back ? `<button class="ss-bt" onclick="${back}">‹ Retour</button>` : ''}<button class="ss-bt" onclick="ss_logout()">${ss_isAdm() ? '‹ Admin' : '⏏'}</button></div>`;
+}
+function ss_ban(){
+  let h = ''; const n = Object.keys(ck_ob).length;
+  if(n) h += ck_obFail ? `<div class="ss-ban er">⚠ ${n} saisie(s) NON enregistrée(s) sur le serveur (connexion ou droits). Elles restent sur cet appareil et repartent toutes seules ; ne ferme pas l’application avant la disparition de ce message.</div>` : '';
+  if(SS.err) h += `<div class="ss-ban er">${esc(SS.err)}</div>`;
+  return h;
+}
+function ss_seg(items, cur, fn){ return `<div class="ss-seg">${items.map(i=>`<button class="${i[0] === cur ? 'on' : ''}" onclick="${fn}(${ck_a(i[0])})">${esc(i[1])}</button>`).join('')}</div>`; }
+const ss_row = (lab, key, val, unit, fa)=>`<div class="ss-row"><span class="ss-lab">${esc(lab)}</span>${ss_ifld(key, val, unit, fa)}</div>`;
+const ss_fval = (e, f)=>e && e.f && e.f[f] !== undefined ? e.f[f] : null;
+const ss_ffa = (e, f)=>e && e.fa ? e.fa[f] : '';
+
+function ss_render(){
+  const r = ss_root(); if(!r) return; SS.dirty = false;
+  if(!ck_cfgReady){ r.innerHTML = '<div class="ss-empty">Chargement…</div>'; return; }
+  ss_sync();
+  let h;
+  if(!ss_isAdm() && !SS.who) h = SS.view === 'pin' && SS.pinFor ? ss_pinHtml() : ss_gate();
+  else if(ss_isAdm() && !SS.who) h = ss_adminHtml();
+  else if(SS.view === 'aide') h = ss_aideHtml();
+  else if(SS.view === 'wok') h = ss_wokHtml();
+  else if(SS.view === 'sushi') h = ss_sushiHtml();
+  else h = ss_homeHtml();
+  r.innerHTML = h;
+}
+function ss_gate(){
+  const l = ck_cooks().filter(c=>ss_roles(c.code).length);
+  return `<div class="ss-hd"><div class="ss-grow"><div class="ss-ttl">SOP Stock cuisine</div><div class="ss-sub">Qui êtes-vous ?</div></div><button class="ss-bt" onclick="try{showModule('home')}catch(e){}">‹ Accueil</button></div>` + ss_ban()
+    + (l.length ? `<div class="ss-names">${l.map(c=>`<button class="ss-name" onclick="ss_pick(${ck_a(c.code)})"><span class="ss-av">${esc(c.name.charAt(0).toUpperCase())}</span><span>${esc(c.name)}<small>${esc(ss_roles(c.code).map(x=>ss_roleLab[x]).join(' · '))}</small></span></button>`).join('')}</div>` : '<div class="ss-empty">Aucun poste n’est encore attribué. L’administrateur règle les rôles dans « Réglages ».</div>');
+}
+function ss_pinHtml(){
+  const c = ck_cook(SS.pinFor) || { name:ck_empName(SS.pinFor) }, kp = ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(k=>`<button onclick="ss_key('${k}')">${k}</button>`).join('') + `<button disabled style="visibility:hidden"></button><button onclick="ss_key('0')">0</button><button onclick="ss_key('del')">⌫</button>`;
+  return `<div class="ss-hd"><button class="ss-bt" onclick="SS.view='gate';ss_render()">‹ Changer de nom</button></div><div style="text-align:center"><div class="ss-av" style="margin:0 auto 8px;width:60px;height:60px;font-size:24px">${esc(c.name.charAt(0).toUpperCase())}</div><div class="ss-ttl">Bonjour ${esc(c.name)}</div><div class="ss-sub">Tapez votre code</div></div>
+    <div class="ss-dots">${[0, 1, 2, 3].map(i=>`<i class="${i < SS.pin.length ? 'f' : ''}"></i>`).join('')}</div><div class="ss-err">${esc(SS.pinErr)}</div><div class="ss-kp">${kp}</div>`;
+}
+function ss_homeHtml(){
+  const rs = ss_isAdm() ? ['aide', 'wok', 'sushi'] : ss_roles(SS.who);
+  return ss_top('SOP Stock cuisine', 'Poulet · ' + ck_frDate(SS.date), ss_isAdm() ? '' : '') + ss_ban() + (rs.length ? rs.map(x=>`<button class="ss-name" style="width:100%;margin-bottom:8px" onclick="SS.view='${x}';ss_render()"><span class="ss-av">${x === 'aide' ? '🔪' : x === 'wok' ? '🥘' : '🍣'}</span><span>${esc(ss_roleLab[x])}</span></button>`).join('') : '<div class="ss-empty">Aucun poste ne vous est attribué. Voyez l’administrateur.</div>');
+}
+
+/* ---------- aide cuisinier : découpe ---------- */
+function ss_aideHtml(){
+  const R = ss_today(), c = R.cut, doc = ss_doc(SS.date), done = ss_evs(doc).filter(e=>e.t === 'cut' && e.ok), id = SS.gap ? SS.gap.id : ss_curDraft('cut'), e = (doc.ev || {})[id] || {}, f = e.f || {};
+  const sum = ss_n(f.w) + ss_n(f.h) + ss_n(f.s), av = c.avail;
+  let h = ss_top('Découpe · Poulet', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban();
+  h += `<div class="ss-card"><div class="ss-kv f"><span>Acheté aujourd’hui</span><span>${ss_fg(c.buy)}</span></div><div class="ss-kv"><span>Déjà découpé</span><span>${ss_fg(c.tot)}</span></div><div class="ss-kv"><span>Reste à découper</span><span>${av === null ? '…' : ss_fg(Math.max(0, av))}</span></div></div>`;
+  done.forEach(d=>{ h += `<div class="ss-card" style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>Découpe de ${esc(ss_hm(d.at))}</b><span class="ss-chip c-g">validée</span></div><div class="ss-note" style="margin:6px 0 0">Wok ${ss_fg(d.f.w)} · À hacher ${ss_fg(d.f.h)} · Sushi ${ss_fg(d.f.s)}</div></div>`; });
+  if(SS.gap){ h += `<div class="ss-card" style="border-color:#8A6B1C"><div class="ss-sh"><span class="ss-dot" style="background:#FFCB66"></span><b>Il manque ${ss_fg(SS.gap.rem)}</b></div><div class="ss-note">Tu as découpé ${ss_fg(SS.gap.sum)} sur ${ss_fg(SS.gap.av)} à découper. Que faire de la différence ?</div><button class="ss-cta red" style="margin-top:6px" onclick="ss_gapDo('loss')">Perte de découpe</button><button class="ss-cta alt" onclick="ss_gapDo('rest')">Reste à découper</button></div>`; }
+  else {
+    h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Nouvelle découpe</b></div>`
+      + ss_row('Partie chaude · wok', `ev|${id}|w`, ss_fval(e, 'w'), 'g', ss_ffa(e, 'w')) + ss_row('Partie chaude · à hacher', `ev|${id}|h`, ss_fval(e, 'h'), 'g', ss_ffa(e, 'h')) + ss_row('Partie sushi', `ev|${id}|s`, ss_fval(e, 's'), 'g', ss_ffa(e, 's'))
+      + `<div class="ss-res rs-i"><span>Total découpé</span><span>${ss_fg(sum)}</span></div>${SS.err ? '' : ''}<button class="ss-cta" onclick="ss_cutOk(${ck_a(id)})">✓ Valider la découpe</button></div>`;
+  }
+  return h;
+}
+function ss_cutOk(id){
+  ss_syncInputs(); const doc = ss_doc(SS.date), e = (doc.ev || {})[id] || {}, f = e.f || {}, sum = ss_n(f.w) + ss_n(f.h) + ss_n(f.s), av = ss_today().cut.avail;
+  if(!(sum > 0)){ SS.err = 'Saisis au moins une partie.'; return ss_render(); }
+  if(av !== null && sum > av + 0.5){ SS.err = 'La somme des parties (' + ss_fg(sum) + ') dépasse ce qui reste à découper (' + ss_fg(Math.max(0, av)) + ').'; return ss_render(); }
+  SS.err = ''; const now = ck_nowIso(), rem = av === null ? 0 : Math.round(av - sum);
+  ck_write('ss_' + SS.date, { ssdate:SS.date, ev:{ [id]:{ ok:true, at:now, f:{ av:av === null ? 0 : av } } } });
+  if(rem > 0){ ss_cl(rem); SS.gap = { id, sum, av, rem }; ss_render(); } else { ss_cl(0); SS.draft = {}; ss_render(); }
+}
+function ss_cl(left){ ck_write('ss_' + SS.date, { ssdate:SS.date, cl:Math.max(0, Math.round(left)), clb:ss_buyG(SS.buy) }); }
+function ss_gapDo(ch){
+  const g = SS.gap; if(!g) return; const now = ck_nowIso();
+  if(ch === 'loss'){ ck_write('ss_' + SS.date, { ssdate:SS.date, ev:{ ['l_' + g.id]:{ t:'loss', by:String(SS.who), byN:ss_name(SS.who), at:now, cut:g.id, f:{ q:g.rem } } } }); ss_cl(0); }
+  else ss_cl(g.rem);
+  SS.gap = null; SS.draft = {}; ss_render();
+}
+function ss_syncInputs(){ document.querySelectorAll('#ss-root input[data-k]').forEach(el=>{ if(document.activeElement === el) el.blur(); }); }
+
+/* ---------- Wok ---------- */
+function ss_wokHtml(){
+  let h = ss_top('Poulet · Wok', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['farce', 'Farce'], ['fin', 'Fin']], SS.wt, 'ss_setWt');
+  return h + (SS.wt === 'rec' ? ss_recHtml('Wok') : SS.wt === 'farce' ? ss_farceHtml() : ss_finHtml('Wok'));
+}
+const ss_setWt = (v)=>{ SS.wt = v; SS.err = ''; ss_render(); }, ss_setSt = (v)=>{ SS.st = v; SS.err = ''; ss_render(); };
+function ss_recHtml(P){
+  const doc = ss_doc(SS.date), evs = ss_evs(doc), cuts = evs.filter(e=>e.t === 'cut' && e.ok && (P === 'Wok' ? ss_n(e.f.w) > 0 || ss_n(e.f.h) > 0 : ss_n(e.f.s) > 0));
+  if(!cuts.length) return '<div class="ss-empty">Rien n’a encore été préparé par l’aide cuisinier.</div>';
+  return cuts.map(c=>{
+    const rid = 'r_' + c.id + '_' + P, r = (doc.ev || {})[rid], flds = P === 'Wok' ? [['w', 'Poulet wok'], ['h', 'Poulet à hacher']] : [['s', 'Poulet sushi (cru)']];
+    if(r && r.ok){
+      return `<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center"><span class="ss-ttl" style="font-size:16px">Réception de ${esc(ss_hm(c.at))}</span><span class="ss-chip c-g">validée ${esc(ss_hm(r.at))}</span></div>`
+        + flds.map(x=>{ const pr = ss_n((r.pr || {})[x[0]]), g = ss_n((r.f || {})[x[0]]); return `<div class="ss-kv"><span>${esc(x[1])}</span><span>${ss_fg(g)}${g !== pr ? ` <span class="ss-chip ${g < pr ? 'c-a' : 'c-b'}">${g < pr ? 'perte ' + ss_fg(pr - g) : 'en plus ' + ss_fg(g - pr)}</span>` : ''}</span></div>`; }).join('')
+        + `<div class="ss-note" style="margin:8px 0 0">${r.mode === 'w' ? 'Pesée du cuisinier' : 'Validée telle quelle'}</div></div>`;
+    }
+    const d = SS.rd[rid] || {};
+    return `<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><span class="ss-ttl" style="font-size:16px">Réception de ${esc(ss_hm(c.at))}</span><span class="ss-chip c-a">à valider</span></div>`
+      + flds.map(x=>`<div class="ss-row"><span class="ss-lab">${esc(x[1])}</span><div class="ss-fld"><input type="text" inputmode="decimal" autocomplete="off" class="${d[x[0]] !== undefined ? '' : 'pre'}" data-r="${esc(rid)}|${x[0]}" value="${esc(ss_fmt(d[x[0]] !== undefined ? d[x[0]] : ss_n(c.f[x[0]])))}" onfocus="this.select()" oninput="ss_rdIn(this)"><span class="u">g</span></div></div>`).join('')
+      + `<div class="ss-note">Valeurs préparées par l’aide cuisinier. Touche un chiffre pour saisir ta pesée.</div><button class="ss-cta" id="rb_${esc(rid)}" onclick="ss_recOk(${ck_a(c.id)},${ck_a(P)})">✓ ${Object.keys(d).length ? 'Valider ma pesée' : 'Valider tel quel'}</button></div>`;
+  }).join('');
+}
+function ss_rdIn(el){
+  const a = el.getAttribute('data-r').split('|'), rid = a[0], f = a[1]; el.classList.remove('pre'); (SS.rd[rid] = SS.rd[rid] || {})[f] = el.value;
+  const b = document.getElementById('rb_' + rid); if(b) b.textContent = '✓ Valider ma pesée';
+}
+function ss_recOk(cutId, P){
+  const doc = ss_doc(SS.date), c = (doc.ev || {})[cutId], rid = 'r_' + cutId + '_' + P, d = SS.rd[rid] || {}, flds = P === 'Wok' ? ['w', 'h'] : ['s'], f = {}, pr = {}; if(!c) return;
+  for(const k of flds){ pr[k] = ss_n((c.f || {})[k]); if(d[k] !== undefined){ const v = ck_num(d[k]); if(v === null || v < 0){ SS.err = 'Pesée invalide.'; return ss_render(); } f[k] = v; } else f[k] = pr[k]; }
+  SS.err = ''; ck_write('ss_' + SS.date, { ssdate:SS.date, ev:{ [rid]:{ t:'rec', p:P, cut:cutId, ok:true, mode:Object.keys(d).length ? 'w' : 'as', by:String(SS.who), byN:ss_name(SS.who), at:ck_nowIso(), f, pr } } });
+  delete SS.rd[rid]; ss_render();
+}
+
+/* ---------- farce ---------- */
+function ss_lotCard(e, type){
+  const f = e.f || {}, nem = type === 'fn', id = e.id, g = nem && ss_n(f.n) > 0 ? ss_n(f.f) / ss_n(f.n) : null;
+  const locked = ss_locked(((e.fa || {}).u) || ''), 
+    cancel = e.no && !locked ? `<button class="ss-bt" style="height:30px;font-size:12px" onclick="ss_cancel(${ck_a(id)})">Annuler le lot</button>` : '';
+  return `<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span class="ss-ttl" style="font-size:16px">${e.no ? 'Lot ' + esc(e.no) : 'Nouveau lot'}</span>${cancel}</div>`
+    + ss_row('Poulet haché utilisé', `ev|${id}|u`, ss_fval(e, 'u'), 'g', ss_ffa(e, 'u')) + ss_row('Farce obtenue', `ev|${id}|f`, ss_fval(e, 'f'), 'g', ss_ffa(e, 'f')) + (nem ? ss_row('Pièces de nem obtenues', `ev|${id}|n`, ss_fval(e, 'n'), 'pcs', ss_ffa(e, 'n')) : '')
+    + (e.no ? `<div class="ss-res rs-i"><span>${esc(e.no)}</span><span>${g !== null ? ss_fmt(g) + ' g par nem' : 'lot créé'}</span></div>` : `<div class="ss-note" style="margin:8px 0 0">Le lot est créé tout seul dès que les cases sont remplies.</div>`) + '</div>';
+}
+function ss_farceHtml(){
+  const doc = ss_doc(SS.date), type = SS.ft === 'nem' ? 'fn' : 'fg', evs = ss_evs(doc).filter(e=>e.t === type);
+  let h = `<div class="ss-card"><span class="ss-lab" style="margin:0">Quelle farce ?</span><div class="ss-tog"><button class="${SS.ft === 'nem' ? 'on' : ''}" onclick="SS.ft='nem';ss_render()">Nem</button><button class="${SS.ft === 'gyoza' ? 'on' : ''}" onclick="SS.ft='gyoza';ss_render()">Gyoza</button></div></div>`;
+  const dId = ss_curDraft(type), dr = (doc.ev || {})[dId];
+  evs.forEach(e=>{ if(e.id !== dId) h += ss_lotCard(e, type); });
+  h += ss_lotCard(dr ? Object.assign({ id:dId }, dr) : { id:dId, f:{}, fa:{} }, type);
+  if(dr && dr.no) h += `<button class="ss-cta alt" onclick="ss_newDraft(${ck_a(type)});ss_render()">+ Nouveau lot</button>`;
+  return h;
+}
+
+/* ---------- fin de service ---------- */
+const SS_FIN = {
+  Wok:[{ t:'1 · Pièces de nem', c:'#8FC8FF', r:[['nem_pcs', 'Pièces de nem restantes', 'pcs']] }, { t:'2 · Restant', c:'#7FE3A6', r:[['r_wok', 'Poulet wok', 'g'], ['r_hac', 'Poulet à hacher', 'g'], ['r_fn', 'Farce nem', 'g'], ['r_fg', 'Farce gyoza', 'g']] },
+    { t:'3 · Pertes', c:'#FF9A8C', r:[['p_wok', 'Poulet wok', 'g'], ['p_hac', 'Poulet à hacher', 'g'], ['p_fn', 'Farce nem', 'g'], ['p_nem', 'Pièces de nem', 'pcs'], ['p_fg', 'Farce gyoza', 'g']] }],
+  Sushi:[{ t:'1 · Restant', c:'#7FE3A6', r:[['r_cru', 'Poulet cru restant', 'g']] }, { t:'2 · Pertes', c:'#FF9A8C', r:[['p_cru', 'Perte de poulet cru', 'g']] }, { t:'3 · Crispy restant et jeté', c:'#FFCB66', r:[['c_rest', 'Crispy restant et jeté (y compris tombé)', 'g']] }]
+};
+function ss_finHtml(P){
+  const fo = (ss_doc(SS.date).fin || {})[P] || {};
+  return SS_FIN[P].map(s=>`<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:${s.c}"></span><b>${esc(s.t)}</b></div>${s.r.map(r=>ss_row(r[1], `fin|${P}|${r[0]}`, (fo.f || {})[r[0]], r[2], (fo.fa || {})[r[0]])).join('')}</div>`).join('') + '<div class="ss-note" style="padding:0 4px">Chaque case s’enregistre dès que tu passes à la suivante. Correction possible pendant 1 heure.</div>';
+}
+
+/* ---------- sushi ---------- */
+function ss_sushiHtml(){
+  let h = ss_top('Poulet · Sushi', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['cuis', 'Cuisson'], ['fin', 'Fin']], SS.st, 'ss_setSt');
+  if(SS.st === 'rec') return h + ss_recHtml('Sushi');
+  if(SS.st === 'fin') return h + ss_finHtml('Sushi');
+  const doc = ss_doc(SS.date), evs = ss_evs(doc).filter(e=>e.t === 'cr'), dId = ss_curDraft('cr'), dr = (doc.ev || {})[dId];
+  const card = (e)=>`<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span class="ss-ttl" style="font-size:16px">${e.no ? 'Lot ' + esc(e.no) : 'Nouvelle cuisson'}</span>${e.no && !ss_locked(((e.fa || {}).c) || '') ? `<button class="ss-bt" style="height:30px;font-size:12px" onclick="ss_cancel(${ck_a(e.id)})">Annuler</button>` : ''}</div>${ss_row('Crispy obtenu (poids cuit)', `ev|${e.id}|c`, ss_fval(e, 'c'), 'g', ss_ffa(e, 'c'))}${e.no ? `<div class="ss-res rs-i"><span>${esc(e.no)}</span><span>${ss_fg(ss_fval(e, 'c'))}</span></div>` : '<div class="ss-note" style="margin:8px 0 0">Pèse seulement le crispy obtenu. Le lot est créé tout seul.</div>'}</div>`;
+  evs.forEach(e=>{ if(e.id !== dId) h += card(e); }); h += card(dr ? Object.assign({ id:dId }, dr) : { id:dId, f:{}, fa:{} });
+  if(dr && dr.no) h += `<button class="ss-cta alt" onclick="ss_newDraft('cr');ss_render()">+ Nouvelle cuisson</button>`;
+  return h;
+}
+
+/* ---------- admin ---------- */
+function ss_adminHtml(){
+  const R = ss_today(), tabs = [['jour', 'Écarts'], ['jrn', 'Journal'], ['poids', 'Poids'], ['fic', 'Fiches'], ['reg', 'Réglages']];
+  let h = `<div class="ss-hd"><div class="ss-av ad">AD</div><div class="ss-grow"><div class="ss-ttl">SOP Stock cuisine</div><div class="ss-sub">Admin · poulet</div></div><button class="ss-bt" onclick="try{showModule('home')}catch(e){}">‹ Accueil</button></div>`;
+  h += `<div class="ss-card" style="padding:10px"><div style="display:flex;gap:8px;align-items:center"><button class="ss-bt" onclick="ss_dd(-1)">‹</button><input type="date" class="ss-inp" value="${esc(SS.date)}" onchange="ss_setD(this.value)"><button class="ss-bt" onclick="ss_dd(1)">›</button></div><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="ss-bt" onclick="SS.who='admin';SS.view='aide';ss_render()">🔪 Aide</button><button class="ss-bt" onclick="SS.who='admin';SS.view='wok';ss_render()">🥘 Wok</button><button class="ss-bt" onclick="SS.who='admin';SS.view='sushi';ss_render()">🍣 Sushi</button></div></div>` + ss_ban() + ss_seg(tabs, SS.at, 'ss_setAt');
+  return h + (SS.at === 'jour' ? ss_admJour(R) : SS.at === 'jrn' ? ss_admJrn() : SS.at === 'poids' ? ss_admPoids() : SS.at === 'fic' ? ss_admFiches() : ss_admReg());
+}
+const ss_setAt = (v)=>{ SS.at = v; if(v === 'poids') ss_loadHist(); ss_render(); };
+function ss_setD(v){ if(ck_okDate(v)){ SS.adate = v; ss_render(); } }
+function ss_dd(n){ SS.adate = ck_addDays(SS.date, n); ss_render(); }
+const ss_pill = (e, u)=>e === null || e === undefined ? '<div class="ss-res rs-i"><span>Écart</span><span>non déclaré</span></div>' : `<div class="ss-res ${Math.abs(e) < 0.5 ? 'rs-o' : e < 0 ? 'rs-w' : 'rs-i'}"><span>Écart</span><span>${Math.abs(e) < 0.5 ? '0 ' + (u || 'g') : (e > 0 ? '+ ' : '− ') + ss_fg(Math.abs(e), u)}</span></div>`;
+const ss_kv = (a, b, f)=>`<div class="ss-kv ${f ? 'f' : ''}"><span>${a}</span><span>${b}</span></div>`;
+function ss_admJour(R){
+  const c = R.cut, w = R.wok, hc = R.hac, nm = R.nem, gy = R.gyo, su = R.sushi; let h = '';
+  const tr = w.transit + hc.transit + su.transit; if(tr > 0) h += `<div class="ss-ban wa">En transit (préparé, pas encore confirmé par le cuisinier) : ${ss_fg(tr)}</div>`;
+  if(R.noSales) h += '<div class="ss-ban wa">Aucune vente Resto Pro pour ce jour : les ventes comptent pour 0.</div>';
+  const CT = ss_admCtl(R); h += CT.top;
+  h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FFCB66"></span><b>Découpe</b></div>` + ss_kv('Acheté', ss_fg(c.buy), 1) + ss_kv('Reste de la veille', c.open === null ? '…' : ss_fg(c.open)) + ss_kv('Wok · À hacher · Sushi', ss_fg(c.w) + ' · ' + ss_fg(c.h) + ' · ' + ss_fg(c.s)) + ss_kv('Perte de découpe', ss_fg(c.loss) + (c.lossPct !== null ? ' (' + ss_fmt(c.lossPct) + ' % de l’acheté)' : '')) + ss_kv('Reste à découper', c.avail === null ? '…' : ss_fg(Math.max(0, c.avail))) + '</div>';
+  h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Wok chicken</b></div>` + ss_kv('Veille (déclaré)', ss_fg(w.open), 1) + ss_kv('Reçu', ss_fg(w.rec)) + ss_kv('Vendus Resto Pro (fiches)', '− ' + ss_fg(w.sold)) + ss_kv('Perte déclarée', '− ' + ss_fg(w.perte)) + ss_kv('Restant théorique · déclaré', ss_fg(w.theo) + ' · ' + ss_fg(w.decl)) + ss_pill(w.ecart) + (w.transfer > 0 ? ss_kv('Perte de transfert', ss_fg(w.transfer)) : '') + '</div>';
+  h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Poulet à hacher</b></div>` + ss_kv('Veille (déclaré)', ss_fg(hc.open), 1) + ss_kv('Reçu', ss_fg(hc.rec)) + ss_kv('Haché (nem ' + ss_fg(hc.usedN) + ' · gyoza ' + ss_fg(hc.usedG) + ')', '− ' + ss_fg(hc.usedN + hc.usedG)) + ss_kv('Perte déclarée', '− ' + ss_fg(hc.perte)) + ss_kv('Restant théorique · déclaré', ss_fg(hc.theo) + ' · ' + ss_fg(hc.decl)) + ss_pill(hc.ecart) + '</div>';
+  h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#8FC8FF"></span><b>Nems · lots (le plus ancien d’abord)</b></div>` + (nm.lots.length ? nm.lots.map(l=>`<div class="ss-kv f" style="flex-direction:column;gap:2px;border-top:1px solid #26302B"><span><b>${esc(l.id)}</b>${l.u ? ' · ' + ss_fmt(l.f / l.q) + ' g par nem' : ''}</span><span style="text-align:left;font-weight:400;color:#C5D0C9">${ss_fg(l.q, 'pcs')} · vendus ${ss_fg(l.sold, 'pcs')} · pertes ${ss_fg(l.loss, 'pcs')} · restant ${ss_fg(l.left, 'pcs')}</span></div>`).join('') : '<div class="ss-note">Aucun lot de nems.</div>')
+    + ss_kv('Pièces vendues (Resto Pro)', ss_fg(nm.sold, 'pcs')) + ss_kv('Restant théorique · déclaré', ss_fg(nm.theo, 'pcs') + ' · ' + ss_fg(nm.decl, 'pcs')) + ss_pill(nm.ecart, 'pcs') + (nm.short > 0 ? `<div class="ss-ban wa" style="margin-top:8px">${ss_fg(nm.short, 'pcs')} vendues sans lot correspondant : vérifie les plats réglés dans « Réglages ».</div>` : '') + '</div>';
+  h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#8FC8FF"></span><b>Gyoza</b></div>` + ss_kv('Farce faite (veille ' + ss_fg(gy.open) + ' + fabriquée ' + ss_fg(gy.made) + ')', ss_fg(gy.open + gy.made), 1) + ss_kv('Restante · perte', ss_fg(gy.rest) + ' · ' + ss_fg(gy.perte)) + ss_kv('Farce utilisée', ss_fg(gy.used)) + ss_kv('Gyoza vendus', ss_fg(gy.sold, 'pcs')) + `<div class="ss-res rs-i"><span>Mesuré</span><span>${gy.gpp === null ? '—' : ss_fmt(gy.gpp) + ' g par gyoza'}</span></div></div>`;
+  h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FFCB66"></span><b>Sushi · poulet cru et crispy</b></div>` + ss_kv('Cru initial (veille + réceptions)', ss_fg(su.open + su.rec), 1) + ss_kv('Restant · perte', ss_fg(su.rest) + ' · ' + ss_fg(su.perte)) + ss_kv('Cru utilisé', ss_fg(su.used)) + ss_kv('Crispy obtenu', ss_fg(su.crispy)) + `<div class="ss-res rs-i"><span>Rendement cuit / cru</span><span>${su.rend === null ? '—' : ss_fmt(su.rend) + ' %'}</span></div>`
+    + (su.lots.length ? su.lots.map(l=>`<div class="ss-kv"><span>${esc(l.id)}</span><span>${ss_fg(l.q)} · vendu ${ss_fg(l.sold)}</span></div>`).join('') : '') + ss_kv('Vendu (fiches × ventes)', '− ' + ss_fg(su.sold)) + ss_kv('Restant et jeté', ss_fg(su.jete) + (su.jetePct !== null ? ' (' + ss_fmt(su.jetePct) + ' % de l’obtenu)' : '')) + ss_pill(su.ecart) + '</div>';
+  return h + CT.card;
+}
+
+/* ---------- fiches techniques (nouvelle structure) ----------
+   ss_cfg.fiches[<nom normalisé>] = { n, none, v:[{ from, l:[{s,q}], inc:[{k,q}], ch:[<clé de plat>] }] }
+   s : wok (poulet wok cru, g) · crispy (poulet crispy cuit, g) · nem (pièces) · gyo (pièces) ; inc : plats inclus ; ch : plats au choix (le choix est lu sur le ticket) */
+const SS_SLOTS = [{ s:'wok', lab:'Poulet wok (cru)', u:'g' }, { s:'crispy', lab:'Poulet crispy (poids cuit)', u:'g' }, { s:'nem', lab:'Pièces de nem chicken', u:'pcs' }, { s:'gyo', lab:'Pièces de gyoza chicken', u:'pcs' }];
+const ss_fiches = ()=>ss_cfgNow().fiches || {};
+function ss_fv(k, D){
+  const f = ss_fiches()[k]; if(!f || f.none || !Array.isArray(f.v) || !f.v.length) return null; let best = null;
+  f.v.forEach(v=>{ if(v && String(v.from) <= D && (!best || String(v.from) >= String(best.from))) best = v; });
+  return best || f.v.slice().sort((a, b)=>String(a.from).localeCompare(String(b.from)))[0];
+}
+function ss_tot(k, D, depth){
+  const t = { wok:0, crispy:0, nem:0, gyo:0 }, v = ss_fv(k, D); if(!v || depth > 3) return t;
+  (v.l || []).forEach(l=>{ if(t[l.s] !== undefined) t[l.s] += ss_n(l.q); });
+  (v.inc || []).forEach(i=>{ const s = ss_tot(i.k, D, depth + 1), m = ss_n(i.q) || 1; Object.keys(t).forEach(x=>{ t[x] += s[x] * m; }); });
+  return t;
+}
+function ss_plats(){
+  const P = {}, F = ss_fiches(); Object.keys(fi_all()).forEach(k=>{ const n = (fi_all()[k] || {}).n; if(n) P[k] = n; });
+  Object.keys(F).forEach(k=>{ P[k] = F[k].n || P[k] || k; });
+  ((SS.rp && SS.rp.tickets) || []).forEach(tk=>(Array.isArray(tk.l) ? tk.l : []).forEach(l=>{ if(l.p && String(l.p) !== String(l.i)) return; const k = fi_key(l.n); if(k && !fi_isDrink(k)) P[k] = String(l.n).replace(/\s+/g, ' ').trim(); }));
+  return P;
+}
+function ss_soldKeys(){ const o = {}; ((SS.rp && SS.rp.tickets) || []).forEach(tk=>(Array.isArray(tk.l) ? tk.l : []).forEach(l=>{ if(l.p && String(l.p) !== String(l.i)) return; const k = fi_key(l.n); if(k && !fi_isDrink(k)) o[k] = (o[k] || 0) + ss_n(l.q); })); return o; }
+const ss_fstate = (k)=>{ const f = ss_fiches()[k]; return f && f.none ? 'none' : f && Array.isArray(f.v) && f.v.length ? 'ok' : 'todo'; };
+const ss_fsum = (k)=>{ const v = ss_fv(k, SS.date); if(!v) return ''; const p = []; (v.l || []).forEach(l=>{ const s = SS_SLOTS.find(x=>x.s === l.s); if(s) p.push(s.lab.replace(/ \(.*\)/, '').replace('Pièces de ', '') + ' ' + ss_fmt(l.q) + (s.u === 'g' ? ' g' : '')); }); (v.inc || []).forEach(i=>p.push('+ ' + (ss_plats()[i.k] || i.k))); if((v.ch || []).length) p.push('au choix : ' + v.ch.length); return p.join(' · '); };
+function ss_fput(k, mut){ const cur = JSON.parse(JSON.stringify(ss_fiches()[k] || { n:ss_plats()[k] || k, v:[] })); if(!Array.isArray(cur.v)) cur.v = []; mut(cur); cur.n = cur.n || ss_plats()[k] || k; cur.none = !!cur.none; ck_write('ss_cfg', { fiches:{ [k]:cur } }); SS.dirty = true; ss_render(); }
+function ss_cur(cur){ if(!cur.v.length) cur.v.push({ from:SS.date, l:[], inc:[], ch:[] }); const v = cur.v.slice().sort((a, b)=>String(a.from).localeCompare(String(b.from))).pop(); v.l = v.l || []; v.inc = v.inc || []; v.ch = v.ch || []; return v; }
+const ss_fOpen = (k)=>{ SS.fk = k; ss_render(); window.scrollTo(0, 0); };
+const ss_fFil = (v)=>{ SS.fl = v; ss_render(); };
+const ss_fAddLine = ()=>ss_fput(SS.fk, c=>{ ss_cur(c).l.push({ s:'', q:0 }); });
+const ss_fSlot = (i, s)=>ss_fput(SS.fk, c=>{ ss_cur(c).l[i].s = s; });
+const ss_fDel = (i)=>ss_fput(SS.fk, c=>{ ss_cur(c).l.splice(i, 1); });
+function ss_fQty(el, i){ const n = ck_num(el.value); ss_fput(SS.fk, c=>{ ss_cur(c).l[i].q = n === null || n < 0 ? 0 : n; }); }
+const ss_fAddInc = (k)=>{ if(k) ss_fput(SS.fk, c=>{ ss_cur(c).inc.push({ k, q:1 }); }); };
+const ss_fDelInc = (i)=>ss_fput(SS.fk, c=>{ ss_cur(c).inc.splice(i, 1); });
+function ss_fIncQ(el, i){ const n = ck_num(el.value); ss_fput(SS.fk, c=>{ ss_cur(c).inc[i].q = n === null || n <= 0 ? 1 : n; }); }
+const ss_fAddOpt = (k)=>{ if(k) ss_fput(SS.fk, c=>{ const v = ss_cur(c); if(!v.ch.includes(k)) v.ch.push(k); }); };
+const ss_fDelOpt = (i)=>ss_fput(SS.fk, c=>{ ss_cur(c).ch.splice(i, 1); });
+const ss_fDate = (d)=>{ if(ck_okDate(d)) ss_fput(SS.fk, c=>{ ss_cur(c).from = d; }); };
+const ss_fNew = ()=>ss_fput(SS.fk, c=>{ const v = JSON.parse(JSON.stringify(ss_cur(c))); v.from = ck_ymd(new Date()); c.v = c.v.filter(x=>String(x.from) !== v.from); c.v.push(v); });
+const ss_fNone = (on)=>ss_fput(SS.fk, c=>{ c.none = !!on; });
+function ss_fCopy(k2){ if(!k2) return; const src = ss_fv(k2, SS.date); if(!src) return; ss_fput(SS.fk, c=>{ const v = ss_cur(c); v.l = JSON.parse(JSON.stringify(src.l || [])); v.inc = JSON.parse(JSON.stringify(src.inc || [])); v.ch = JSON.parse(JSON.stringify(src.ch || [])); c.none = false; }); }
+function ss_fNewName(){ const n = String(SS.q || '').replace(/\s+/g, ' ').trim(); if(!n) return; const k = fi_key(n); ss_fput(k, c=>{ c.n = n; }); SS.fk = k; SS.q = ''; ss_render(); }
+const ss_selOpts = (list, ph)=>`<option value="">${esc(ph)}</option>` + list.map(x=>`<option value="${esc(x[0])}">${esc(x[1])}</option>`).join('');
+function ss_admFiches(){
+  const P = ss_plats(), sold = ss_soldKeys();
+  if(SS.fk) return ss_fEdit(SS.fk, P);
+  const q = String(SS.q || '').trim().toLowerCase(), fl = SS.fl || 'all';
+  const todo = Object.keys(sold).filter(k=>ss_fstate(k) === 'todo'), cnt = { ok:0, todo:0, none:0 }; Object.keys(P).forEach(k=>{ cnt[ss_fstate(k)]++; });
+  let ks = Object.keys(P).filter(k=>(fl === 'all' || ss_fstate(k) === fl || (fl === 'todo' && false)) && (!q || P[k].toLowerCase().includes(q))); if(!q && fl === 'all') ks = ks.filter(k=>ss_fstate(k) !== 'none'); ks.sort((a, b)=>P[a].localeCompare(P[b], 'fr'));
+  const chip = (v, lab, n)=>`<button class="ss-chip ${fl === v ? 'c-n' : 'c-n'}" style="border:none;${fl === v ? 'background:#F2F5F3;color:#0F1412;' : ''}" onclick="ss_fFil('${v}')">${lab}${n === undefined ? '' : ' · ' + n}</button>`;
+  let h = todo.length ? `<div class="ss-card" style="border-color:#8A6B1C;background:#2A2410"><b style="color:#FFCB66">${todo.length} plat(s) vendu(s) ce jour sans fiche</b><div class="ss-note" style="margin:4px 0 0">${esc(todo.slice(0, 5).map(k=>P[k]).join(' · '))}${todo.length > 5 ? '…' : ''}</div></div>` : '';
+  h += `<input class="ss-inp" style="margin-bottom:10px" placeholder="Chercher un plat…" value="${esc(SS.q)}" oninput="SS.q=this.value;clearTimeout(SS.qt);SS.qt=setTimeout(ss_render,350)" onfocus="var v=this.value;this.value='';this.value=v">`;
+  h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chip('all', 'Tous')}${chip('todo', 'À faire', cnt.todo)}${chip('ok', 'Faites', cnt.ok)}${chip('none', 'Rien à suivre', cnt.none)}</div>`;
+  const stl = { ok:['c-g', 'fiche faite'], todo:['c-a', 'à faire'], none:['c-n', 'rien à suivre'] };
+  h += `<div class="ss-card" style="padding:4px 14px">${ks.length ? ks.slice(0, 60).map((k, i)=>`<div class="ss-kv ${i ? '' : 'f'}" style="align-items:center;cursor:pointer" onclick="ss_fOpen(${ck_a(k)})"><span><b style="color:#F2F5F3;font-weight:600">${esc(P[k])}</b><small style="display:block;color:#A9B5AE;font-size:12px">${esc(ss_fstate(k) === 'ok' ? ss_fsum(k) : sold[k] ? 'Vendu ce jour : ' + ss_fmt(sold[k]) : '')}</small></span><span class="ss-chip ${stl[ss_fstate(k)][0]}">${stl[ss_fstate(k)][1]}</span></div>`).join('') : '<div class="ss-note" style="margin:10px 0">Aucun plat.</div>'}</div>`;
+  if(q && !Object.keys(P).some(k=>P[k].toLowerCase() === q)) h += `<button class="ss-cta alt" onclick="ss_fNewName()">+ Créer la fiche « ${esc(SS.q.trim())} »</button>`;
+  return h;
+}
+function ss_fEdit(k, P){
+  const f = ss_fiches()[k] || {}, v = ss_fv(k, SS.date) || (Array.isArray(f.v) && f.v.length ? f.v[0] : { from:SS.date, l:[], inc:[], ch:[] }), others = Object.keys(P).filter(x=>x !== k && ss_fstate(x) === 'ok').sort((a, b)=>P[a].localeCompare(P[b], 'fr')).map(x=>[x, P[x]]);
+  const sorted = Array.isArray(f.v) ? f.v.slice().sort((a, b)=>String(a.from).localeCompare(String(b.from))) : [], cv = sorted.length ? sorted[sorted.length - 1] : v;
+  let h = `<div class="ss-hd"><button class="ss-bt" onclick="SS.fk='';ss_render()">‹ Fiches</button><div class="ss-grow"><div class="ss-ttl">${esc(P[k] || k)}</div><div class="ss-sub">${f.none ? 'Rien à suivre' : sorted.length ? 'Fiche en vigueur depuis le ' + esc(ck_frDate(cv.from)) : 'Nouvelle fiche'}</div></div></div>`;
+  if(f.none) return h + `<div class="ss-card"><div class="ss-note">Ce plat ne contient aucun ingrédient suivi.</div><button class="ss-cta alt" onclick="ss_fNone(false)">Remettre à faire</button></div>`;
+  h += `<div class="ss-card"><span class="ss-lab">Date d'entrée en vigueur</span><input type="date" class="ss-inp" value="${esc(cv.from)}" onchange="ss_fDate(this.value)">${sorted.length ? `<button class="ss-cta alt" style="height:44px;margin-top:10px;font-size:14px" onclick="ss_fNew()">+ Nouvelle version à partir d'aujourd'hui</button>` : ''}</div>`;
+  h += (cv.l || []).map((l, i)=>`<div class="ss-card" style="background:#0B100E"><span class="ss-lab">Ingrédient · étape</span><select class="ss-inp" style="margin-bottom:8px" onchange="ss_fSlot(${i},this.value)"><option value="">Choisir…</option>${SS_SLOTS.map(s=>`<option value="${s.s}" ${s.s === l.s ? 'selected' : ''}>${esc(s.lab)}</option>`).join('')}</select><span class="ss-lab">Quantité par plat</span>${ss_fq(i, l)}<div style="text-align:right;margin-top:8px"><button class="ss-bt" style="color:#FF9A8C;height:32px" onclick="ss_fDel(${i})">Supprimer la ligne</button></div></div>`).join('');
+  h += `<button class="ss-cta alt" style="margin-top:0;height:48px;border-style:dashed;color:#9FE5BD" onclick="ss_fAddLine()">+ Ajouter une ligne</button>`;
+  h += `<div class="ss-card" style="margin-top:10px"><div class="ss-sh"><span class="ss-dot" style="background:#8FC8FF"></span><b>Plats inclus (toujours comptés)</b></div>${(cv.inc || []).map((x, i)=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><div class="ss-grow" style="font-weight:600">${esc(P[x.k] || x.k)}</div><span class="ss-sub">×</span><input class="ss-pc" inputmode="decimal" value="${esc(ss_fmt(x.q))}" onblur="ss_fIncQ(this,${i})"><button class="ss-bt" style="color:#FF9A8C" onclick="ss_fDelInc(${i})">✕</button></div>`).join('')}<select class="ss-inp" onchange="ss_fAddInc(this.value)">${ss_selOpts(others, '+ Ajouter un plat inclus')}</select></div>`;
+  h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FFCB66"></span><b>Plat au choix (formule)</b></div><div class="ss-note">Le plat choisi par le client est lu sur la ligne du ticket Resto Pro. Indique ici les options possibles.</div>${(cv.ch || []).map((x, i)=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><div class="ss-grow" style="font-weight:600">Option ${String.fromCharCode(65 + i)} · ${esc(P[x] || x)}</div><button class="ss-bt" style="color:#FF9A8C" onclick="ss_fDelOpt(${i})">✕</button></div>`).join('')}<select class="ss-inp" onchange="ss_fAddOpt(this.value)">${ss_selOpts(others, '+ Ajouter une option')}</select></div>`;
+  h += `<select class="ss-inp" style="margin-bottom:10px" onchange="ss_fCopy(this.value)">${ss_selOpts(others, 'Copier une autre fiche…')}</select><button class="ss-cta alt" style="height:44px;font-size:14px" onclick="ss_fNone(true)">Ce plat : rien à suivre</button><div class="ss-note" style="margin-top:10px">Chaque case s'enregistre dès que tu la quittes.</div>`;
+  return h;
+}
+const ss_fq = (i, l)=>{ const s = SS_SLOTS.find(x=>x.s === l.s), u = s ? s.u : 'g'; return `<div class="ss-fld ${ss_n(l.q) > 0 ? 'done' : ''}"><input type="text" inputmode="decimal" autocomplete="off" value="${ss_n(l.q) > 0 ? esc(ss_fmt(l.q)) : ''}" placeholder="0" onfocus="this.select()" onblur="ss_fQty(this,${i})"><span class="u">${esc(u)}</span></div>`; };
+function ss_admCtl(R){
+  const c = R.ctl, P = ss_plats(), ks = Object.keys(c.plats).sort((a, b)=>c.plats[b].q - c.plats[a].q);
+  let h = '';
+  if(Object.keys(c.nofiche).length) h += `<div class="ss-ban wa">Plats vendus sans fiche (non comptés) : ${esc(Object.keys(c.nofiche).slice(0, 6).map(k=>(P[k] || k) + ' ×' + ss_fmt(c.nofiche[k])).join(' · '))}</div>`;
+  if(c.noChoice > 0) h += `<div class="ss-ban wa">${ss_fmt(c.noChoice)} formule(s) vendue(s) sans choix lu sur le ticket : le plat au choix n'est pas compté.</div>`;
+  return { top:h, card:`<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#A9B5AE"></span><b>Ventes lues (contrôle)</b></div>${ks.length ? `<table class="ss-tb"><tr><th>Plat</th><th>Vendus</th><th>Wok g</th><th>Crispy g</th><th>Nem</th><th>Gyoza</th></tr>${ks.map(k=>{ const o = c.plats[k]; return `<tr><td>${esc(P[k] || k)}</td><td>${ss_fmt(o.q)}</td><td>${ss_fmt(o.wok)}</td><td>${ss_fmt(o.crispy)}</td><td>${ss_fmt(o.nem)}</td><td>${ss_fmt(o.gyo)}</td></tr>`; }).join('')}</table>` : '<div class="ss-note">Aucune vente avec fiche ce jour.</div>'}</div>` };
+}
+function ss_admJrn(){
+  const doc = ss_doc(SS.date), rows = [], R = ss_today();
+  ss_evs(doc).forEach(e=>{
+    const who = e.byN || ss_name(e.by), f = e.f || {};
+    if(e.t === 'cut' && e.ok) rows.push({ at:e.at, who, tx:`Découpe validée : wok ${ss_fg(f.w)} · à hacher ${ss_fg(f.h)} · sushi ${ss_fg(f.s)}`, k:'' });
+    if(e.t === 'loss') rows.push({ at:e.at, who, tx:`Perte de découpe : ${ss_fg(f.q)}${R.cut.buy > 0 ? ' (' + ss_fmt(ss_n(f.q) / R.cut.buy * 100) + ' % de l’acheté)' : ''}`, k:'r' });
+    if(e.t === 'rec' && e.ok){ (e.p === 'Wok' ? ['w', 'h'] : ['s']).forEach(k=>{ const pr = ss_n((e.pr || {})[k]), g = ss_n(f[k]), lb = k === 'w' ? 'poulet wok' : k === 'h' ? 'poulet à hacher' : 'poulet sushi'; if(g < pr) rows.push({ at:e.at, who, tx:`Perte de transfert ${e.p} · ${lb} : ${ss_fg(pr - g)} (préparé ${ss_fg(pr)}, pesé ${ss_fg(g)})`, k:'r' }); else if(g > pr) rows.push({ at:e.at, who, tx:`Surplus accepté ${e.p} · ${lb} : + ${ss_fg(g - pr)}`, k:'b' }); else rows.push({ at:e.at, who, tx:`Réception ${e.p} · ${lb} ${ss_fg(g)} (${e.mode === 'w' ? 'pesée' : 'tel quel'})`, k:'' }); }); }
+    if(e.no) rows.push({ at:e.lat || e.at, who, tx:`Lot ${e.no} créé`, k:'b' });
+    Object.keys(e.h || {}).forEach(t=>{ const x = e.h[t]; rows.push({ at:x.a, who:x.w, tx:`Correction (${e.no || e.t}) ${x.k} : ${ss_fmt(x.o)} → ${ss_fmt(x.n)}`, k:'a' }); });
+  });
+  ['Wok', 'Sushi'].forEach(P=>{ const fo = (doc.fin || {})[P] || {}; Object.keys(fo.h || {}).forEach(t=>{ const x = fo.h[t]; rows.push({ at:x.a, who:x.w, tx:`Correction fin ${P} ${x.k} : ${ss_fmt(x.o)} → ${ss_fmt(x.n)}`, k:'a' }); }); });
+  Object.keys(doc.ev || {}).forEach(k=>{ const e = doc.ev[k]; if(e && e.del) rows.push({ at:e.delAt, who:e.delBy, tx:`Lot annulé ${e.no || ''}`, k:'r' }); });
+  rows.sort((a, b)=>String(a.at || '').localeCompare(String(b.at || '')));
+  return `<div class="ss-card">${rows.length ? rows.map(r=>`<div class="ss-kv ${r === rows[0] ? 'f' : ''}" style="flex-direction:column;gap:2px"><span style="color:#A9B5AE;font-size:12px;font-weight:400">${esc(ss_hm(r.at))} · ${esc(r.who || '')}</span><span style="text-align:left;font-weight:500;color:${r.k === 'r' ? '#FF9A8C' : r.k === 'a' ? '#FFCB66' : r.k === 'b' ? '#8FC8FF' : '#F2F5F3'}">${esc(r.tx)}</span></div>`).join('') : '<div class="ss-note">Rien d’enregistré ce jour.</div>'}</div>`;
+}
+/* base de poids : 21 derniers jours */
+async function ss_loadHist(){
+  if(SS.histBusy || (SS.hist && Date.now() - SS.histAt < 300000)) return; SS.histBusy = true;
+  try{
+    const D = ss_day(), out = [];
+    for(let i = 0; i <= 21; i++){ const d = ck_addDays(D, -i), pv = ck_addDays(d, -1); out.push(d); }
+    const docs = {}, rps = {};
+    await Promise.all(out.concat([ck_addDays(D, -22)]).map(async d=>{ const s = await CK_COL.doc('ss_' + d).get(); docs[d] = s.exists ? (s.data() || {}) : {}; }));
+    await Promise.all(out.map(async d=>{ if(Object.keys(docs[d].ev || {}).length){ const s = await db.collection('restopro_jours').doc(d).get(); rps[d] = s.exists ? (s.data() || {}) : null; } }));
+    SS.hist = out.filter(d=>Object.keys(docs[d].ev || {}).length || Object.keys(docs[d].fin || {}).length).map(d=>ss_calc(d, docs[d], docs[ck_addDays(d, -1)] || {}, rps[d] || null, [], null)); SS.histAt = Date.now();
+  }catch(e){ console.warn('ss hist', e); SS.hist = SS.hist || []; }
+  SS.histBusy = false; ss_refresh();
+}
+function ss_stat(list){ const a = list.filter(x=>x !== null && isFinite(x)); if(!a.length) return null; return { avg:a.reduce((s, x)=>s + x, 0) / a.length, min:Math.min.apply(null, a), max:Math.max.apply(null, a), n:a.length }; }
+function ss_admPoids(){
+  if(!SS.hist) return '<div class="ss-empty">Chargement de la base de poids…</div>';
+  const H = SS.hist, nem = [], gyo = [], rend = [], jete = [];
+  H.forEach(R=>{ R.nem.lots.forEach(l=>{ if(l.id !== 'Veille' && l.q > 0 && l.f > 0) nem.push(l.f / l.q); }); if(R.gyo.gpp !== null) gyo.push(R.gyo.gpp); if(R.sushi.rend !== null) rend.push(R.sushi.rend); if(R.sushi.jetePct !== null) jete.push(R.sushi.jetePct); });
+  const card = (t, chip, s, u, un, dec)=>`<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="ss-ttl" style="font-size:17px">${t}</span><span class="ss-chip c-n">${chip}</span></div>` + (s ? ss_kv('Moyenne', `<span style="font-size:20px">${ss_fmt(s.avg)} ${u}</span>`, 1) + ss_kv('Minimum · maximum', ss_fmt(s.min) + ' ' + u + ' · ' + ss_fmt(s.max) + ' ' + u) + ss_kv('Mesures', s.n + ' ' + un) : '<div class="ss-note">Pas encore de mesure.</div>') + '</div>';
+  return card('Nem · farce par pièce', 'comptage direct', ss_stat(nem), 'g', 'lots') + card('Gyoza · farce par pièce', 'calcul sur ventes', ss_stat(gyo), 'g', 'services') + card('Crispy · rendement cuit / cru', 'par service', ss_stat(rend), '%', 'services') + card('Crispy restant et jeté', '% de l’obtenu', ss_stat(jete), '%', 'services') + '<div class="ss-note" style="padding:0 4px">Aucune alerte tant qu’un standard n’est pas fixé. Basé sur les 21 derniers jours saisis.</div>';
+}
+function ss_admReg(){
+  const cooks = ck_cooks();
+  let h = `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Aide cuisinier (découpe)</b></div>${cooks.length ? cooks.map(c=>`<label style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #26302B"><input type="checkbox" ${ss_isAide(c.code) ? 'checked' : ''} onchange="ss_setAide(${ck_a(c.code)},this.checked)" style="width:22px;height:22px"><span>${esc(c.name)}${c.poste ? ' <span class="ss-sub">· ' + esc(c.poste) + '</span>' : ''}</span></label>`).join('') : '<div class="ss-note">Aucun cuisinier configuré.</div>'}<div class="ss-note" style="margin-top:8px">Les cuisiniers Wok et Sushi sont reconnus par leur poste.</div></div>`;
+  return h;
+}
+function ss_setAide(code, on){ ck_write('ss_cfg', { aide:{ [code]:!!on } }); SS.dirty = true; }
+
 /* ==================== ADMIN : ÉTAT GÉNÉRAL DU STOCK (Article · dernier comptage cuisine · dernier comptage magasin) ==================== */
 const gs = { ok:false, busy:false, err:'', ck:{}, tst:{}, stk:{}, q:'', f:'' };
 const GS_DAYS = 8, GS_OLD = 2;
