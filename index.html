@@ -1443,7 +1443,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261207-2473';
+const APP_VERSION = '20261207-2474';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -12219,7 +12219,7 @@ function ss_aideHtml(){
   const sum = ss_n(f.w) + ss_n(f.h) + ss_n(f.s), av = c.avail;
   let h = ss_top('Découpe · Poulet', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban();
   h += `<div class="ss-card"><div class="ss-kv f"><span>Acheté aujourd’hui</span><span>${ss_fg(c.buy)}</span></div><div class="ss-kv"><span>Déjà découpé</span><span>${ss_fg(c.tot)}</span></div><div class="ss-kv"><span>Reste à découper</span><span>${av === null ? '…' : ss_fg(Math.max(0, av))}</span></div></div>`;
-  if(!SS.gap) h += ss_bvCards();
+  if(!SS.gap) h += ss_bvCards('pend');
   if(SS.gap){ h += `<div class="ss-card" style="border-color:#8A6B1C"><div class="ss-sh"><span class="ss-dot" style="background:#FFCB66"></span><b>Il manque ${ss_fg(SS.gap.rem)}</b></div><div class="ss-note">Tu as découpé ${ss_fg(SS.gap.sum)} sur ${ss_fg(SS.gap.av)} à découper. Que faire de la différence ?</div><button class="ss-cta red" style="margin-top:6px" onclick="ss_gapDo('loss')">Perte de découpe</button><button class="ss-cta alt" onclick="ss_gapDo('rest')">Reste à découper</button></div>`; }
   else {
     h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Nouvelle découpe</b></div>`
@@ -12227,19 +12227,19 @@ function ss_aideHtml(){
       + `<div class="ss-res rs-i"><span>Total découpé</span><span>${ss_fg(sum)}</span></div>${SS.err ? '' : ''}<button class="ss-cta" onclick="ss_cutOk(${ck_a(id)})">✓ Valider la découpe</button></div>`;
   }
   done.slice().reverse().forEach(d=>{ h += `<div class="ss-card" style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>Découpe de ${esc(ss_hm(d.at))}</b><span style="display:flex;gap:8px;align-items:center"><span class="ss-chip c-g">validée</span>${ss_locked(d.at) ? '' : `<button class="ss-bt" style="height:30px;font-size:12px" onclick="ss_cutCancel(${ck_a(d.id)})">Annuler</button>`}</span></div><div class="ss-note" style="margin:6px 0 0">Wok ${ss_fg(d.f.w)} · À hacher ${ss_fg(d.f.h)} · Sushi ${ss_fg(d.f.s)}</div></div>`; });
-  return h;
+  return h + ss_bvCards('done');
 }
 function ss_bvPend(){ const seen = {}, v = ss_bvNow(); return ss_buyList((SS.buy || []).concat(SS.prevBuys || [])).filter(b=>{ if(seen[b.id]) return false; seen[b.id] = 1; return b.d >= SS_BV_FROM && ss_bvSt(b, v) === 'wait'; }).sort((a, b)=>String(a.d).localeCompare(String(b.d))); }
 function ss_bvSet(id, ok){
   ss_syncInputs(); const b = ss_buyList((SS.buy || []).concat(SS.prevBuys || [])).find(x=>x.id === id); if(!b) return; const x = (ss_bvNow().v || {})[id] || {}, q = x.qv !== undefined && x.qv !== null ? x.qv : b.q;
   ck_write('ss_bv', { v:{ [id]:ok === null ? { ok:null } : { ok, q:ok ? q : 0, q0:b.q, d:b.d, vd:SS.date, by:String(SS.who), byN:ss_name(SS.who), at:ck_nowIso() } } }); SS.dirty = true; setTimeout(ss_render, 50);
 }
-function ss_bvCards(){
+function ss_bvCards(part){
   const pend = ss_bvPend(), v = ss_bvNow(); let h = '';
-  pend.forEach(b=>{ const x = (v.v || {})[b.id] || {}, has = x.qv !== undefined && x.qv !== null;
+  if(part !== 'done') pend.forEach(b=>{ const x = (v.v || {})[b.id] || {}, has = x.qv !== undefined && x.qv !== null;
     h += `<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><span class="ss-ttl" style="font-size:16px">Achat du ${esc(ck_frDate(b.d))}</span><span class="ss-chip c-a">à valider</span></div><div class="ss-note">Dépenses : ${ss_fg(b.q)}. Touche le chiffre pour corriger le poids reçu.</div><div class="ss-row"><span class="ss-lab">Poids reçu</span><div class="ss-fld"><input type="text" inputmode="decimal" autocomplete="off" class="${has ? '' : 'pre'}" data-k="bv|${esc(b.id)}|qv" data-def="${esc(ss_fmt(b.q))}" value="${esc(ss_fmt(has ? x.qv : b.q))}" onfocus="this.select()" onblur="ss_blur(this)"><span class="u">g</span></div></div><div class="ss-two" style="margin-top:8px"><button class="ss-cta" onclick="ss_bvSet(${ck_a(b.id)},true)">✓ Reçu</button><button class="ss-cta red" onclick="ss_bvSet(${ck_a(b.id)},false)">✗ Refuser</button></div></div>`; });
   const done = ss_buyList((SS.buy || []).concat(SS.prevBuys || [])).filter((b, i, a)=>a.findIndex(z=>z.id === b.id) === i && b.d >= SS_BV_FROM && ss_bvSt(b, v) !== 'wait');
-  if(done.length) h += `<div class="ss-card" style="padding:10px 14px"><div class="ss-note" style="margin:0 0 6px">Achats traités</div>` + done.map(b=>{ const x = (v.v || {})[b.id] || {}; return `<div class="ss-kv" style="align-items:center"><span>${esc(ck_frDate(b.d))} · ${x.ok ? 'reçu ' + ss_fg(x.q) : 'refusé ' + ss_fg(b.q)}</span>${ss_isAdm() ? `<button class="ss-bt" style="height:30px;font-size:12px;flex:none" onclick="ss_bvSet(${ck_a(b.id)},null)">Remettre à valider</button>` : ''}</div>`; }).join('') + '</div>';
+  if(part !== 'pend' && done.length) h += `<div class="ss-card" style="padding:10px 14px"><div class="ss-note" style="margin:0 0 6px">Achats traités</div>` + done.map(b=>{ const x = (v.v || {})[b.id] || {}; return `<div class="ss-kv" style="align-items:center"><span>${esc(ck_frDate(b.d))} · ${x.ok ? 'reçu ' + ss_fg(x.q) : 'refusé ' + ss_fg(b.q)}</span>${ss_isAdm() ? `<button class="ss-bt" style="height:30px;font-size:12px;flex:none" onclick="ss_bvSet(${ck_a(b.id)},null)">Remettre à valider</button>` : ''}</div>`; }).join('') + '</div>';
   return h;
 }
 function ss_cutOk(id){
