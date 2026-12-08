@@ -1443,7 +1443,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261208-2478';
+const APP_VERSION = '20261208-2479';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -12280,9 +12280,9 @@ const SS_GM = {
 const ss_gmCfg = ()=>ss_cfgNow().gram || {};
 function ss_gmMg(ing){ const n = Number((ss_gmCfg().mg || {})[ing]); return n >= 0 && n <= 500 ? n : 10; }
 const ss_gmOn = (s)=>{ const d = SS_GM.slots[s]; return !!d && ss_ingOn(d.ing) && (s === 'nem' ? !!ss_gmCfg().nem : s === 'gyo' ? !!ss_gmCfg().gyo : true); };
-function ss_gmRows(role){
-  const F = ss_fiches(), out = [];
-  Object.keys(F).forEach(k=>{ const f = F[k]; if(!f || f.none) return; const t = ss_tot(k, SS.date, 0), sl = Object.keys(SS_GM.slots).filter(s=>SS_GM.slots[s].po === role && ss_gmOn(s) && ss_n(t[s]) > 0).map(s=>({ s, q:ss_n(t[s]) })); if(sl.length) out.push({ k, n:String(f.n || k), sl }); });
+function ss_gmRows(role, all){
+  const F = ss_fiches(), out = [], c = ss_gmCfg(), selOn = !all && !!(c.selOn || {})[role], sel = (c.sel || {})[role] || {};
+  Object.keys(F).forEach(k=>{ const f = F[k]; if(!f || f.none) return; if(selOn && sel[k] !== true) return; const t = ss_tot(k, SS.date, 0), sl = Object.keys(SS_GM.slots).filter(s=>SS_GM.slots[s].po === role && ss_gmOn(s) && ss_n(t[s]) > 0).map(s=>({ s, q:ss_n(t[s]) })); if(sl.length) out.push({ k, n:String(f.n || k), sl }); });
   return out.sort((a, b)=>a.n.localeCompare(b.n));
 }
 const ss_gmNorm = (x)=>String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -12297,6 +12297,21 @@ function ss_gmHtml(){
 }
 function ss_gmSetMg(k, v){ const n = Number(String(v).replace(',', '.')); if(!(n >= 0 && n <= 500)) return; ck_write('ss_cfg', { gram:{ mg:{ [k]:n } } }); SS.dirty = true; }
 function ss_gmTog(k){ ck_write('ss_cfg', { gram:{ [k]:!ss_gmCfg()[k] } }); ss_render(); }
+function ss_gmSel(role, k){
+  const c = ss_gmCfg(), on = !!(c.selOn || {})[role], cur = (c.sel || {})[role] || {}; let p;
+  if(!on){ const o = {}; ss_gmRows(role, true).forEach(x=>{ o[x.k] = x.k !== k; }); p = { selOn:{ [role]:true }, sel:{ [role]:o } }; }
+  else p = { sel:{ [role]:{ [k]:cur[k] !== true } } };
+  ck_write('ss_cfg', { gram:p }); ss_render();
+}
+function ss_gmAllOn(role){ ck_write('ss_cfg', { gram:{ selOn:{ [role]:false } } }); ss_render(); }
+function ss_gmRole(r){ SS.gmR = r; SS.gmQ = ''; ss_render(); }
+function ss_gmAdmFilt(v){ SS.gmQ = v; const q = ss_gmNorm(v).trim(); document.querySelectorAll('#ss-gm-adm [data-gm]').forEach(el=>{ el.style.display = !q || el.getAttribute('data-gm').indexOf(q) >= 0 ? '' : 'none'; }); }
+function ss_admGramSel(){
+  const role = SS.gmR === 'sushi' ? 'sushi' : 'wok', c = ss_gmCfg(), on = !!(c.selOn || {})[role], sel = (c.sel || {})[role] || {}, rows = ss_gmRows(role, true), q = ss_gmNorm(SS.gmQ).trim();
+  const tab = (r, t)=>`<button type="button" onclick="ss_gmRole('${r}')" style="flex:1;padding:8px 0;font-size:13px;border-radius:10px;font-family:inherit;border:1px solid ${role === r ? '#2FBF71' : '#3a4540'};background:${role === r ? 'rgba(47,191,113,.18)' : 'transparent'};color:${role === r ? '#7FE3A6' : '#8fa39a'}">${t}</button>`;
+  const shown = rows.filter(x=>!on || sel[x.k] === true).length;
+  return `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#8FC8FF"></span><b>Plats affichés aux cuisiniers</b></div><div class="ss-note" style="margin:0 0 8px">Ne change que l’affichage de « ⚖️ Grammages » : les ventes et le stock ne sont pas touchés. Tant que tu n’as rien coché, tous les plats sont affichés ; dès que tu coches, seuls les plats cochés le sont, et les nouveaux plats restent cachés.</div><div style="display:flex;gap:6px;margin-bottom:8px">${tab('wok', '🔥 Wok')}${tab('sushi', '🍣 Sushi')}</div><input class="ss-inp" placeholder="🔍 Chercher un plat" value="${esc(SS.gmQ || '')}" oninput="ss_gmAdmFilt(this.value)" style="margin-bottom:8px"><div class="ss-note" style="margin:0 0 6px">${on ? shown + ' plat(s) affiché(s) sur ' + rows.length : 'Tous les plats sont affichés (' + rows.length + ')'}${on ? ` · <a href="#" onclick="ss_gmAllOn('${role}');return false" style="color:#7FE3A6">Tout afficher</a>` : ''}</div><div id="ss-gm-adm">${rows.map(x=>{ const a = !on || sel[x.k] === true; return `<div data-gm="${esc(ss_gmNorm(x.n))}" style="${q && ss_gmNorm(x.n).indexOf(q) < 0 ? 'display:none;' : ''}"><button type="button" onclick="ss_gmSel('${role}',${ck_a(x.k)})" style="width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left;padding:9px 12px;margin:3px 0;border-radius:10px;font-size:14px;font-family:inherit;border:1px solid ${a ? '#2FBF71' : '#3a4540'};background:${a ? 'rgba(47,191,113,.14)' : 'transparent'};color:${a ? '#e8efeb' : '#8fa39a'}"><span>${a ? '✓ ' : ''}${esc(x.n)}</span><span style="font-size:12px;color:#8fa39a">${x.sl.map(y=>ss_fmt(y.q) + (SS_GM.slots[y.s].u === 'g' ? ' g' : ' pcs')).join(' · ')}</span></button></div>`; }).join('') || '<div class="ss-note">Aucun plat avec grammage pour ce poste.</div>'}</div></div>`;
+}
 function ss_admGram(){
   const tg = (t, f, a)=>`<button type="button" onclick="${f}" style="padding:7px 12px;border-radius:10px;font-size:13px;margin:3px 4px 3px 0;border:1px solid ${a ? '#2FBF71' : '#3a4540'};background:${a ? 'rgba(47,191,113,.18)' : 'transparent'};color:${a ? '#7FE3A6' : '#8fa39a'};font-family:inherit">${a ? '✓ ' : ''}${esc(t)}</button>`;
   const mg = (lab, k)=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px"><span class="ss-lab">${esc(lab)}</span><input class="ss-inp" inputmode="decimal" style="width:90px;text-align:center" value="${ss_gmMg(k)}" onblur="ss_gmSetMg('${k}',this.value)"></div>`;
@@ -12894,7 +12909,7 @@ function ss_admReg(){
   let h = ss_admAcc();
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Crevette dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().crevName || 'crevette')}" onblur="ss_setCrevName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont comptés comme crevette.</div></div>`;
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Saumon dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().salName || 'saumon')}" onblur="ss_setSalName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont comptés comme saumon.</div></div>`;
-  h += ss_admGram();
+  h += ss_admGram() + ss_admGramSel();
   return h;
 }
 function ss_setAide(code, on){ ck_write('ss_cfg', { aide:{ [code]:!!on } }); SS.dirty = true; }
