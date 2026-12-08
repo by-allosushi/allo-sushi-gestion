@@ -1471,7 +1471,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261208-2481';
+const APP_VERSION = '20261208-2482';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -12008,7 +12008,9 @@ function ss_accOf(code){ return code === '' || code === null || code === undefin
 function ss_myLv(){ if(!session) return 'none'; if(session.isAdmin) return 'admin'; const a = ss_accOf(ss_myCode()); return a && a.lv ? a.lv : 'none'; }
 const ss_isAdm = ()=>!!(session && (session.isAdmin || ss_myLv() === 'admin'));
 const ss_canWrite = ()=>{ const l = ss_myLv(); return l === 'write' || l === 'admin'; };
-const ss_ingOn = (k)=>k === 'poulet' || !!((ss_cfgNow().ings || {})[k]);
+const ss_ingMode = (k)=>{ if(k === 'poulet') return 'on'; const g = (ss_cfgNow().ings || {})[k]; return g === 'adm' ? 'adm' : g ? 'on' : 'off'; };   // off : personne · adm : admin seulement · on : cuisiniers selon leur choix
+const ss_ingEff = (code, k)=>{ const a = ss_accOf(code); return a && a.ing && typeof a.ing === 'object' ? a.ing[k] === true : true; };   // sans choix enregistré pour ce cuisinier : il suit les réglages généraux
+const ss_ingOn = (k)=>{ if(k === 'poulet') return true; const m = ss_ingMode(k); if(m === 'off') return false; if(ss_isAdm()) return true; return m === 'on' && ss_ingEff(ss_myCode() || SS.who, k); };
 const ss_n = (x)=>Number(x) || 0;
 const ss_rd = (x)=>Math.round(x * 10) / 10;
 const ss_fmt = (x)=>x === null || x === undefined || isNaN(x) ? '—' : String(ss_rd(x)).replace('.', ',');
@@ -13101,14 +13103,15 @@ function ss_admPoids(){
 }
 
 function ss_loadUsers(){ if(SS.usersLoading) return; SS.usersLoading = true; let q; try{ q = appUsersCol.get(); }catch(e){ SS.usersLoading = false; SS.users = []; return; } q.then(sn=>{ SS.users = sn.docs.map(d=>Object.assign({ id:d.id }, d.data())); SS.usersLoading = false; ss_refresh(); }).catch(()=>{ SS.usersLoading = false; }); }
-function ss_ingTog(k){ ck_write('ss_cfg', { ings:{ [k]:!ss_ingOn(k) } }); ss_render(); }
+function ss_ingSet(k, m){ ck_write('ss_cfg', { ings:{ [k]:m === 'on' ? true : m === 'adm' ? 'adm' : false } }); ss_render(); }
+function ss_accIng(code, k){ const v = {}; ['crev', 'sal'].forEach(x=>{ v[x] = x === k ? !ss_ingEff(code, x) : ss_ingEff(code, x); }); ck_write('ss_cfg', { acc:{ [code]:{ ing:v } } }); ss_render(); }
 function ss_accRole(code, r){ const a = ss_accOf(code) || {}; ck_write('ss_cfg', { acc:{ [code]:{ r:{ [r]:!(a.r && a.r[r]) } } } }); ss_render(); }
 function ss_accLv(code, uid, lv){ ck_write('ss_cfg', { acc:{ [code]:{ lv } } }); try{ appUsersCol.doc(uid).set({ permissions:{ sopstock:lv !== 'none' } }, { merge:true }).catch(()=>{}); }catch(e){} ss_render(); }
 function ss_admAcc(){
   if(!SS.users) ss_loadUsers();
   const on = (t, f, a)=>`<button type="button" onclick="${f}" style="padding:7px 12px;border-radius:10px;font-size:13px;margin:3px 4px 3px 0;border:1px solid ${a ? '#2FBF71' : '#3a4540'};background:${a ? 'rgba(47,191,113,.18)' : 'transparent'};color:${a ? '#7FE3A6' : '#8fa39a'};font-family:inherit">${a ? '✓ ' : ''}${t}</button>`;
   const lvB = (code, uid, cur)=>[['none', 'Aucun'], ['view', 'Voir'], ['write', 'Saisir'], ['admin', 'Admin']].map(x=>`<button type="button" onclick="ss_accLv(${ck_a(code)},${ck_a(uid)},'${x[0]}')" style="flex:1;padding:8px 0;font-size:12.5px;border-radius:9px;font-family:inherit;border:1px solid ${x[0] === cur ? '#2FBF71' : '#3a4540'};background:${x[0] === cur ? 'rgba(47,191,113,.18)' : 'transparent'};color:${x[0] === cur ? '#7FE3A6' : '#8fa39a'}">${x[1]}</button>`).join('');
-  let h = `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Ingrédients suivis</b></div><div class="ss-note" style="margin:0 0 6px">Seuls les ingrédients activés apparaissent dans les écrans des cuisiniers.</div>${on('🍗 Poulet', '', true).replace('onclick=""', 'disabled')}${on('🦐 Crevette L2', "ss_ingTog('crev')", ss_ingOn('crev'))}${on('🐟 Saumon', "ss_ingTog('sal')", ss_ingOn('sal'))}</div>`;
+  let h = `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Ingrédients suivis</b></div><div class="ss-note" style="margin:0 0 6px">Pour chaque ingrédient : désactivé, visible par toi seule, ou ouvert aux cuisiniers (tu choisis ensuite lesquels dans « Accès à SOP Stock »).</div>${on('🍗 Poulet · toujours suivi', '', true).replace('onclick=""', 'disabled')}${[['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon']].map(g=>`<div style="margin-top:8px"><b style="font-size:14px">${g[1]}</b><div>${on('Désactivé', `ss_ingSet('${g[0]}','off')`, ss_ingMode(g[0]) === 'off')}${on('Moi seule', `ss_ingSet('${g[0]}','adm')`, ss_ingMode(g[0]) === 'adm')}${on('Cuisiniers', `ss_ingSet('${g[0]}','on')`, ss_ingMode(g[0]) === 'on')}</div></div>`).join('')}</div>`;
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Accès à SOP Stock</b></div><div class="ss-note" style="margin:0 0 10px">Choisis les postes et le niveau de chaque compte. Un compte sans accès ne voit pas la rubrique.</div>`;
   const U = (SS.users || []).filter(u=>!u.isAdmin).sort((a, b)=>String(a.id).localeCompare(String(b.id)));
   if(!SS.users) h += '<div class="ss-note">Chargement des comptes…</div>';
@@ -13116,7 +13119,7 @@ function ss_admAcc(){
   U.forEach(u=>{
     const code = u.empCode === undefined || u.empCode === null || u.empCode === '' ? '' : String(u.empCode), a = code ? (ss_accOf(code) || {}) : {}, nm = code ? ck_empName(code) : u.id;
     h += `<div style="border-top:1px solid #26302c;padding:12px 0"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>${esc(nm)}</b><span style="font-size:12px;color:#8fa39a">${code ? 'compte ' + esc(u.id) + ' · code ' + esc(code) : 'compte ' + esc(u.id)}</span></div>`
-      + (code ? `<div>${['aide', 'wok', 'sushi', 'mag'].map(r=>on(({ aide:'Aide', wok:'Chaud', sushi:'Sushi', mag:'Magasin' })[r], `ss_accRole(${ck_a(code)},'${r}')`, !!(a.r && a.r[r]))).join('')}</div><div style="display:flex;gap:6px;margin-top:6px">${lvB(code, u.id, a.lv || 'none')}</div>` : '<div class="ss-note" style="margin:0">Ce compte n’est lié à aucun employé. Lie-le dans Utilisateurs pour lui donner un accès.</div>') + '</div>';
+      + (code ? `<div>${['aide', 'wok', 'sushi', 'mag'].map(r=>on(({ aide:'Aide', wok:'Chaud', sushi:'Sushi', mag:'Magasin' })[r], `ss_accRole(${ck_a(code)},'${r}')`, !!(a.r && a.r[r]))).join('')}</div>${[['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon']].filter(g=>ss_ingMode(g[0]) === 'on').length ? `<div style="margin-top:4px"><span style="font-size:12px;color:#8fa39a">Ingrédients suivis</span><div>${on('🍗 Poulet', '', true).replace('onclick=""', 'disabled')}${[['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon']].filter(g=>ss_ingMode(g[0]) === 'on').map(g=>on(g[1], `ss_accIng(${ck_a(code)},'${g[0]}')`, ss_ingEff(code, g[0]))).join('')}</div></div>` : ''}<div style="display:flex;gap:6px;margin-top:6px">${lvB(code, u.id, a.lv || 'none')}</div>` : '<div class="ss-note" style="margin:0">Ce compte n’est lié à aucun employé. Lie-le dans Utilisateurs pour lui donner un accès.</div>') + '</div>';
   });
   return h + '</div>';
 }
