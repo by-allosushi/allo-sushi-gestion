@@ -1443,7 +1443,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261207-2474';
+const APP_VERSION = '20261208-2475';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -8110,7 +8110,7 @@ async function ck_flush(){
     }
   }finally{ ck_obBusy = false; ck_obFail = failed && Object.keys(ck_ob).length > 0; ck_refresh(); if(!failed && Object.keys(ck_ob).length) setTimeout(ck_flush, 50); }   // une saisie arrivée pendant l'envoi part tout de suite
 }
-function ck_write(id, data){ const e = ck_ob[id]; ck_ob[id] = { data:e ? ck_deepMerge(e.data, data) : data, seq:(e ? e.seq : 0) + 1 }; ck_obSave(); ck_flush(); }
+function ck_write(id, data){ if(/^ss_/.test(id) && session && typeof ss_canWrite === 'function' && (!ss_canWrite() || (id === 'ss_cfg' && !ss_isAdm()))) return; const e = ck_ob[id]; ck_ob[id] = { data:e ? ck_deepMerge(e.data, data) : data, seq:(e ? e.seq : 0) + 1 }; ck_obSave(); ck_flush(); }
 function ck_writePrevAdj(code, id, pe){   // écart de reprise : rattaché à la fin de service de la veille
   ck_write(ck_docId(ck_prevDate, code), { ckdate:ck_prevDate, emp:String(code), recs:{ [id]:{ adj:{ del:false, t:'adj', f:{ pe }, at:ck_nowIso() } } } });
 }
@@ -11975,7 +11975,12 @@ const SS_LK = 'ss_who_v1', SS_HOUR = 3600000;
 const SS = { who:null, view:'', ing:'poulet', cvOn:{}, cvV:{}, ra:'c', res:{}, rf:'', wt:'rec', st:'rec', ft:'nem', at:'jour', pin:'', pinFor:'', pinErr:'', date:'', adate:'', un:[], docs:{}, cfg:{}, rp:null, buy:[], hist:null, histAt:0, histBusy:false,
   fk:'', fl:'all', openCut:null, open0:null, prevBuys:[], bv:{}, openFor:'', draft:{}, rd:{}, gap:null, err:'', started:false, dirty:true, q:'', sig:'' };
 const ss_root = ()=>document.getElementById('ss-root');
-const ss_isAdm = ()=>!!(session && session.isAdmin);
+function ss_myCode(){ const e = session && session.empCode; return e === null || e === undefined || e === '' ? '' : String(e); }
+function ss_accOf(code){ return code === '' || code === null || code === undefined ? null : ((ss_cfgNow().acc || {})[String(code)] || null); }
+function ss_myLv(){ if(!session) return 'none'; if(session.isAdmin) return 'admin'; const a = ss_accOf(ss_myCode()); return a && a.lv ? a.lv : 'none'; }
+const ss_isAdm = ()=>!!(session && (session.isAdmin || ss_myLv() === 'admin'));
+const ss_canWrite = ()=>{ const l = ss_myLv(); return l === 'write' || l === 'admin'; };
+const ss_ingOn = (k)=>k === 'poulet' || !!((ss_cfgNow().ings || {})[k]);
 const ss_n = (x)=>Number(x) || 0;
 const ss_rd = (x)=>Math.round(x * 10) / 10;
 const ss_fmt = (x)=>x === null || x === undefined || isNaN(x) ? '—' : String(ss_rd(x)).replace('.', ',');
@@ -12006,7 +12011,7 @@ function ss_sync(){
   SS.un.push(ref(P), ref(D));
   SS.un.push(CK_COL.doc('ss_res').onSnapshot(s=>{ SS.res = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
   SS.un.push(CK_COL.doc('ss_bv').onSnapshot(s=>{ SS.bv = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
-  SS.un.push(CK_COL.doc('ss_cfg').onSnapshot(s=>{ SS.cfg = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
+  SS.un.push(CK_COL.doc('ss_cfg').onSnapshot(s=>{ SS.cfg = s.exists ? (s.data() || {}) : {}; SS.cfgOk = true; ss_refresh(); }, e=>console.warn(e)));
   SS.un.push(db.collection('restopro_jours').doc(D).onSnapshot(s=>{ SS.rp = s.exists ? (s.data() || {}) : null; ss_refresh(); }, e=>console.warn(e)));
   SS.un.push(db.collection('depenses_mouvements').where('date', '==', D).onSnapshot(s=>{ SS.buy = s.docs.map(d=>Object.assign({ _id:d.id }, d.data() || {})); ss_refresh(); }, e=>console.warn(e)));
   ss_loadOpen(D);
@@ -12025,16 +12030,16 @@ function ss_refresh(){ SS.dirty = true; if(activeModule !== 'sopstock') return; 
 function ss_show(){
   try{ ck_start(); }catch(e){}
   if(!SS.started){ SS.started = true; setInterval(()=>{ if(activeModule === 'sopstock' && SS.dirty && !ss_typing()) ss_render(); }, 800); }
-  if(!ss_isAdm() && !SS.who){ let w = ''; try{ w = ck_ownCode() || (!ck_isWide() ? localStorage.getItem(SS_LK) : '') || ''; }catch(e){} if(w && ck_cook(w)) { SS.who = String(w); } }
-  SS.view = SS.who && !ss_isAdm() && ss_roles(SS.who).length === 1 ? ss_roles(SS.who)[0] : ''; SS.dirty = true; ss_render();
+  if(!ss_isAdm() && !SS.who){ const w = ss_myCode(); if(w) SS.who = w; }
+  SS.view = ''; SS.dirty = true; ss_render();
 }
 
 /* ---------- rôles ---------- */
 const ss_isAide = (code)=>!!((ss_cfgNow().aide || {})[code]);
-function ss_roles(code){ const c = ck_cook(code) || {}, r = []; if(ss_isAide(code)) r.push('aide'); if(c.poste === 'Wok') r.push('wok'); if(c.poste === 'Sushi') r.push('sushi'); return r; }
+function ss_roles(code){ const a = ss_accOf(code); return a && a.lv && a.lv !== 'none' ? ['aide', 'wok', 'sushi'].filter(x=>a.r && a.r[x]) : []; }
 const ss_roleLab = { aide:'Découpe poulet', wok:'Wok', sushi:'Sushi' };
 function ss_login(code){ SS.err = ''; SS.who = String(code); SS.pin = ''; SS.pinErr = ''; try{ if(!ck_isWide() && !ss_isAdm()) localStorage.setItem(SS_LK, SS.who); }catch(e){} const r = ss_roles(code); SS.view = r.length === 1 ? r[0] : 'home'; ss_render(); }
-function ss_logout(){ SS.err = ''; SS.gap = null; if(ss_isAdm()){ SS.who = null; SS.view = 'adm'; } else if(ck_ownCode() && String(SS.who) === ck_ownCode()){ SS.who = null; SS.view = ''; try{ showModule('home'); }catch(e){} return; } else { SS.who = null; SS.view = 'gate'; try{ localStorage.removeItem(SS_LK); }catch(e){} } ss_render(); }
+function ss_logout(){ SS.err = ''; SS.gap = null; if(ss_isAdm()){ SS.who = null; SS.view = 'adm'; } else { SS.who = null; SS.view = ''; try{ showModule('home'); }catch(e){} return; } ss_render(); }
 function ss_pick(code){ if(ss_isAdm()){ ss_login(code); return; } SS.pinFor = String(code); SS.pin = ''; SS.pinErr = ''; SS.view = 'pin'; ss_render(); }
 function ss_key(k){
   if(SS.pin.length >= 4 && k !== 'del') return; if(k === 'del') SS.pin = SS.pin.slice(0, -1); else SS.pin += k; SS.pinErr = ''; ss_render();
@@ -12168,12 +12173,13 @@ function ss_today(){ return ss_calc(SS.date, ss_doc(SS.date), ss_doc(ck_addDays(
 /* ---------- habillage ---------- */
 function ss_top(title, sub, back){
   const c = SS.who ? ss_name(SS.who) : 'Admin';
-  return `<div class="ss-hd"><div class="ss-av ${SS.who === 'admin' || !SS.who ? 'ad' : ''}">${esc(String(c).charAt(0).toUpperCase())}</div><div class="ss-grow"><div class="ss-ttl">${esc(title)}</div><div class="ss-sub">${esc(sub || '')}</div></div>${back ? `<button class="ss-bt" onclick="${back}">‹ Retour</button>` : ''}<button class="ss-bt" onclick="ss_logout()">${ss_isAdm() ? '‹ Admin' : '⏏'}</button></div>`;
+  return `<div class="ss-hd"><div class="ss-av ${SS.who === 'admin' || !SS.who ? 'ad' : ''}">${esc(String(c).charAt(0).toUpperCase())}</div><div class="ss-grow"><div class="ss-ttl">${esc(title)}</div><div class="ss-sub">${esc(sub || '')}</div></div>${(back = back || (!ss_isAdm() && SS.view && ss_roles(SS.who).length > 1 ? "SS.view='';ss_render()" : '')) ? `<button class="ss-bt" onclick="${back}">‹ Retour</button>` : ''}<button class="ss-bt" onclick="ss_logout()">${ss_isAdm() ? '‹ Admin' : '⏏'}</button></div>`;
 }
 function ss_ban(){
   let h = ''; const n = Object.keys(ck_ob).length;
   if(n) h += ck_obFail ? `<div class="ss-ban er">⚠ ${n} saisie(s) NON enregistrée(s) sur le serveur (connexion ou droits). Elles restent sur cet appareil et repartent toutes seules ; ne ferme pas l’application avant la disparition de ce message.</div>` : '';
   if(SS.err) h += `<div class="ss-ban er">${esc(SS.err)}</div>`;
+  if(session && !session.isAdmin && ss_myLv() === 'view') h += '<div class="ss-ban">👁 Consultation seulement : tu peux voir, pas saisir.</div>';
   return h;
 }
 function ss_seg(items, cur, fn){ return `<div class="ss-seg">${items.map(i=>`<button class="${i[0] === cur ? 'on' : ''}" onclick="${fn}(${ck_a(i[0])})">${esc(i[1])}</button>`).join('')}</div>`; }
@@ -12190,13 +12196,20 @@ function ss_render(){
   if(!ck_cfgReady){ SS.dirty = true; r.innerHTML = ss_thHtml() + '<div class="ss-empty">Chargement…</div>'; return; }
   ss_sync();
   let h;
-  if(!ss_isAdm() && !SS.who) h = SS.view === 'pin' && SS.pinFor ? ss_pinHtml() : ss_gate();
+  if(!ss_ingOn(SS.ing)) SS.ing = 'poulet';
+  if(!ss_isAdm()){
+    const me = ss_myCode(), rl = me ? ss_roles(me) : [];
+    if(!SS.cfgOk) h = '<div class="ss-empty">Chargement…</div>';
+    else if(!rl.length){ SS.who = null; h = ss_top('SOP Stock cuisine', '', '') + '<div class="ss-empty">Aucun accès n’est attribué à ton compte.<br>Demande à l’administrateur.</div>'; }
+    else { SS.who = me; if(rl.indexOf(SS.view) < 0) SS.view = rl.length === 1 ? rl[0] : ''; h = SS.view === 'aide' ? ss_aideHtml() : SS.view === 'wok' ? ss_wokHtml() : SS.view === 'sushi' ? ss_sushiHtml() : ss_homeHtml(); }
+  }
   else if(ss_isAdm() && !SS.who) h = ss_adminHtml();
   else if(SS.view === 'aide') h = ss_aideHtml();
   else if(SS.view === 'wok') h = ss_wokHtml();
   else if(SS.view === 'sushi') h = ss_sushiHtml();
   else h = ss_homeHtml();
   r.innerHTML = ss_thHtml() + h;
+  if(!ss_canWrite()){ r.querySelectorAll('input,select,textarea').forEach(el=>{ el.disabled = true; }); r.querySelectorAll('.ss-cta, button[onclick]').forEach(el=>{ if(el.classList.contains('ss-cta') || /^(ss_cancel|ss_bvSet|ss_delivOk|ss_cvNew|ss_saNew|ss_cutOk|ss_gapDo|ss_recOk|ss_cutCancel)/.test(el.getAttribute('onclick') || '')){ el.disabled = true; el.style.opacity = '.4'; } }); }
 }
 function ss_gate(){
   const l = ck_cooks().filter(c=>ss_roles(c.code).length);
@@ -12294,7 +12307,8 @@ function ss_ingSt(g, P, lv){
 }
 function ss_ingBar(P, lv){
   const col = { todo:'#FFCB66', done:'#7FE3A6', none:'#6B756F' };
-  return `<div class="ss-ings">${SS_ING.map(g=>{ const st = ss_ingSt(g, P, lv); return `<button class="ss-ing ${g.k === SS.ing ? 'on' : ''}" onclick="SS.ing=${ck_a(g.k)};${P === 'Wok' && (g.k === 'crev' || g.k === 'sal') ? "SS.wt='farce';" : ''}ss_render()">${g.ic} ${esc(g.n)}<i style="background:${col[st.s]}"></i>${st.n ? `<small>${st.n}</small>` : ''}</button>`; }).join('')}</div>`;
+  const ings = SS_ING.filter(g=>ss_ingOn(g.k)); if(ings.length < 2) return '';
+  return `<div class="ss-ings">${ings.map(g=>{ const st = ss_ingSt(g, P, lv); return `<button class="ss-ing ${g.k === SS.ing ? 'on' : ''}" onclick="SS.ing=${ck_a(g.k)};${P === 'Wok' && (g.k === 'crev' || g.k === 'sal') ? "SS.wt='farce';" : ''}ss_render()">${g.ic} ${esc(g.n)}<i style="background:${col[st.s]}"></i>${st.n ? `<small>${st.n}</small>` : ''}</button>`; }).join('')}</div>`;
 }
 
 /* ---------- Wok ---------- */
@@ -12571,7 +12585,7 @@ function ss_adminHtml(){
   h += `<div class="ss-card" style="padding:10px"><div style="display:flex;gap:8px;align-items:center"><button class="ss-bt" onclick="ss_dd(-1)">‹</button><input type="date" class="ss-inp" value="${esc(SS.date)}" onchange="ss_setD(this.value)"><button class="ss-bt" onclick="ss_dd(1)">›</button></div><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="ss-bt" onclick="SS.who='admin';SS.view='aide';ss_render()">🔪 Aide</button><button class="ss-bt" onclick="SS.who='admin';SS.view='wok';ss_render()">🥘 Wok</button><button class="ss-bt" onclick="SS.who='admin';SS.view='sushi';ss_render()">🍣 Sushi</button></div></div>` + ss_ban() + ss_seg(tabs, SS.at, 'ss_setAt');
   return h + (SS.at === 'jour' ? ss_admJour(R) : SS.at === 'jrn' ? ss_admJrn() : SS.at === 'poids' ? ss_admPoids() : SS.at === 'fic' ? ss_admFiches() : SS.at === 'res' ? ss_admRes() : ss_admReg());
 }
-const ss_setAt = (v)=>{ SS.at = v; SS.rf = ''; if(v === 'poids') ss_loadHist(); ss_render(); };
+const ss_setAt = (v)=>{ SS.at = v; SS.rf = ''; if(v === 'reg') SS.users = null; if(v === 'poids') ss_loadHist(); ss_render(); };
 function ss_setD(v){ if(ck_okDate(v)){ SS.adate = v; ss_render(); } }
 function ss_dd(n){ SS.adate = ck_addDays(SS.date, n); ss_render(); }
 const ss_pill = (e, u)=>e === null || e === undefined ? '<div class="ss-res rs-i"><span>Écart</span><span>non déclaré</span></div>' : `<div class="ss-res ${Math.abs(e) < 0.5 ? 'rs-o' : e < 0 ? 'rs-w' : 'rs-i'}"><span>Écart</span><span>${Math.abs(e) < 0.5 ? '0 ' + (u || 'g') : (e > 0 ? '+ ' : '− ') + ss_fg(Math.abs(e), u)}</span></div>`;
@@ -12715,9 +12729,29 @@ function ss_admPoids(){
   const card = (t, chip, s, u, un, dec)=>`<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="ss-ttl" style="font-size:17px">${t}</span><span class="ss-chip c-n">${chip}</span></div>` + (s ? ss_kv('Moyenne', `<span style="font-size:20px">${ss_fmt(s.avg)} ${u}</span>`, 1) + ss_kv('Minimum · maximum', ss_fmt(s.min) + ' ' + u + ' · ' + ss_fmt(s.max) + ' ' + u) + ss_kv('Mesures', s.n + ' ' + un) : '<div class="ss-note">Pas encore de mesure.</div>') + '</div>';
   return card('Nem · farce par pièce', 'comptage direct', ss_stat(nem), 'g', 'lots') + card('Gyoza · farce par pièce', 'calcul sur ventes', ss_stat(gyo), 'g', 'services') + card('Crispy · rendement cuit / cru', 'par service', ss_stat(rend), '%', 'services') + card('Crispy restant et jeté', '% de l’obtenu', ss_stat(jete), '%', 'services') + '<div class="ss-note" style="padding:0 4px">Aucune alerte tant qu’un standard n’est pas fixé. Basé sur les 21 derniers jours saisis.</div>';
 }
+
+function ss_loadUsers(){ if(SS.usersLoading) return; SS.usersLoading = true; let q; try{ q = appUsersCol.get(); }catch(e){ SS.usersLoading = false; SS.users = []; return; } q.then(sn=>{ SS.users = sn.docs.map(d=>Object.assign({ id:d.id }, d.data())); SS.usersLoading = false; ss_refresh(); }).catch(()=>{ SS.usersLoading = false; }); }
+function ss_ingTog(k){ ck_write('ss_cfg', { ings:{ [k]:!ss_ingOn(k) } }); ss_render(); }
+function ss_accRole(code, r){ const a = ss_accOf(code) || {}; ck_write('ss_cfg', { acc:{ [code]:{ r:{ [r]:!(a.r && a.r[r]) } } } }); ss_render(); }
+function ss_accLv(code, uid, lv){ ck_write('ss_cfg', { acc:{ [code]:{ lv } } }); try{ appUsersCol.doc(uid).set({ permissions:{ sopstock:lv !== 'none' } }, { merge:true }).catch(()=>{}); }catch(e){} ss_render(); }
+function ss_admAcc(){
+  if(!SS.users) ss_loadUsers();
+  const on = (t, f, a)=>`<button type="button" onclick="${f}" style="padding:7px 12px;border-radius:10px;font-size:13px;margin:3px 4px 3px 0;border:1px solid ${a ? '#2FBF71' : '#3a4540'};background:${a ? 'rgba(47,191,113,.18)' : 'transparent'};color:${a ? '#7FE3A6' : '#8fa39a'};font-family:inherit">${a ? '✓ ' : ''}${t}</button>`;
+  const lvB = (code, uid, cur)=>[['none', 'Aucun'], ['view', 'Voir'], ['write', 'Saisir'], ['admin', 'Admin']].map(x=>`<button type="button" onclick="ss_accLv(${ck_a(code)},${ck_a(uid)},'${x[0]}')" style="flex:1;padding:8px 0;font-size:12.5px;border-radius:9px;font-family:inherit;border:1px solid ${x[0] === cur ? '#2FBF71' : '#3a4540'};background:${x[0] === cur ? 'rgba(47,191,113,.18)' : 'transparent'};color:${x[0] === cur ? '#7FE3A6' : '#8fa39a'}">${x[1]}</button>`).join('');
+  let h = `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Ingrédients suivis</b></div><div class="ss-note" style="margin:0 0 6px">Seuls les ingrédients activés apparaissent dans les écrans des cuisiniers.</div>${on('🍗 Poulet', '', true).replace('onclick=""', 'disabled')}${on('🦐 Crevette L2', "ss_ingTog('crev')", ss_ingOn('crev'))}${on('🐟 Saumon', "ss_ingTog('sal')", ss_ingOn('sal'))}</div>`;
+  h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Accès à SOP Stock</b></div><div class="ss-note" style="margin:0 0 10px">Choisis les postes et le niveau de chaque compte. Un compte sans accès ne voit pas la rubrique.</div>`;
+  const U = (SS.users || []).filter(u=>!u.isAdmin).sort((a, b)=>String(a.id).localeCompare(String(b.id)));
+  if(!SS.users) h += '<div class="ss-note">Chargement des comptes…</div>';
+  else if(!U.length) h += '<div class="ss-note">Aucun compte employé.</div>';
+  U.forEach(u=>{
+    const code = u.empCode === undefined || u.empCode === null || u.empCode === '' ? '' : String(u.empCode), a = code ? (ss_accOf(code) || {}) : {}, nm = code ? ck_empName(code) : u.id;
+    h += `<div style="border-top:1px solid #26302c;padding:12px 0"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>${esc(nm)}</b><span style="font-size:12px;color:#8fa39a">${code ? 'compte ' + esc(u.id) + ' · code ' + esc(code) : 'compte ' + esc(u.id)}</span></div>`
+      + (code ? `<div>${['aide', 'wok', 'sushi'].map(r=>on(({ aide:'Aide', wok:'Wok', sushi:'Sushi' })[r], `ss_accRole(${ck_a(code)},'${r}')`, !!(a.r && a.r[r]))).join('')}</div><div style="display:flex;gap:6px;margin-top:6px">${lvB(code, u.id, a.lv || 'none')}</div>` : '<div class="ss-note" style="margin:0">Ce compte n’est lié à aucun employé. Lie-le dans Utilisateurs pour lui donner un accès.</div>') + '</div>';
+  });
+  return h + '</div>';
+}
 function ss_admReg(){
-  const cooks = ck_cooks();
-  let h = `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Aide cuisinier (découpe)</b></div>${cooks.length ? cooks.map(c=>`<label style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--ss-ln2)"><input type="checkbox" ${ss_isAide(c.code) ? 'checked' : ''} onchange="ss_setAide(${ck_a(c.code)},this.checked)" style="width:22px;height:22px"><span>${esc(c.name)}${c.poste ? ' <span class="ss-sub">· ' + esc(c.poste) + '</span>' : ''}</span></label>`).join('') : '<div class="ss-note">Aucun cuisinier configuré.</div>'}<div class="ss-note" style="margin-top:8px">Les cuisiniers Wok et Sushi sont reconnus par leur poste.</div></div>`;
+  let h = ss_admAcc();
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Crevette dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().crevName || 'crevette')}" onblur="ss_setCrevName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont comptés comme crevette.</div></div>`;
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Saumon dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().salName || 'saumon')}" onblur="ss_setSalName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont comptés comme saumon.</div></div>`;
   return h;
