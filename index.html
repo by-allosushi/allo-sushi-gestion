@@ -1471,7 +1471,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261208-2484';
+const APP_VERSION = '20261208-2485';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -12526,6 +12526,37 @@ function ss_mgAddCans(){
   stk_items('can').forEach(it=>{ if(used[it.id]) return; o++; items['mc' + String(it.id).replace(/[^a-zA-Z0-9]/g, '')] = { n:String(it.n).trim(), u:'pcs', g:'BOISSONS', s:'', d:false, o, off:false, can:it.id }; });
   if(Object.keys(items).length) ck_write('ss_cfg', { mag:{ items } }); ss_render();
 }
+/* ---- ajout d'une boisson depuis Dépenses + Resto Pro (crée l'article « can » du module Stock puis l'article du magasinier lié) */
+function ss_mgBoissonNames(){
+  const set = {}; stk_boissons().forEach(n=>{ set[n] = 1; });
+  (SS.buy || []).concat(((SS.mgH || {}).buys) || []).forEach(m=>{ if(m && m.type === 'Achat' && m.articleNom) set[String(m.articleNom).trim()] = 1; });
+  return Object.keys(set).sort((a, b)=>a.localeCompare(b, 'fr'));
+}
+function ss_mgbOpen(){ SS.mgB = { open:true, dep:'', rp:{}, q:'' }; ss_render(); }
+function ss_mgbX(){ SS.mgB = null; SS.err = ''; ss_render(); }
+function ss_mgbDep(v){ const B = SS.mgB; if(!B) return; B.dep = String(v || '').trim(); B.rp = {}; const it = stk_itemsAll('can').find(i=>String(i.dep || '').trim().toLowerCase() === B.dep.toLowerCase()); if(it) stk_rpList(it).forEach(l=>{ B.rp[l.n] = 1; }); SS.err = ''; ss_render(); }
+function ss_mgbTog(n){ const B = SS.mgB; if(!B) return; if(B.rp[n]) delete B.rp[n]; else B.rp[n] = 1; ss_render(); }
+function ss_mgbOk(){
+  const B = SS.mgB; if(!B) return; const dep = String(B.dep || '').trim(), names = Object.keys(B.rp);
+  if(!dep){ SS.err = 'Choisis l’article de Dépenses.'; return ss_render(); }
+  if(!names.length){ SS.err = 'Coche au moins un produit Resto Pro.'; return ss_render(); }
+  if(!ck_cfg.stk) ck_cfg.stk = { items:[] }; if(!Array.isArray(ck_cfg.stk.items)) ck_cfg.stk.items = [];
+  let it = ck_cfg.stk.items.find(x=>x.k === 'can' && String(x.dep || '').trim().toLowerCase() === dep.toLowerCase());
+  if(!it){ it = { id:'s' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), n:dep, k:'can', dep, rp:[], seuil:0 }; ck_cfg.stk.items.push(it); }
+  const old = stk_rpList(it), keep = old.filter(l=>B.rp[l.n]), have = {}; keep.forEach(l=>{ have[l.n] = 1; });
+  it.rp = keep.concat(names.filter(n=>!have[n]).map(n=>({ n, q:1 }))); ck_cfgSave();
+  const used = ss_mgList(true).some(x=>x.can === it.id);
+  if(!used){ const o = ss_mgList(true).reduce((m, x)=>Math.max(m, Number(x.o) || 0), 0) + 1; ck_write('ss_cfg', { mag:{ items:{ ['mc' + String(it.id).replace(/[^a-zA-Z0-9]/g, '')]:{ n:String(it.n).trim(), u:'pcs', g:'BOISSONS', s:'', d:false, o, off:false, can:it.id } } } }); }
+  SS.mgB = null; SS.err = ''; ss_render();
+}
+function ss_admMgBoissonAdd(){
+  const B = SS.mgB, head = `<div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Boissons du magasinier</b></div>`;
+  if(!B) return `<div class="ss-card">${head}<div class="ss-note" style="margin:0 0 10px">Relie une boisson à Dépenses (achats) et à Resto Pro (ventes, menus compris). Chaque vente retire 1 boisson.</div><button class="ss-cta" onclick="ss_mgbOpen()">+ Boisson depuis Dépenses / Resto Pro</button></div>`;
+  const deps = ss_mgBoissonNames(), all = stk_rpNames(), q = rp_normName(B.q), shown = all.filter(n=>!q || rp_normName(n).indexOf(q) >= 0 || B.rp[n]);
+  return `<div class="ss-card">${head}<span class="ss-lab">1 · Article acheté dans Dépenses</span><select class="ss-inp" onchange="ss_mgbDep(this.value)"><option value="">Choisir…</option>${deps.map(n=>`<option value="${esc(n)}" ${B.dep === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`
+    + (B.dep ? `<span class="ss-lab" style="margin-top:12px;display:block">2 · Produits Resto Pro qui en consomment 1 (coche tous, menus compris)</span><input class="ss-inp" placeholder="Rechercher un produit…" value="${esc(B.q)}" oninput="SS.mgB.q=this.value" onchange="ss_render()"><div style="max-height:260px;overflow:auto;margin-top:6px">${shown.length ? shown.map(n=>`<button type="button" onclick="ss_mgbTog(${ck_a(n)})" style="display:flex;width:100%;text-align:left;gap:10px;align-items:center;padding:9px 6px;border:0;border-top:1px solid var(--ss-ln2);background:transparent;color:inherit;font-family:inherit;font-size:14px"><span style="width:20px;height:20px;border-radius:6px;border:1px solid ${B.rp[n] ? '#2FBF71' : 'var(--ss-ln3)'};background:${B.rp[n] ? 'rgba(47,191,113,.25)' : 'transparent'};display:inline-flex;align-items:center;justify-content:center;flex:none">${B.rp[n] ? '✓' : ''}</span>${esc(n)}</button>`).join('') : '<div class="ss-note">Aucun produit Resto Pro trouvé.</div>'}</div><div class="ss-note" style="margin:8px 0 0">${Object.keys(B.rp).length} produit(s) coché(s).</div>` : '')
+    + (SS.err ? `<div class="ss-banner ss-ban wa" style="margin-top:8px">${esc(SS.err)}</div>` : '') + `<div class="ss-two" style="margin-top:10px"><button class="ss-cta" onclick="ss_mgbOk()">Ajouter la boisson</button><button class="ss-cta alt" onclick="ss_mgbX()">Annuler</button></div></div>`;
+}
 function ss_admMgCfg(){
   const L = ss_mgList(true), A = SS.mgAdd || (SS.mgAdd = { n:'', u:'', g:'', s:'', d:false }), gl = [], cans = stk_items('can'), lk = {}; L.forEach(x=>{ if(x.can) lk[x.can] = 1; }); const nCan = cans.filter(c=>!lk[c.id]).length; L.forEach(x=>{ if(x.g && gl.indexOf(x.g) < 0) gl.push(x.g); });
   const tg = (t, f, a)=>`<button type="button" onclick="${f}" style="padding:7px 12px;border-radius:10px;font-size:13px;margin:3px 6px 3px 0;border:1px solid ${a ? '#2FBF71' : 'var(--ss-ln3)'};background:${a ? 'rgba(47,191,113,.18)' : 'transparent'};color:${a ? 'var(--ss-gT)' : 'var(--ss-mu)'};font-family:inherit">${a ? '✓ ' : ''}${t}</button>`;
@@ -13219,7 +13250,7 @@ function ss_admReg(){
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Crevette dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().crevName || 'crevette')}" onblur="ss_setCrevName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont comptés comme crevette.</div></div>`;
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Gamba dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().gamName || 'gamba')}" onblur="ss_setGamName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont à valider par le cuisinier Chaud, en Réception.</div></div>`;
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Saumon dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().salName || 'saumon')}" onblur="ss_setSalName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont comptés comme saumon.</div></div>`;
-  h += ss_admGram() + ss_admGramSel() + ss_admMgCfg();
+  h += ss_admGram() + ss_admGramSel() + ss_admMgBoissonAdd() + ss_admMgCfg();
   return h;
 }
 function ss_setAide(code, on){ ck_write('ss_cfg', { aide:{ [code]:!!on } }); SS.dirty = true; }
