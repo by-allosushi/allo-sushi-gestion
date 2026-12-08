@@ -1471,7 +1471,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261208-2483';
+const APP_VERSION = '20261208-2484';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -12125,10 +12125,10 @@ function ss_lotHook(id, f, v){   // numéro de lot : créé tout seul dès que l
     if(okS) ck_write('ss_' + D, { ssdate:D, ev:{ [id]:{ ok:true, lat:ck_nowIso() } } }); return;
   }
   if(e.t === 'dc' || e.t === 'cp' || e.t === 'gd'){ if(e.ok) return; const w = e.f || {}; if(e.t === 'dc' || e.t === 'gd' ? ss_n(w.b) > 0 && ss_n(w.d) > 0 : ss_n(w.q) > 0) ck_write('ss_' + D, { ssdate:D, ev:{ [id]:{ ok:true, lat:ck_nowIso() } } }); return; }
-  const fv = e.f || {}, mDef = e.t === 'fn' ? (ss_n(fv.m) > 0 ? ss_n(fv.m) : ss_fnAvail(id)) : 0, ok = e.t === 'fn' ? ss_n(fv.n) > 0 && mDef > 0 : e.t === 'fg' ? ss_n(fv.u) > 0 && ss_n(fv.f) > 0 : e.t === 'cr' ? ss_n(fv.c) > 0 : e.t === 'cc' ? ss_n(fv.m) > 0 && ss_n(fv.o) > 0 : e.t === 'gn' ? ss_n(fv.m) > 0 && ss_n(fv.n) > 0 : false; if(!ok) return;
+  const fv = e.f || {}, mDef = e.t === 'fn' ? (ss_n(fv.m) > 0 ? ss_n(fv.m) : ss_fnAvail(id)) : 0, ok = e.t === 'fn' ? ss_n(fv.n) > 0 && mDef > 0 : e.t === 'fg' ? ss_n(fv.u) > 0 && ss_n(fv.f) > 0 : e.t === 'cr' ? ss_n(fv.c) > 0 : e.t === 'cc' ? ss_n(fv.m) > 0 && ss_n(fv.o) > 0 : e.t === 'gn' ? ss_n(fv.n) > 0 && (ss_n(fv.m) > 0 || ss_gaFarceAvail(id) > 0) : false; if(!ok) return;
   const pf = e.t === 'fn' ? 'N' : e.t === 'fg' ? 'G' : e.t === 'cc' ? 'CR' : e.t === 'gn' ? 'NG' : 'C', mmdd = D.slice(5, 7) + D.slice(8, 10);
   let mx = 0; Object.keys(doc.ev || {}).forEach(k=>{ const o = doc.ev[k]; if(o && o.t === e.t && o.no){ const m = /-(\d+)$/.exec(o.no); if(m) mx = Math.max(mx, Number(m[1])); } });
-  const up = { no:pf + '-' + mmdd + '-' + String(mx + 1).padStart(2, '0'), lat:ck_nowIso() }; if(e.t === 'fn' && !(ss_n(fv.m) > 0)){ up.f = { m:mDef }; up.mp = true; }
+  const up = { no:pf + '-' + mmdd + '-' + String(mx + 1).padStart(2, '0'), lat:ck_nowIso() }; if(e.t === 'fn' && !(ss_n(fv.m) > 0)){ up.f = { m:mDef }; up.mp = true; } if(e.t === 'gn' && !(ss_n(fv.m) > 0)){ up.f = { m:ss_gaFarceAvail(id) }; up.mp = true; }
   ck_write('ss_' + D, { ssdate:D, ev:{ [id]:up } });
 }
 function ss_fnAvail(excl){   // farce de nem disponible : reste de la veille + farce obtenue − farce déjà mise dans les lots précédents
@@ -12927,13 +12927,16 @@ function ss_gaBuys(){
   });
   return out.sort((a, b)=>a.ts - b.ts);
 }
+function ss_gaFarceAvail(id){   // farce gamba obtenue aujourd'hui − farce déjà mise dans les autres lots
+  const ev = ss_evs(ss_doc(SS.date)).filter(e=>e.t === 'gn'); return Math.max(0, ev.reduce((a, e)=>a + ss_n((e.f || {}).o), 0) - ev.filter(e=>e.id !== id && e.no).reduce((a, e)=>a + ss_n((e.f || {}).m), 0));
+}
 function ss_gam(D, doc, prev, res, sold){
   const ev = ss_evs(doc), sum = (l, k)=>l.reduce((a, e)=>a + ss_n((e.f || {})[k]), 0), fin = (d, k)=>ss_fin(d, 'Wok', k), bs = ss_gaBuys();
   const arr = bs.filter(b=>b.st === 'ok' && b.v.vd === D).reduce((a, b)=>a + ss_n(b.v.q), 0), refus = bs.filter(b=>b.st === 'no' && b.v.vd === D).reduce((a, b)=>a + b.q, 0), attente = bs.filter(b=>b.st === 'wait').reduce((a, b)=>a + b.q, 0);
   const del = ss_resEvs(res, 'g').filter(e=>e.t === 'out' && e.d === D), delOk = del.filter(e=>e.ok).reduce((a, e)=>a + ss_outQ(e), 0), delPend = del.filter(e=>!e.ok).reduce((a, e)=>a + ss_n(e.q), 0);
   const dcs = ev.filter(e=>e.t === 'gd' && e.ok), gns = ev.filter(e=>e.t === 'gn' && e.no);
   const oB = fin(prev, 'ga_b') || 0, used = sum(dcs, 'b'), dB = fin(doc, 'ga_b'), pB = fin(doc, 'ga_bp') || 0, thB = oB + arr + delOk - used - pB;
-  const dd = sum(dcs, 'd'), mis = sum(gns, 'm'), oD = fin(prev, 'ga_d') || 0, rD = fin(doc, 'ga_d'), pD = fin(doc, 'ga_dp') || 0, thD = oD + dd - mis - sold.gaw - pD;
+  const dd = sum(dcs, 'd'), mis = gns.reduce((a, e)=>a + (ss_n((e.f || {}).u) > 0 ? ss_n(e.f.u) : ss_n((e.f || {}).m)), 0), oD = fin(prev, 'ga_d') || 0, rD = fin(doc, 'ga_d'), pD = fin(doc, 'ga_dp') || 0, thD = oD + dd - mis - sold.gaw - pD;
   const oN = fin(prev, 'ga_n') || 0, pN = fin(doc, 'ga_np') || 0, fo = ss_fifo(gns.map(e=>({ id:e.no, t:Date.parse(e.lat || e.at), q:ss_n(e.f.n), f:ss_n(e.f.m) })), sold.nemS, oN); ss_fifoLoss(fo.L, pN);
   const thN = fo.L.reduce((a, l)=>a + l.left, 0), dN = fin(doc, 'ga_n');
   return { arr, refus, attente, delOk, delPend, open:oB, used, perteB:pB, theoB:thB, declB:dB, ecB:dB === null ? null : dB - thB, b:used, d:dd, car:used - dd, carPct:used > 0 ? (used - dd) / used * 100 : null,
@@ -12957,8 +12960,11 @@ function ss_gaCard(e, type){
     ttl = done ? 'Décorticage de ' + esc(ss_hm(e.at)) : 'Nouveau décorticage'; const b = ss_n(f.b), d = ss_n(f.d);
     body = fl('Gamba brute sortie du stock', 'b') + fl('Gamba décortiquée obtenue', 'd') + (b > 0 && d > 0 ? (d > b ? `<div class="ss-res rs-w"><span>La décortiquée dépasse la brute</span><span>${ss_fg(d - b)}</span></div>` : `<div class="ss-res rs-i"><span>Carapaces (calculé)</span><span>${ss_fg(b - d)} · ${ss_fmt((b - d) / b * 100)} %</span></div>`) : '');
   } else {
-    ttl = e.no ? 'Lot ' + esc(e.no) : 'Nouveau lot de nems gamba'; const m = ss_n(f.m), n = ss_n(f.n);
-    body = fl('Gamba décortiquée mise dans les nems', 'm') + fl('Pièces de nem obtenues', 'n', 'pcs') + (e.no ? `<div class="ss-res rs-i"><span>${esc(e.no)}</span><span>${m > 0 && n > 0 ? ss_fmt(m / n) + ' g par nem' : 'lot créé'}</span></div>` : '<div class="ss-note" style="margin:8px 0 0">Le lot est créé tout seul dès que les deux cases sont remplies.</div>');
+    ttl = e.no ? 'Lot ' + esc(e.no) : 'Nouveau lot'; const m = ss_n(f.m), n = ss_n(f.n), av = ss_gaFarceAvail(id);
+    body = ss_row('Gamba décortiquée utilisée (facultatif)', `ev|${id}|u`, ss_fval(e, 'u'), 'g', ss_ffa(e, 'u')) + ss_row('Farce obtenue (nouvelle, facultatif)', `ev|${id}|o`, ss_fval(e, 'o'), 'g', ss_ffa(e, 'o'))
+      + ss_row('Farce mise dans les nems' + (!done && av > 0 && !(m > 0) ? ` · ${ss_fmt(av)} g disponible` : !done && !(m > 0) ? ' · aucune farce disponible, saisis la quantité' : ''), `ev|${id}|m`, ss_fval(e, 'm'), 'g', ss_ffa(e, 'm'))
+      + ss_row('Pièces de nem obtenues', `ev|${id}|n`, ss_fval(e, 'n'), 'pcs', ss_ffa(e, 'n'))
+      + (e.no && m > 0 && n > 0 ? `<div class="ss-res rs-i"><span>${esc(e.no)}</span><span>${ss_fmt(m / n)} g par nem</span></div>` : '<div class="ss-note" style="margin:8px 0 0">Le lot est créé tout seul dès que les pièces sont saisies.</div>');
   }
   return `<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span class="ss-ttl" style="font-size:16px">${ttl}</span>${cx}</div>${body}</div>`;
 }
