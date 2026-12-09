@@ -1471,7 +1471,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261208-2485';
+const APP_VERSION = '20261209-2486';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -12008,9 +12008,9 @@ function ss_accOf(code){ return code === '' || code === null || code === undefin
 function ss_myLv(){ if(!session) return 'none'; if(session.isAdmin) return 'admin'; const a = ss_accOf(ss_myCode()); return a && a.lv ? a.lv : 'none'; }
 const ss_isAdm = ()=>!!(session && (session.isAdmin || ss_myLv() === 'admin'));
 const ss_canWrite = ()=>{ const l = ss_myLv(); return l === 'write' || l === 'admin'; };
-const ss_ingMode = (k)=>{ if(k === 'poulet') return 'on'; const g = (ss_cfgNow().ings || {})[k]; return g === 'adm' ? 'adm' : g ? 'on' : 'off'; };   // off : personne · adm : admin seulement · on : cuisiniers selon leur choix
+const ss_ingMode = (k)=>{ if(k === 'poulet' || k === 'inv') return 'on'; const g = (ss_cfgNow().ings || {})[k]; return g === 'adm' ? 'adm' : g ? 'on' : 'off'; };   // off : personne · adm : admin seulement · on : cuisiniers selon leur choix
 const ss_ingEff = (code, k)=>{ const a = ss_accOf(code); return a && a.ing && typeof a.ing === 'object' ? a.ing[k] === true : true; };   // sans choix enregistré pour ce cuisinier : il suit les réglages généraux
-const ss_ingOn = (k)=>{ if(k === 'poulet') return true; const m = ss_ingMode(k); if(m === 'off') return false; if(ss_isAdm()) return true; return m === 'on' && ss_ingEff(ss_myCode() || SS.who, k); };
+const ss_ingOn = (k)=>{ if(k === 'poulet' || k === 'inv') return true; const m = ss_ingMode(k); if(m === 'off') return false; if(ss_isAdm()) return true; return m === 'on' && ss_ingEff(ss_myCode() || SS.who, k); };
 const ss_n = (x)=>Number(x) || 0;
 const ss_rd = (x)=>Math.round(x * 10) / 10;
 const ss_fmt = (x)=>x === null || x === undefined || isNaN(x) ? '—' : String(ss_rd(x)).replace('.', ',');
@@ -12040,6 +12040,7 @@ function ss_sync(){
   const P = ck_addDays(D, -1), ref = (d)=>CK_COL.doc('ss_' + d).onSnapshot(s=>{ SS.docs['ss_' + d] = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e));
   SS.un.push(ref(P), ref(D));
   SS.un.push(CK_COL.doc('ss_res').onSnapshot(s=>{ SS.res = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
+  SS.un.push(CK_COL.doc('ss_iv').onSnapshot(s=>{ SS.iv = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
   SS.un.push(CK_COL.doc('ss_mag').onSnapshot(s=>{ SS.mag = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
   SS.un.push(CK_COL.doc('ss_mgb').onSnapshot(s=>{ SS.mgb = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
   SS.un.push(CK_COL.doc('ss_bv').onSnapshot(s=>{ SS.bv = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
@@ -12110,6 +12111,7 @@ function ss_blur(el){
   else if(k[0] === 'bv'){ ck_write('ss_bv', { v:{ [k[1]]:{ qv:v } } }); }
   else if(k[0] === 'mgb'){ ck_write('ss_mgb', { v:{ [k[1]]:{ qv:v } } }); }
   else if(k[0] === 'mg'){ const t = ss_mgToday(k[1]) || {}, old = t.q === undefined ? null : t.q; if(old === v) return; ss_mgSave(k[1], { q:v }); }
+  else if(k[0] === 'iv'){ const t = ss_ivToday(k[1]) || {}, old = t.q === undefined ? null : t.q; if(old === v) return; ss_ivSave(k[1], { q:v }); }
   else if(k[0] === 'rs'){
     const id = k[1], e = (ss_resNow().ev || {})[id]; if(!e || e.ok) return; const old = e.qv !== undefined && e.qv !== null ? e.qv : null; if(old === v) return;
     ck_write('ss_res', { ev:{ [id]:{ qv:v } } });
@@ -12557,6 +12559,145 @@ function ss_admMgBoissonAdd(){
     + (B.dep ? `<span class="ss-lab" style="margin-top:12px;display:block">2 · Produits Resto Pro qui en consomment 1 (coche tous, menus compris)</span><input class="ss-inp" placeholder="Rechercher un produit…" value="${esc(B.q)}" oninput="SS.mgB.q=this.value" onchange="ss_render()"><div style="max-height:260px;overflow:auto;margin-top:6px">${shown.length ? shown.map(n=>`<button type="button" onclick="ss_mgbTog(${ck_a(n)})" style="display:flex;width:100%;text-align:left;gap:10px;align-items:center;padding:9px 6px;border:0;border-top:1px solid var(--ss-ln2);background:transparent;color:inherit;font-family:inherit;font-size:14px"><span style="width:20px;height:20px;border-radius:6px;border:1px solid ${B.rp[n] ? '#2FBF71' : 'var(--ss-ln3)'};background:${B.rp[n] ? 'rgba(47,191,113,.25)' : 'transparent'};display:inline-flex;align-items:center;justify-content:center;flex:none">${B.rp[n] ? '✓' : ''}</span>${esc(n)}</button>`).join('') : '<div class="ss-note">Aucun produit Resto Pro trouvé.</div>'}</div><div class="ss-note" style="margin:8px 0 0">${Object.keys(B.rp).length} produit(s) coché(s).</div>` : '')
     + (SS.err ? `<div class="ss-banner ss-ban wa" style="margin-top:8px">${esc(SS.err)}</div>` : '') + `<div class="ss-two" style="margin-top:10px"><button class="ss-cta" onclick="ss_mgbOk()">Ajouter la boisson</button><button class="ss-cta alt" onclick="ss_mgbX()">Annuler</button></div></div>`;
 }
+/* ==================== INVENTAIRE DE LA CUISINE + ONGLET STOCK ====================
+   ss_cfg.inv.items : { <id>:{ n, u, g, p:'Aide'|'Wok'|'Sushi', d (dates de péremption), o, off } } · comptages : ss_<date>.inv[id] et ss_iv { cur:{id}, prev:{id} } (même logique que le magasinier)
+   onglet Stock : lecture seule, valeurs réelles (pesées de fin de service, inventaires cuisine et magasin) ; la saisie (qui, quand) s'affiche dans une bulle au toucher */
+const ss_ivCfg = ()=>(ss_cfgNow().inv || {}).items || {};
+function ss_ivList(P, all){ const it = ss_ivCfg(); return Object.keys(it).map(id=>Object.assign({ id }, it[id])).filter(x=>x && x.n && (all || !x.off) && (!P || x.p === P)).sort((a, b)=>(Number(a.o) || 0) - (Number(b.o) || 0)); }
+const ss_ivNow = ()=>{ const o = ck_ob['ss_iv']; return o ? ck_deepMerge(JSON.parse(JSON.stringify(SS.iv || {})), o.data) : (SS.iv || {}); };
+const ss_ivToday = (id)=>(((ss_doc(SS.date) || {}).inv || {})[id]) || null;
+function ss_ivLast(id){ const m = ss_ivNow(), c = (m.cur || {})[id], p = (m.prev || {})[id]; if(c && c.day !== SS.date) return c; return p || null; }
+function ss_ivEffD(id){ const t = ss_ivToday(id), l = ss_ivLast(id), a = t && Array.isArray(t.d) ? t.d : (l && Array.isArray(l.d) ? l.d : []); return a.slice().sort(); }
+function ss_ivCur(id){ const t = ss_ivToday(id); return t && t.q !== null && t.q !== undefined ? t : ss_ivLast(id); }
+function ss_ivSave(id, patch){
+  const D = SS.date, who = SS.who || '', t = ss_ivToday(id) || {};
+  const e = { q:patch.q !== undefined ? patch.q : (t.q === undefined ? null : t.q), d:patch.d !== undefined ? patch.d : ss_ivEffD(id), by:String(who), byN:ss_name(who), at:ck_nowIso(), day:D };
+  ck_write('ss_' + D, { ssdate:D, inv:{ [id]:e } });
+  if(D !== ck_service0()) return;
+  const c = (ss_ivNow().cur || {})[id], up = { cur:{ [id]:e } }; if(c && c.day !== D) up.prev = { [id]:c };
+  ck_write('ss_iv', up);
+}
+function ss_ivPop(id){ SS.ivx = null; SS.ivd = SS.ivd === id ? null : id; ss_render(); }
+function ss_ivPopClose(){ SS.ivx = null; SS.ivd = null; ss_render(); }
+function ss_ivAddDate(id, v){ if(!/^\d{4}-\d{2}-\d{2}$/.test(String(v || ''))) return; const d = ss_ivEffD(id); if(d.indexOf(v) < 0) d.push(v); d.sort(); ss_ivSave(id, { d }); ss_render(); }
+function ss_ivDelDate(id, v){ ss_ivSave(id, { d:ss_ivEffD(id).filter(x=>x !== v) }); ss_render(); }
+function ss_ivRmTap(id, d){ const k = id + '|' + d; if(SS.ivx === k){ SS.ivx = null; ss_ivDelDate(id, d); } else { SS.ivx = k; ss_render(); } }
+function ss_ivPick(){ const i = document.getElementById('ss-ivdt'); if(!i) return; SS.mgp = true; setTimeout(()=>{ SS.mgp = false; }, 90000); try{ i.focus(); }catch(e){} try{ i.showPicker(); }catch(e){ try{ i.click(); }catch(e2){} } }
+function ss_ivPopHtml(){
+  const x = ss_ivList('', true).find(z=>z.id === SS.ivd); if(!x){ SS.ivd = null; return ''; }
+  const ds = ss_ivEffD(x.id), al = ss_mgAl(), w = ss_canWrite();
+  const rows = ds.map(d=>{ const n = ss_dayDiff(d, SS.date), col = n < 0 ? 'var(--ss-rT)' : n <= al ? 'var(--ss-aT)' : 'var(--ss-mu)', arm = SS.ivx === x.id + '|' + d;
+    return `<div class="mg-pr" ${w ? `onclick="ss_ivRmTap(${ck_a(x.id)},${ck_a(d)})"` : ''}><span style="font-weight:600;color:${n <= al ? col : 'inherit'}">${esc(ck_frDate(d))}</span>${arm ? '<span class="mg-dl mg-rm">✕ Retirer</span>' : `<span class="mg-dl" style="color:${col}">${esc(ss_mgIn(n))}</span>`}</div>`; }).join('');
+  return `<div class="mg-bd" onclick="SS.ivx=null;ss_ivPopClose()"></div><div id="ss-ivp" class="mg-pop"><div class="mg-arw"></div><div class="mg-pt">${esc(x.n)} · péremptions</div>${rows || '<div class="ss-note" style="margin:0 0 6px">Aucune date saisie.</div>'}${w ? `<div class="mg-add" onclick="ss_ivPick()">＋ ajouter une date</div><input type="date" id="ss-ivdt" tabindex="-1" aria-hidden="true" style="position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0" onchange="SS.mgp=false;ss_ivAddDate(${ck_a(x.id)},this.value)" onblur="SS.mgp=false">` : ''}</div>`;
+}
+function ss_ivPlace(){
+  const r = ss_root(), p = document.getElementById('ss-ivp'), b = r && SS.ivd ? r.querySelector('[data-ivb="' + String(SS.ivd).replace(/"/g, '') + '"]') : null; if(!p) return;
+  if(!b){ p.style.top = '120px'; p.style.left = '8px'; return; }
+  const rr = r.getBoundingClientRect(), br = b.getBoundingClientRect(), L = Math.max(6, Math.min(br.left - rr.left - 10, rr.width - p.offsetWidth - 6));
+  p.style.top = (br.bottom - rr.top + 8) + 'px'; p.style.left = L + 'px'; const a = p.querySelector('.mg-arw'); if(a) a.style.left = Math.max(10, br.left - rr.left - L + 4) + 'px';
+}
+function ss_ivRow(x){
+  const t = ss_ivToday(x.id), has = !!t && t.q !== null && t.q !== undefined, L = ss_ivLast(x.id), u = x.u || 'pcs', hasL = !!L && L.q !== null && L.q !== undefined;
+  let nm = esc(x.n);
+  if(x.d){ const ds = ss_ivEffD(x.id), m = ds.length ? Math.min.apply(null, ds.map(d=>ss_dayDiff(d, SS.date))) : null, st = m === null ? 'dt' : m < 0 ? 'ex' : m <= ss_mgAl() ? 'wa' : 'dt'; nm = `<span class="mg-nm ${st}" data-ivb="${esc(x.id)}" onclick="ss_ivPop(${ck_a(x.id)})">${esc(x.n)}</span>`; }
+  const old = hasL && String(L.day || String(L.at || '').slice(0, 10)) < ck_addDays(ck_service0(), -2), zero = hasL && L.q <= 0;
+  const lastH = hasL ? `<b style="font-size:14px;font-weight:500">${esc(ss_fmt(L.q))} ${esc(u)}</b>${zero ? ' <span style="background:var(--ss-rB);color:var(--ss-rT);padding:0 6px;border-radius:8px;font-size:10px">épuisé</span>' : ''}<div class="mg-by ${old ? 'old' : ''}">${esc(L.byN || '')}${L.byN ? ' · ' : ''}${esc(rst_dl(L.at))}</div>` : '<span style="color:var(--ss-pre)">—</span>';
+  return `<div class="mg-n in">${nm}</div><div class="mg-c"><div class="mg-v"><input class="mg-i" type="text" inputmode="decimal" autocomplete="off" data-k="iv|${esc(x.id)}|q" value="${has ? esc(ss_fmt(t.q)) : ''}" placeholder="—" onfocus="this.select()" onblur="ss_blur(this)"><span class="mg-u">${esc(u)}</span></div>${has ? `<div class="mg-by">${esc(t.byN || '')}${t.byN ? ' · ' : ''}${esc(rst_dl(t.at))}</div>` : ''}</div><div class="mg-c">${lastH}</div>`;
+}
+function ss_ivAlerts(L){
+  const al = ss_mgAl(), out = [];
+  L.forEach(x=>{ if(!x.d) return; const ds = ss_ivEffD(x.id); if(!ds.length) return; const n = ss_dayDiff(ds[0], SS.date); if(n <= al) out.push({ n:x.n, d:ds[0], k:n }); });
+  if(!out.length) return ''; out.sort((a, b)=>a.k - b.k);
+  return `<div class="ss-ban ${out.some(o=>o.k < 0) ? 'er' : 'wa'}">${out.slice(0, 4).map(o=>`${o.k < 0 ? '⚠' : '⏰'} ${esc(o.n)} : ${o.k < 0 ? 'périmée depuis le' : 'péremption'} ${esc(ck_frDate(o.d))} (${esc(ss_mgIn(o.k))})`).join('<br>')}${out.length > 4 ? '<br>+ ' + (out.length - 4) + ' autre(s)' : ''}</div>`;
+}
+function ss_ivHtml(P){
+  const L = ss_ivList(P);
+  if(!L.length) return '<div class="ss-empty">Aucun article à inventorier pour ce poste.<br>Demande à l’administrateur.</div>';
+  const n = L.filter(x=>{ const t = ss_ivToday(x.id); return t && t.q !== null && t.q !== undefined; }).length;
+  const grp = [], idx = {}; L.forEach(x=>{ const g = x.g || ''; if(!(g in idx)){ idx[g] = grp.length; grp.push({ g, l:[] }); } grp[idx[g]].l.push(x); });
+  let h = `<div class="ss-note" style="margin:0 2px 8px">${n} article${n > 1 ? 's' : ''} sur ${L.length} compté${n > 1 ? 's' : ''}</div>` + ss_ivAlerts(L) + '<div class="mg-grid"><div class="mg-h">Articles</div><div class="mg-h">À inventorier</div><div class="mg-h">Dernier inventaire</div>';
+  grp.forEach(G=>{ if(G.g) h += `<div class="mg-g">${esc(G.g)}</div>`; G.l.forEach(x=>{ h += ss_ivRow(x); }); });
+  return h + '</div>';
+}
+/* ---- Réglages : articles de la cuisine ---- */
+function ss_ivSet(id, f, v){ v = String(v || '').trim(); if(f === 'n' && !v) return ss_render(); ck_write('ss_cfg', { inv:{ items:{ [id]:{ [f]:v } } } }); ss_render(); }
+function ss_ivTog(id, f){ const x = ss_ivCfg()[id] || {}; ck_write('ss_cfg', { inv:{ items:{ [id]:{ [f]:!x[f] } } } }); ss_render(); }
+function ss_ivAddItem(){
+  const a = SS.ivAdd || {}, n = String(a.n || '').trim(); if(!n){ SS.err = 'Saisis le nom de l’article.'; return ss_render(); } if(!a.p){ SS.err = 'Choisis le poste qui compte cet article.'; return ss_render(); } SS.err = '';
+  const o = ss_ivList('', true).reduce((m, x)=>Math.max(m, Number(x.o) || 0), 0) + 1, id = 'v' + Date.now().toString(36);
+  ck_write('ss_cfg', { inv:{ items:{ [id]:{ n, u:String(a.u || '').trim() || 'pcs', g:String(a.g || '').trim(), p:a.p, d:!!a.d, o, off:false } } } });
+  SS.ivAdd = { n:'', u:'', g:a.g || '', p:a.p, d:false }; ss_render();
+}
+function ss_admIvCfg(){
+  const A = SS.ivAdd || (SS.ivAdd = { n:'', u:'', g:'', p:'', d:false }), L = ss_ivList('', true);
+  const tg = (t, f, a)=>`<button type="button" onclick="${f}" style="padding:7px 12px;border-radius:10px;font-size:13px;margin:3px 6px 3px 0;border:1px solid ${a ? '#2FBF71' : 'var(--ss-ln3)'};background:${a ? 'rgba(47,191,113,.18)' : 'transparent'};color:${a ? 'var(--ss-gT)' : 'var(--ss-mu)'};font-family:inherit">${t}</button>`;
+  const inp = (v, ph, f, st)=>`<input class="ss-inp" value="${esc(v)}" placeholder="${esc(ph)}" ${f} style="${st || ''}">`;
+  const PL = [['Aide', 'Découpe'], ['Wok', 'Chaud'], ['Sushi', 'Sushi']];
+  const row = (x)=>`<div style="border-top:1px solid var(--ss-ln2);padding:10px 0;${x.off ? 'opacity:.55' : ''}"><div style="display:flex;gap:6px">${inp(x.n, 'Nom', `onblur="ss_ivSet(${ck_a(x.id)},'n',this.value)"`, 'flex:1;font-weight:600')}<button type="button" class="ss-bt" style="flex:none;height:44px" onclick="ss_ivTog(${ck_a(x.id)},'off')">${x.off ? 'Remettre' : 'Retirer'}</button></div><div style="display:flex;gap:6px;margin-top:6px">${inp(x.u || '', 'Unité', `onblur="ss_ivSet(${ck_a(x.id)},'u',this.value)"`, 'flex:1')}${inp(x.g || '', 'Groupe', `onblur="ss_ivSet(${ck_a(x.id)},'g',this.value)"`, 'flex:2')}</div><div style="margin-top:4px">${PL.map(p=>tg(p[1], `ss_ivSet(${ck_a(x.id)},'p','${p[0]}')`, x.p === p[0])).join('')}${tg(x.d ? '📅 Avec dates' : 'Sans dates', `ss_ivTog(${ck_a(x.id)},'d')`, !!x.d)}</div></div>`;
+  return `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FFCB66"></span><b>Inventaire de la cuisine</b></div><div class="ss-note" style="margin:0 0 8px">Les articles que les cuisiniers comptent (pastille 📋 Inventaire). Chaque article est attribué à un poste : tout cuisinier de ce poste peut le compter. Le groupe « Boissons » les classe avec les boissons.</div>${L.map(row).join('') || '<div class="ss-note">Aucun article pour l’instant.</div>'}<div style="border-top:1px solid var(--ss-ln2);margin-top:10px;padding-top:12px"><b style="font-size:14px">+ Nouvel article</b><div style="display:flex;gap:6px;margin-top:8px">${inp(A.n, 'Nom', `oninput="SS.ivAdd.n=this.value"`, 'flex:2')}${inp(A.u, 'Unité', `oninput="SS.ivAdd.u=this.value"`, 'flex:1')}</div><div style="margin-top:6px">${inp(A.g, 'Groupe (ex. ÉPICERIE)', `oninput="SS.ivAdd.g=this.value"`)}</div><div style="margin-top:6px">${PL.map(p=>tg(p[1], `SS.ivAdd.p='${p[0]}';ss_render()`, A.p === p[0])).join('')}${tg(A.d ? '📅 Avec dates' : 'Sans dates', `SS.ivAdd.d=!SS.ivAdd.d;ss_render()`, !!A.d)}</div>${SS.err ? `<div class="ss-banner ss-ban wa" style="margin-top:8px">${esc(SS.err)}</div>` : ''}<button class="ss-cta" style="margin-top:8px" onclick="ss_ivAddItem()">+ Ajouter l’article</button></div></div>`;
+}
+/* ---- onglet Stock ---- */
+function ss_stOk(code){ const a = ss_accOf(code); return !!(a && a.lv && a.lv !== 'none' && ['aide', 'wok', 'sushi'].some(r=>a.r && a.r[r]) && a.st !== false); }
+const SS_STI = [   // ingrédients : lignes lues dans les pesées de fin de service (poste, clé, libellé, unité)
+  { k:'poulet', ic:'🍗', n:'Poulet', r:[['Wok', 'r_wok', 'Wok'], ['Wok', 'r_hac', 'À hacher'], ['Wok', 'r_fn', 'Farce nem'], ['Wok', 'r_fg', 'Farce gyoza'], ['Sushi', 'r_cru', 'Cru Sushi'], ['Wok', 'nem_pcs', 'Nems', 'pcs']] },
+  { k:'crev', ic:'🦐', n:'Crevette L2', r:[['Sushi', 'cr_b', 'Brute'], ['Sushi', 'cr_d', 'Décortiquée'], ['Sushi', 'cr_c', 'Crispy']] },
+  { k:'sal', ic:'🐟', n:'Saumon', r:[['Sushi', 'sm_f', 'Filets'], ['Sushi', 'sm_n', 'Nettoyé']] },
+  { k:'gam', ic:'🦞', n:'Gamba', r:[['Wok', 'ga_b', 'Brute'], ['Wok', 'ga_d', 'Décortiquée'], ['Wok', 'ga_n', 'Nems', 'pcs']] }
+];
+function ss_stFin(P, k){   // dernière pesée : aujourd’hui sinon la veille
+  const D = SS.date, ds = [D, ck_addDays(D, -1)];
+  for(const d of ds){ const fo = ((ss_doc(d) || {}).fin || {})[P] || {}, v = (fo.f || {})[k]; if(v !== undefined && v !== null) return { q:Number(v), byN:fo.byN || '', at:(fo.fa || {})[k] || '' }; }
+  return null;
+}
+function ss_stBub(key){ SS.stb = SS.stb === key ? null : key; ss_render(); }
+function ss_stFilt(f){ SS.stf = f; SS.stb = null; ss_render(); }
+function ss_stockHtml(){
+  const adm = ss_isAdm(), info = {}; let nk = 0; SS.stInfo = info;
+  const val = (q, u, who, at, ttl, extra)=>{ if(q === null || q === undefined) return '<div class="mg-c" style="padding:9px 8px"><span style="color:var(--ss-pre)">—</span></div>'; const key = 'v' + (++nk); info[key] = { t:ttl, by:who || '', at:at || '', x:extra || '' };
+    return `<div class="mg-c" data-stb="${key}" onclick="ss_stBub('${key}')" style="padding:9px 8px;cursor:pointer"><b style="font-size:15px;font-weight:600;border-bottom:1px dotted var(--ss-mu)">${esc(ss_fmt(q))}</b> <span style="font-size:11px;color:var(--ss-mu)">${esc(u)}</span></div>`; };
+  const F = SS.stf || 'all', show = (b)=>!adm || F === 'all' || F === b;
+  let h = ss_top('Stock', ck_frDate(SS.date), adm ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban();
+  if(adm) h += `<div style="display:flex;gap:6px;margin:0 0 10px">${[['ing', 'Ingrédients'], ['epi', 'Épicerie'], ['boi', 'Boissons'], ['all', 'Tout']].map(f=>`<button class="ss-bt" style="flex:1;padding:8px 0;font-size:12px;${f[0] === F ? 'background:var(--ss-tx);color:var(--ss-bg);font-weight:700' : ''}" onclick="ss_stFilt('${f[0]}')">${f[1]}</button>`).join('')}</div>`;
+  // ingrédients : tuiles
+  const tiles = SS_STI.filter(g=>ss_ingOn(g.k)).map(g=>{ const rows = g.r.map(r=>{ const v = ss_stFin(r[0], r[1]); return v ? { l:r[2], v, u:r[3] || 'g' } : null; }).filter(Boolean); if(!rows.length) return '';
+    return `<div style="border:1px solid var(--ss-ln);border-radius:12px;background:var(--ss-card);padding:11px 12px"><div style="font-size:13px;font-weight:600;margin-bottom:6px">${g.ic} ${esc(g.n)}</div>${rows.map(r=>{ const k = 'v' + (++nk); info[k] = { t:g.n + ' · ' + r.l, by:r.v.byN, at:r.v.at }; return `<div data-stb="${k}" onclick="ss_stBub('${k}')" style="display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--ss-mu);padding:3px 0;cursor:pointer"><span>${esc(r.l)}</span><b style="font-size:15px;color:var(--ss-tx);border-bottom:1px dotted var(--ss-mu)">${esc(ss_fmt(r.v.q))}<span style="font-size:11px;font-weight:400;color:var(--ss-mu)"> ${esc(r.u)}</span></b></div>`; }).join('')}</div>`; }).join('');
+  if(show('ing')) h += `<div class="mg-g" style="border-radius:10px 10px 0 0;margin-bottom:0">Ingrédients</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 12px">${tiles || '<div class="ss-note" style="grid-column:1/-1">Aucune pesée de fin de service récente.</div>'}</div>`;
+  // articles et boissons : tableau
+  const nk2 = (x)=>String(x || '').trim().toLowerCase(), map = {}, order = [];
+  const put = (n, k, o)=>{ const key = nk2(n); if(!map[key]){ map[key] = { n }; order.push(key); } map[key][k] = o; };
+  ss_ivList('').forEach(x=>put(x.n, 'iv', x));
+  if(adm) ss_mgList(false).forEach(x=>put(x.n, 'mg', x));
+  const isBoi = (e)=>/boisson/i.test(String((e.mg || e.iv || {}).g || '')) || !!(e.mg && e.mg.can);
+  const al = ss_mgAl(), soon = [];
+  const rowOf = (e)=>{ const iv = e.iv, mg = e.mg, ds = [].concat(iv && iv.d ? ss_ivEffD(iv.id) : [], mg && mg.d ? ss_mgEffD(mg.id) : []).sort(); let nm = `<div class="mg-n in" style="font-size:13px;padding:9px 8px 9px 14px">${esc(e.n)}</div>`;
+    if(ds.length){ const n = ss_dayDiff(ds[0], SS.date), st = n < 0 ? 'ex' : n <= al ? 'wa' : 'dt'; if(n <= al) soon.push({ n:e.n, d:ds[0], k:n }); nm = `<div class="mg-n in" style="font-size:13px;padding:9px 8px 9px 14px"><span class="mg-nm ${st}">${esc(e.n)}</span><div class="mg-by" style="font-size:10.5px;${n <= al ? 'color:var(' + (n < 0 ? '--ss-rT' : '--ss-aT') + ')' : ''}">⏰ ${esc(ck_frDate(ds[0]))}</div></div>`; }
+    let r = nm;
+    if(adm){ const m = mg ? ss_mgCur(mg.id) : null; r += val(m && m.q !== null && m.q !== undefined ? m.q : null, mg ? (mg.u || 'pcs') : '', m && m.byN, m && m.at, e.n + ' · Magasin'); }
+    const c = iv ? ss_ivCur(iv.id) : null; r += val(c && c.q !== null && c.q !== undefined ? c.q : null, iv ? (iv.u || 'pcs') : '', c && c.byN, c && c.at, e.n + ' · Cuisine', iv ? 'Poste ' + (({ Aide:'Découpe', Wok:'Chaud', Sushi:'Sushi' })[iv.p] || '') : '');
+    return r; };
+  const blocks = (boi)=>{ const g = {}, go = []; order.map(k=>map[k]).filter(e=>isBoi(e) === boi).forEach(e=>{ const gn = boi ? 'Boissons' : String((e.mg || e.iv || {}).g || 'Épicerie').toUpperCase(); if(!g[gn]){ g[gn] = []; go.push(gn); } g[gn].push(e); });
+    return go.map(gn=>`<div class="mg-g" style="grid-column:1/-1">${esc(gn)}</div>` + g[gn].map(rowOf).join('')).join(''); };
+  const cols = adm ? '1.4fr 1fr 1fr' : '1.5fr 1fr', head = `<div class="mg-grid" style="grid-template-columns:${cols}"><div class="mg-h">Articles</div>${adm ? '<div class="mg-h">Magasin</div>' : ''}<div class="mg-h">Cuisine</div>`;
+  const epi = show('epi') ? blocks(false) : '', boi = adm && show('boi') ? blocks(true) : '';
+  const body = epi + boi;
+  if(soon.length){ soon.sort((a, b)=>a.k - b.k); h = h.replace('<div class="mg-g" style="border-radius', `<div class="ss-ban ${soon.some(o=>o.k < 0) ? 'er' : 'wa'}">${soon.slice(0, 4).map(o=>`${o.k < 0 ? '⚠' : '⏰'} ${esc(o.n)} : ${o.k < 0 ? 'périmée depuis le' : 'péremption'} ${esc(ck_frDate(o.d))} (${esc(ss_mgIn(o.k))})`).join('<br>')}</div><div class="mg-g" style="border-radius`); }
+  if(body) h += head + body + '</div>';
+  else if(!show('ing') || !tiles) h += `<div class="ss-empty">Rien à afficher pour l’instant.</div>`;
+  if(soon.length && !/ss-ban/.test(h.replace(/^[\s\S]*?<div class="ss-hd">/, ''))) h += '';
+  return h;
+}
+function ss_mgCur(id){ const t = ss_mgToday(id); return t && t.q !== null && t.q !== undefined ? t : ss_mgLast(id); }
+function ss_stBubHtml(){
+  const i = (SS.stInfo || {})[SS.stb]; if(!i) return '';
+  const d = new Date(i.at), okd = i.at && !isNaN(d), day = okd ? ck_frDate(String(i.at).slice(0, 10)) : '', hm = okd ? ck_hm(i.at) : '';
+  return `<div class="mg-bd" onclick="ss_stBub(null)"></div><div id="ss-stbub" class="mg-pop" style="width:240px"><div class="mg-arw"></div><div style="font-weight:700;font-size:14px;margin-bottom:6px">${esc(i.t)}</div><div style="font-size:13px;line-height:1.5">${i.by ? `<div>Compté par <b>${esc(i.by)}</b></div>` : ''}${okd ? `<div>Le <b>${esc(day)}</b> à <b>${esc(hm)}</b></div>` : '<div>Date inconnue</div>'}${i.x ? `<div style="color:var(--ss-mu);margin-top:2px">${esc(i.x)}</div>` : ''}</div></div>`;
+}
+function ss_stPlace(){
+  const r = ss_root(), p = document.getElementById('ss-stbub'), b = r && SS.stb ? r.querySelector('[data-stb="' + SS.stb + '"]') : null; if(!p) return;
+  if(!b){ p.style.top = '120px'; p.style.left = '8px'; return; }
+  const rr = r.getBoundingClientRect(), br = b.getBoundingClientRect(), L = Math.max(6, Math.min(br.left - rr.left - 10, rr.width - p.offsetWidth - 6));
+  p.style.top = (br.bottom - rr.top + 8) + 'px'; p.style.left = L + 'px'; const a = p.querySelector('.mg-arw'); if(a) a.style.left = Math.max(10, br.left - rr.left - L + 4) + 'px';
+}
 function ss_admMgCfg(){
   const L = ss_mgList(true), A = SS.mgAdd || (SS.mgAdd = { n:'', u:'', g:'', s:'', d:false }), gl = [], cans = stk_items('can'), lk = {}; L.forEach(x=>{ if(x.can) lk[x.can] = 1; }); const nCan = cans.filter(c=>!lk[c.id]).length; L.forEach(x=>{ if(x.g && gl.indexOf(x.g) < 0) gl.push(x.g); });
   const tg = (t, f, a)=>`<button type="button" onclick="${f}" style="padding:7px 12px;border-radius:10px;font-size:13px;margin:3px 6px 3px 0;border:1px solid ${a ? '#2FBF71' : 'var(--ss-ln3)'};background:${a ? 'rgba(47,191,113,.18)' : 'transparent'};color:${a ? 'var(--ss-gT)' : 'var(--ss-mu)'};font-family:inherit">${a ? '✓ ' : ''}${t}</button>`;
@@ -12567,7 +12708,7 @@ function ss_admMgCfg(){
 
 function ss_top(title, sub, back){
   const c = SS.who ? ss_name(SS.who) : 'Admin';
-  return `<div class="ss-hd"><div class="ss-av ${SS.who === 'admin' || !SS.who ? 'ad' : ''}">${esc(String(c).charAt(0).toUpperCase())}</div><div class="ss-grow"><div class="ss-ttl">${esc(title)}</div><div class="ss-sub">${esc(sub || '')}</div></div>${(back = back || (!ss_isAdm() && SS.view && ss_roles(SS.who).length > 1 ? "SS.view='';ss_render()" : '')) ? `<button class="ss-bt" onclick="${back}">‹ Retour</button>` : ''}<button class="ss-bt" onclick="ss_logout()">${ss_isAdm() ? '‹ Admin' : '⏏'}</button></div>` + ss_gBtn();
+  return `<div class="ss-hd"><div class="ss-av ${SS.who === 'admin' || !SS.who ? 'ad' : ''}">${esc(String(c).charAt(0).toUpperCase())}</div><div class="ss-grow"><div class="ss-ttl">${esc(title)}</div><div class="ss-sub">${esc(sub || '')}</div></div>${(back = back || (!ss_isAdm() && SS.view && (ss_roles(SS.who).length > 1 || ss_stOk(SS.who)) ? "SS.view='';ss_render()" : '')) ? `<button class="ss-bt" onclick="${back}">‹ Retour</button>` : ''}<button class="ss-bt" onclick="ss_logout()">${ss_isAdm() ? '‹ Admin' : '⏏'}</button></div>` + ss_gBtn();
 }
 function ss_ban(){
   let h = ''; const n = Object.keys(ck_ob).length;
@@ -12595,13 +12736,14 @@ function ss_render(){
     const me = ss_myCode(), rl = me ? ss_roles(me) : [];
     if(!SS.cfgOk) h = '<div class="ss-empty">Chargement…</div>';
     else if(!rl.length){ SS.who = null; h = ss_top('SOP Stock cuisine', '', '') + '<div class="ss-empty">Aucun accès n’est attribué à ton compte.<br>Demande à l’administrateur.</div>'; }
-    else { SS.who = me; if(rl.indexOf(SS.view) < 0) SS.view = rl.length === 1 ? rl[0] : ''; h = SS.view === 'aide' ? ss_aideHtml() : SS.view === 'wok' ? ss_wokHtml() : SS.view === 'sushi' ? ss_sushiHtml() : SS.view === 'mag' ? ss_magHtml() : ss_homeHtml(); }
+    else { SS.who = me; if(rl.indexOf(SS.view) < 0 && !(SS.view === 'stock' && ss_stOk(me))) SS.view = rl.length === 1 && !ss_stOk(me) ? rl[0] : ''; h = SS.view === 'stock' ? ss_stockHtml() : SS.view === 'aide' ? ss_aideHtml() : SS.view === 'wok' ? ss_wokHtml() : SS.view === 'sushi' ? ss_sushiHtml() : SS.view === 'mag' ? ss_magHtml() : ss_homeHtml(); }
   }
   else if(ss_isAdm() && !SS.who) h = ss_adminHtml();
   else if(SS.view === 'aide') h = ss_aideHtml();
   else if(SS.view === 'wok') h = ss_wokHtml();
   else if(SS.view === 'sushi') h = ss_sushiHtml();
   else if(SS.view === 'mag') h = ss_magHtml();
+  else if(SS.view === 'stock') h = ss_stockHtml();
   else h = ss_homeHtml();
   if(!ss_isAdm() && SS.who && ['aide', 'wok', 'sushi'].indexOf(SS.view) >= 0 && !SS.gd && !ss_gSeen(SS.view) && !(SS.gDone || {})[SS.view]) SS.gd = { role:SS.view, step:0 };
   if(SS.gd && SS.gd.role !== SS.view) SS.gd = null;
@@ -12612,6 +12754,8 @@ function ss_render(){
   if(SS.gd) r.insertAdjacentHTML('beforeend', ss_gHtml());
   if(SS.hc) r.insertAdjacentHTML('beforeend', ss_hcHtml());
   if(SS.gm) r.insertAdjacentHTML('beforeend', ss_gmHtml());
+  if(SS.ivd && (['aide', 'wok', 'sushi'].indexOf(SS.view) >= 0)){ r.insertAdjacentHTML('beforeend', ss_ivPopHtml()); ss_ivPlace(); } else SS.ivd = null;
+  if(SS.stb && SS.view === 'stock' && (ss_isAdm() ? SS.who : true)){ r.insertAdjacentHTML('beforeend', ss_stBubHtml()); ss_stPlace(); } else SS.stb = null;
   if(SS.mgd && SS.view === 'mag' || SS.mgd && ss_isAdm() && SS.at === 'mag' && !SS.who){ r.insertAdjacentHTML('beforeend', ss_mgPopHtml()); ss_mgPlace(); } else SS.mgd = null;
   ss_nemSync();
 }
@@ -12627,11 +12771,12 @@ function ss_pinHtml(){
 }
 function ss_homeHtml(){
   const rs = ss_isAdm() ? ['aide', 'wok', 'sushi', 'mag'] : ss_roles(SS.who);
-  return ss_top('SOP Stock cuisine', ck_frDate(SS.date), ss_isAdm() ? '' : '') + ss_ban() + (rs.length ? rs.map(x=>`<button class="ss-name" style="width:100%;margin-bottom:8px" onclick="SS.view='${x}';ss_render()"><span class="ss-av">${x === 'aide' ? '🔪' : x === 'wok' ? '🥘' : x === 'mag' ? '📦' : '🍣'}</span><span>${esc(ss_roleLab[x])}</span></button>`).join('') : '<div class="ss-empty">Aucun poste ne vous est attribué. Voyez l’administrateur.</div>');
+  return ss_top('SOP Stock cuisine', ck_frDate(SS.date), ss_isAdm() ? '' : '') + ss_ban() + (ss_stOk(SS.who) ? `<button class="ss-name" style="width:100%;margin-bottom:8px" onclick="SS.view='stock';ss_render()"><span class="ss-av">📊</span><span>Stock</span></button>` : '') + (rs.length ? rs.map(x=>`<button class="ss-name" style="width:100%;margin-bottom:8px" onclick="SS.view='${x}';ss_render()"><span class="ss-av">${x === 'aide' ? '🔪' : x === 'wok' ? '🥘' : x === 'mag' ? '📦' : '🍣'}</span><span>${esc(ss_roleLab[x])}</span></button>`).join('') : '<div class="ss-empty">Aucun poste ne vous est attribué. Voyez l’administrateur.</div>');
 }
 
 /* ---------- aide cuisinier : découpe ---------- */
-function ss_aideHtml(){
+function ss_aideHtml(){ return ss_aideHtml0() + (ss_ivList('Aide').length ? `<div class="ss-note" style="margin:14px 2px 8px;font-weight:700">📋 Inventaire</div>` + ss_ivHtml('Aide') : ''); }
+function ss_aideHtml0(){
   const R = ss_today(), c = R.cut, doc = ss_doc(SS.date), done = ss_evs(doc).filter(e=>e.t === 'cut' && e.ok), id = SS.gap ? SS.gap.id : ss_curDraft('cut'), e = (doc.ev || {})[id] || {}, f = e.f || {};
   const sum = ss_n(f.w) + ss_n(f.h) + ss_n(f.s), av = c.avail;
   let h = ss_top('Découpe · Poulet', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban();
@@ -12683,9 +12828,10 @@ function ss_gapDo(ch){
 function ss_syncInputs(){ document.querySelectorAll('#ss-root input[data-k]').forEach(el=>{ if(document.activeElement === el) el.blur(); }); }
 
 /* ---------- niveaux : Réception | Service | Fin + pastilles d'ingrédients ---------- */
-const SS_ING = [{ k:'poulet', n:'Poulet', ic:'🍗' }, { k:'crev', n:'Crevette L2', ic:'🦐' }, {k:'sal',n:'Saumon',ic:'🐟'}, { k:'gam', n:'Gamba', ic:'🦞', po:'Wok' }];
+const SS_ING = [{ k:'poulet', n:'Poulet', ic:'🍗' }, { k:'crev', n:'Crevette L2', ic:'🦐' }, {k:'sal',n:'Saumon',ic:'🐟'}, { k:'gam', n:'Gamba', ic:'🦞', po:'Wok' }, { k:'inv', n:'Inventaire', ic:'📋', iv:1 }];
 function ss_ingSt(g, P, lv){
   const doc = ss_doc(SS.date), evs = ss_evs(doc);
+  if(g.k === 'inv'){ const L = ss_ivList(P), n = L.filter(x=>{ const t = ss_ivToday(x.id); return !(t && t.q !== null && t.q !== undefined); }).length; return { s:!L.length ? 'none' : n ? 'todo' : 'done', n }; }
   if(g.k === 'crev'){
     if(lv === 'rec'){ if(P === 'Wok') return { s:'none', n:0 }; const dl = ss_resEvs(ss_resNow()).filter(e=>e.t === 'out' && e.d === SS.date); if(!dl.length) return { s:'none', n:0 }; const pd = dl.filter(e=>!e.ok).length; return { s:pd ? 'todo' : 'done', n:pd }; }
     if(lv === 'svc') return { s:evs.some(e=>e.p === P && (e.t === 'dc' || e.t === 'cc' || e.t === 'cp')) ? 'done' : 'todo', n:0 };
@@ -12718,14 +12864,16 @@ function ss_ingSt(g, P, lv){
 }
 function ss_ingBar(P, lv){
   const col = { todo:'#FFCB66', done:'#7FE3A6', none:'#6B756F' };
-  const ings = SS_ING.filter(g=>ss_ingOn(g.k) && (!g.po || g.po === P)); if(ings.length < 2) return '';
+  const ings = SS_ING.filter(g=>ss_ingOn(g.k) && (!g.po || g.po === P) && (!g.iv || ss_ivList(P).length)); if(ings.length < 2) return '';
   return `<div class="ss-ings">${ings.map(g=>{ const st = ss_ingSt(g, P, lv); return `<button class="ss-ing ${g.k === SS.ing ? 'on' : ''}" onclick="SS.ing=${ck_a(g.k)};${P === 'Wok' && (g.k === 'crev' || g.k === 'sal') ? "SS.wt='farce';" : ''}ss_render()">${g.ic} ${esc(g.n)}<i style="background:${col[st.s]}"></i>${st.n ? `<small>${st.n}</small>` : ''}</button>`; }).join('')}</div>`;
 }
 
 /* ---------- Wok ---------- */
 function ss_wokHtml(){
+  if(SS.ing === 'inv' && !ss_ivList('Wok').length) SS.ing = 'poulet';
   const lv = SS.wt === 'farce' ? 'svc' : SS.wt;
   let h = ss_top('Chaud', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['farce', 'Service'], ['fin', 'Fin']], SS.wt, 'ss_setWt') + ss_ingBar('Wok', lv);
+  if(SS.ing === 'inv') return h + ss_ivHtml('Wok');
   if(SS.ing === 'sal') return h + (SS.wt === 'farce' ? ss_saSvc('Wok') : '<div class="ss-empty">Rien à faire ici pour le saumon.<br>Tout se passe en Service.</div>');
   if(SS.ing === 'gam') return h + (SS.wt === 'rec' ? ss_gaRec() : SS.wt === 'farce' ? ss_gaSvc() : ss_gaFin());
   if(SS.ing === 'crev') return h + (SS.wt === 'farce' ? ss_crSvc('Wok') : '<div class="ss-empty">Rien à faire ici pour la crevette L2.<br>Tout se passe en Service.</div>');
@@ -13058,8 +13206,9 @@ function ss_admCrev(C){
 
 /* ---------- sushi ---------- */
 function ss_sushiHtml(){
-  if(SS.ing === 'gam') SS.ing = 'poulet';
+  if(SS.ing === 'gam' || (SS.ing === 'inv' && !ss_ivList('Sushi').length)) SS.ing = 'poulet';
   let h = ss_top('Sushi', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['cuis', 'Service'], ['fin', 'Fin']], SS.st, 'ss_setSt') + ss_ingBar('Sushi', SS.st === 'cuis' ? 'svc' : SS.st);
+  if(SS.ing === 'inv') return h + ss_ivHtml('Sushi');
   if(SS.ing === 'sal') return h + (SS.st === 'rec' ? ss_saRec() : SS.st === 'fin' ? ss_finHtml('Sushi', SS_FIN_SAL) : ss_saSvc('Sushi'));
   if(SS.ing === 'crev') return h + (SS.st === 'rec' ? ss_crRec('Sushi') : SS.st === 'fin' ? ss_crFin() : ss_crSvc('Sushi'));
   if(SS.st === 'rec') return h + ss_recHtml('Sushi');
@@ -13074,7 +13223,7 @@ function ss_sushiHtml(){
 function ss_adminHtml(){
   const R = ss_today(), tabs = [['jour', 'Écarts'], ['jrn', 'Journal'], ['poids', 'Poids'], ['fic', 'Fiches'], ['res', 'Réserve'], ['mag', 'Magasin'], ['reg', 'Réglages']];
   let h = `<div class="ss-hd"><div class="ss-av ad">AD</div><div class="ss-grow"><div class="ss-ttl">SOP Stock cuisine</div><div class="ss-sub">Admin</div></div><button class="ss-bt" onclick="try{showModule('home')}catch(e){}">‹ Accueil</button></div>`;
-  h += `<div class="ss-card" style="padding:10px"><div style="display:flex;gap:8px;align-items:center"><button class="ss-bt" onclick="ss_dd(-1)">‹</button><input type="date" class="ss-inp" value="${esc(SS.date)}" onchange="ss_setD(this.value)"><button class="ss-bt" onclick="ss_dd(1)">›</button></div><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="ss-bt" onclick="SS.who='admin';SS.view='aide';ss_render()">🔪 Aide</button><button class="ss-bt" onclick="SS.who='admin';SS.view='wok';ss_render()">🥘 Chaud</button><button class="ss-bt" onclick="SS.who='admin';SS.view='sushi';ss_render()">🍣 Sushi</button><button class="ss-bt" onclick="SS.who='admin';SS.view='mag';ss_render()">📦 Magasin</button></div></div>` + ss_ban() + ss_seg(tabs, SS.at, 'ss_setAt');
+  h += `<div class="ss-card" style="padding:10px"><div style="display:flex;gap:8px;align-items:center"><button class="ss-bt" onclick="ss_dd(-1)">‹</button><input type="date" class="ss-inp" value="${esc(SS.date)}" onchange="ss_setD(this.value)"><button class="ss-bt" onclick="ss_dd(1)">›</button></div><div style="display:flex;gap:3px;margin-top:8px;flex-wrap:nowrap">${[['stock', '📊 Stock'], ['aide', '🔪 Aide'], ['wok', '🥘 Chaud'], ['sushi', '🍣 Sushi'], ['mag', '📦 Magasin']].map(x=>`<button class="ss-bt" style="flex:1;min-width:0;padding:9px 0;font-size:10.5px;white-space:nowrap;overflow:hidden" onclick="SS.who='admin';SS.view='${x[0]}';ss_render()">${x[1]}</button>`).join('')}</div></div>` + ss_ban() + ss_seg(tabs, SS.at, 'ss_setAt');
   return h + (SS.at === 'jour' ? ss_admJour(R) : SS.at === 'jrn' ? ss_admJrn() : SS.at === 'poids' ? ss_admPoids() : SS.at === 'fic' ? ss_admFiches() : SS.at === 'res' ? ss_admRes() : SS.at === 'mag' ? ss_admMag() : ss_admReg());
 }
 const ss_setAt = (v)=>{ SS.at = v; SS.rf = ''; if(v === 'reg') SS.users = null; if(v === 'poids') ss_loadHist(); ss_render(); };
@@ -13227,6 +13376,7 @@ function ss_admPoids(){
 function ss_loadUsers(){ if(SS.usersLoading) return; SS.usersLoading = true; let q; try{ q = appUsersCol.get(); }catch(e){ SS.usersLoading = false; SS.users = []; return; } q.then(sn=>{ SS.users = sn.docs.map(d=>Object.assign({ id:d.id }, d.data())); SS.usersLoading = false; ss_refresh(); }).catch(()=>{ SS.usersLoading = false; }); }
 function ss_ingSet(k, m){ ck_write('ss_cfg', { ings:{ [k]:m === 'on' ? true : m === 'adm' ? 'adm' : false } }); ss_render(); }
 function ss_accIng(code, k){ const v = {}; ['crev', 'sal', 'gam'].forEach(x=>{ v[x] = x === k ? !ss_ingEff(code, x) : ss_ingEff(code, x); }); ck_write('ss_cfg', { acc:{ [code]:{ ing:v } } }); ss_render(); }
+function ss_accSt(code){ const a = ss_accOf(code) || {}; ck_write('ss_cfg', { acc:{ [code]:{ st:a.st === false } } }); ss_render(); }
 function ss_accRole(code, r){ const a = ss_accOf(code) || {}; ck_write('ss_cfg', { acc:{ [code]:{ r:{ [r]:!(a.r && a.r[r]) } } } }); ss_render(); }
 function ss_accLv(code, uid, lv){ ck_write('ss_cfg', { acc:{ [code]:{ lv } } }); try{ appUsersCol.doc(uid).set({ permissions:{ sopstock:lv !== 'none' } }, { merge:true }).catch(()=>{}); }catch(e){} ss_render(); }
 function ss_admAcc(){
@@ -13241,7 +13391,7 @@ function ss_admAcc(){
   U.forEach(u=>{
     const code = u.empCode === undefined || u.empCode === null || u.empCode === '' ? '' : String(u.empCode), a = code ? (ss_accOf(code) || {}) : {}, nm = code ? ck_empName(code) : u.id;
     h += `<div style="border-top:1px solid #26302c;padding:12px 0"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>${esc(nm)}</b><span style="font-size:12px;color:#8fa39a">${code ? 'compte ' + esc(u.id) + ' · code ' + esc(code) : 'compte ' + esc(u.id)}</span></div>`
-      + (code ? `<div>${['aide', 'wok', 'sushi', 'mag'].map(r=>on(({ aide:'Aide', wok:'Chaud', sushi:'Sushi', mag:'Magasin' })[r], `ss_accRole(${ck_a(code)},'${r}')`, !!(a.r && a.r[r]))).join('')}</div>${[['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon'], ['gam', '🦞 Gamba']].filter(g=>ss_ingMode(g[0]) === 'on').length ? `<div style="margin-top:4px"><span style="font-size:12px;color:#8fa39a">Ingrédients suivis</span><div>${on('🍗 Poulet', '', true).replace('onclick=""', 'disabled')}${[['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon'], ['gam', '🦞 Gamba']].filter(g=>ss_ingMode(g[0]) === 'on').map(g=>on(g[1], `ss_accIng(${ck_a(code)},'${g[0]}')`, ss_ingEff(code, g[0]))).join('')}</div></div>` : ''}<div style="display:flex;gap:6px;margin-top:6px">${lvB(code, u.id, a.lv || 'none')}</div>` : '<div class="ss-note" style="margin:0">Ce compte n’est lié à aucun employé. Lie-le dans Utilisateurs pour lui donner un accès.</div>') + '</div>';
+      + (code ? `<div>${['aide', 'wok', 'sushi', 'mag'].map(r=>on(({ aide:'Aide', wok:'Chaud', sushi:'Sushi', mag:'Magasin' })[r], `ss_accRole(${ck_a(code)},'${r}')`, !!(a.r && a.r[r]))).join('')}${on('📊 Stock', `ss_accSt(${ck_a(code)})`, a.st !== false)}</div>${[['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon'], ['gam', '🦞 Gamba']].filter(g=>ss_ingMode(g[0]) === 'on').length ? `<div style="margin-top:4px"><span style="font-size:12px;color:#8fa39a">Ingrédients suivis</span><div>${on('🍗 Poulet', '', true).replace('onclick=""', 'disabled')}${[['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon'], ['gam', '🦞 Gamba']].filter(g=>ss_ingMode(g[0]) === 'on').map(g=>on(g[1], `ss_accIng(${ck_a(code)},'${g[0]}')`, ss_ingEff(code, g[0]))).join('')}</div></div>` : ''}<div style="display:flex;gap:6px;margin-top:6px">${lvB(code, u.id, a.lv || 'none')}</div>` : '<div class="ss-note" style="margin:0">Ce compte n’est lié à aucun employé. Lie-le dans Utilisateurs pour lui donner un accès.</div>') + '</div>';
   });
   return h + '</div>';
 }
@@ -13250,7 +13400,7 @@ function ss_admReg(){
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Crevette dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().crevName || 'crevette')}" onblur="ss_setCrevName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont comptés comme crevette.</div></div>`;
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Gamba dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().gamName || 'gamba')}" onblur="ss_setGamName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont à valider par le cuisinier Chaud, en Réception.</div></div>`;
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Saumon dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().salName || 'saumon')}" onblur="ss_setSalName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont comptés comme saumon.</div></div>`;
-  h += ss_admGram() + ss_admGramSel() + ss_admMgBoissonAdd() + ss_admMgCfg();
+  h += ss_admGram() + ss_admGramSel() + ss_admMgBoissonAdd() + ss_admMgCfg() + ss_admIvCfg();
   return h;
 }
 function ss_setAide(code, on){ ck_write('ss_cfg', { aide:{ [code]:!!on } }); SS.dirty = true; }
