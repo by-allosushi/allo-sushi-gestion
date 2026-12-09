@@ -1309,8 +1309,9 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     #module-sopstock .ss-tog button{height:42px;border-radius:9px;border:none;background:transparent;color:var(--ss-mu2);font-size:15px;font-weight:600;}
     #module-sopstock .ss-tog button.on{background:var(--ss-tx);color:var(--ss-bg);}
     #module-sopstock .ss-note{font-size:12px;color:var(--ss-mu);margin:0 0 10px;}
-    #module-sopstock .ss-ings{display:flex;gap:8px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px;}
-    #module-sopstock .ss-ing{flex:0 0 auto;display:flex;align-items:center;gap:7px;height:40px;padding:0 14px;border-radius:999px;background:var(--ss-card);border:1px solid var(--ss-ln);color:var(--ss-mu2);font-size:14px;font-weight:600;}
+    #module-sopstock .ss-ings{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px;}
+    #module-sopstock .ss-ings .ss-ing:last-child:nth-child(odd){grid-column:1/-1;}
+    #module-sopstock .ss-ing{min-width:0;justify-content:center;display:flex;align-items:center;gap:7px;height:40px;padding:0 14px;border-radius:999px;background:var(--ss-card);border:1px solid var(--ss-ln);color:var(--ss-mu2);font-size:14px;font-weight:600;}
     #module-sopstock .ss-ing.on{border:2px solid var(--ss-tx);color:var(--ss-tx);padding:0 13px;}
     #module-sopstock .ss-ing i{width:9px;height:9px;border-radius:50%;display:inline-block;}
     #module-sopstock .ss-ing small{font-size:12px;font-weight:600;color:var(--ss-mu2);}
@@ -1471,7 +1472,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261209-2486';
+const APP_VERSION = '20261209-2488';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -12121,9 +12122,9 @@ function ss_blur(el){
 }
 function ss_lotHook(id, f, v){   // numéro de lot : créé tout seul dès que les cases obligatoires sont remplies
   const D = SS.date, doc = ss_doc(D), e = (doc.ev || {})[id]; if(!e || e.no || e.del) return;
-  if(e.t === 'd1' || e.t === 'nt' || e.t === 'sp'){
+  if(e.t === 'd1' || e.t === 'nt' || e.t === 'sp' || e.t === 'av'){
     if(e.t === 'd1') ss_salSync(id);
-    if(e.ok) return; const w = e.f || {}, okS = e.t === 'd1' ? ss_n(w.f) > 0 && w.p !== undefined && w.p !== null : e.t === 'nt' ? ss_n(w.f) > 0 && ss_n(w.o) > 0 : ss_n(w.q) > 0;
+    if(e.ok) return; const w = e.f || {}, okS = e.t === 'd1' ? ss_n(w.f) > 0 && w.p !== undefined && w.p !== null : e.t === 'nt' ? ss_n(w.f) > 0 && ss_n(w.o) > 0 : e.t === 'av' ? ss_n(w.w) > 0 : ss_n(w.q) > 0;
     if(okS) ck_write('ss_' + D, { ssdate:D, ev:{ [id]:{ ok:true, lat:ck_nowIso() } } }); return;
   }
   if(e.t === 'dc' || e.t === 'cp' || e.t === 'gd'){ if(e.ok) return; const w = e.f || {}; if(e.t === 'dc' || e.t === 'gd' ? ss_n(w.b) > 0 && ss_n(w.d) > 0 : ss_n(w.q) > 0) ck_write('ss_' + D, { ssdate:D, ev:{ [id]:{ ok:true, lat:ck_nowIso() } } }); return; }
@@ -12488,7 +12489,7 @@ function ss_mgRep(x){
   return { c:K.c, T, E };
 }
 function ss_mgbSet(id, ok){
-  ss_syncInputs(); const b = ss_mgBuyAll().concat(ss_gaBuys()).find(z=>z.id === id); if(!b) return; const q = b.v.qv !== undefined && b.v.qv !== null ? b.v.qv : b.q;
+  ss_syncInputs(); const b = ss_mgBuyAll().concat(ss_gaBuys(), ss_avBuys()).find(z=>z.id === id); if(!b) return; const q = b.v.qv !== undefined && b.v.qv !== null ? b.v.qv : b.q;
   ck_write('ss_mgb', { v:{ [id]:ok === null ? { ok:null } : { ok, q:ok ? q : 0, q0:b.q, d:b.d, hm:b.hm, it:b.x.id, vd:SS.date, by:String(SS.who), byN:ss_name(SS.who), at:ck_nowIso() } } }); SS.dirty = true; setTimeout(ss_render, 50);
 }
 function ss_mgBuyCards(){
@@ -12642,7 +12643,8 @@ const SS_STI = [   // ingrédients : lignes lues dans les pesées de fin de serv
   { k:'poulet', ic:'🍗', n:'Poulet', r:[['Wok', 'r_wok', 'Wok'], ['Wok', 'r_hac', 'À hacher'], ['Wok', 'r_fn', 'Farce nem'], ['Wok', 'r_fg', 'Farce gyoza'], ['Sushi', 'r_cru', 'Cru Sushi'], ['Wok', 'nem_pcs', 'Nems', 'pcs']] },
   { k:'crev', ic:'🦐', n:'Crevette L2', r:[['Sushi', 'cr_b', 'Brute'], ['Sushi', 'cr_d', 'Décortiquée'], ['Sushi', 'cr_c', 'Crispy']] },
   { k:'sal', ic:'🐟', n:'Saumon', r:[['Sushi', 'sm_f', 'Filets'], ['Sushi', 'sm_n', 'Nettoyé']] },
-  { k:'gam', ic:'🦞', n:'Gamba', r:[['Wok', 'ga_b', 'Brute'], ['Wok', 'ga_d', 'Décortiquée'], ['Wok', 'ga_n', 'Nems', 'pcs']] }
+  { k:'gam', ic:'🦞', n:'Gamba', r:[['Wok', 'ga_b', 'Brute'], ['Wok', 'ga_d', 'Décortiquée'], ['Wok', 'ga_n', 'Nems', 'pcs']] },
+  { k:'avo', ic:'🥑', n:'Avocat', r:[['Sushi', 'av_r', 'Restant']] }
 ];
 function ss_stFin(P, k){   // dernière pesée : aujourd’hui sinon la veille
   const D = SS.date, ds = [D, ck_addDays(D, -1)];
@@ -12828,7 +12830,7 @@ function ss_gapDo(ch){
 function ss_syncInputs(){ document.querySelectorAll('#ss-root input[data-k]').forEach(el=>{ if(document.activeElement === el) el.blur(); }); }
 
 /* ---------- niveaux : Réception | Service | Fin + pastilles d'ingrédients ---------- */
-const SS_ING = [{ k:'poulet', n:'Poulet', ic:'🍗' }, { k:'crev', n:'Crevette L2', ic:'🦐' }, {k:'sal',n:'Saumon',ic:'🐟'}, { k:'gam', n:'Gamba', ic:'🦞', po:'Wok' }, { k:'inv', n:'Inventaire', ic:'📋', iv:1 }];
+const SS_ING = [{ k:'poulet', n:'Poulet', ic:'🍗' }, { k:'crev', n:'Crevette L2', ic:'🦐' }, {k:'sal',n:'Saumon',ic:'🐟'}, { k:'gam', n:'Gamba', ic:'🦞', po:'Wok' }, { k:'avo', n:'Avocat', ic:'🥑', po:'Sushi' }, { k:'inv', n:'Inventaire', ic:'📋', iv:1 }];
 function ss_ingSt(g, P, lv){
   const doc = ss_doc(SS.date), evs = ss_evs(doc);
   if(g.k === 'inv'){ const L = ss_ivList(P), n = L.filter(x=>{ const t = ss_ivToday(x.id); return !(t && t.q !== null && t.q !== undefined); }).length; return { s:!L.length ? 'none' : n ? 'todo' : 'done', n }; }
@@ -12852,6 +12854,12 @@ function ss_ingSt(g, P, lv){
     if(lv === 'svc') return { s:evs.some(e=>(e.t === 'gd' || e.t === 'gn') && (e.ok || e.no)) ? 'done' : 'todo', n:0 };
     const fc = (doc.fin || {})[P] || {}; return { s:Object.keys(fc.f || {}).some(k=>/^ga_/.test(k)) ? 'done' : 'todo', n:0 };
   }
+  if(g.k === 'avo'){
+    if(P !== 'Sushi') return { s:'none', n:0 };
+    if(lv === 'rec'){ const bs = ss_avBuys(), n = bs.filter(b=>b.st === 'wait').length; if(!n && !bs.some(b=>b.v.vd === SS.date)) return { s:'none', n:0 }; return { s:n ? 'todo' : 'done', n }; }
+    if(lv === 'svc') return { s:evs.some(e=>e.t === 'av' && e.ok) ? 'done' : 'todo', n:0 };
+    const fc = (doc.fin || {})[P] || {}; return { s:Object.keys(fc.f || {}).some(k=>/^av_/.test(k)) ? 'done' : 'todo', n:0 };
+  }
   if(g.k !== 'poulet') return { s:'none', n:0 };
   if(lv === 'rec'){
     const cuts = evs.filter(e=>e.t === 'cut' && e.ok && (P === 'Wok' ? ss_n(e.f.w) > 0 || ss_n(e.f.h) > 0 : ss_n(e.f.s) > 0));
@@ -12860,7 +12868,7 @@ function ss_ingSt(g, P, lv){
     return { s:pend ? 'todo' : 'done', n:pend };
   }
   if(lv === 'svc'){ const ty = P === 'Wok' ? ['fn', 'fg'] : ['cr']; return { s:evs.some(e=>ty.indexOf(e.t) >= 0 && !e.del) ? 'done' : 'todo', n:0 }; }
-  const fo = (doc.fin || {})[P] || {}; return { s:Object.keys(fo.f || {}).filter(k=>!/^(cr_|ga_)/.test(k)).length ? 'done' : 'todo', n:0 };
+  const fo = (doc.fin || {})[P] || {}; return { s:Object.keys(fo.f || {}).filter(k=>!/^(cr_|ga_|av_)/.test(k)).length ? 'done' : 'todo', n:0 };
 }
 function ss_ingBar(P, lv){
   const col = { todo:'#FFCB66', done:'#7FE3A6', none:'#6B756F' };
@@ -12870,7 +12878,7 @@ function ss_ingBar(P, lv){
 
 /* ---------- Wok ---------- */
 function ss_wokHtml(){
-  if(SS.ing === 'inv' && !ss_ivList('Wok').length) SS.ing = 'poulet';
+  if((SS.ing === 'inv' && !ss_ivList('Wok').length) || SS.ing === 'avo') SS.ing = 'poulet';
   const lv = SS.wt === 'farce' ? 'svc' : SS.wt;
   let h = ss_top('Chaud', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['farce', 'Service'], ['fin', 'Fin']], SS.wt, 'ss_setWt') + ss_ingBar('Wok', lv);
   if(SS.ing === 'inv') return h + ss_ivHtml('Wok');
@@ -13169,6 +13177,51 @@ function ss_admGam(G){
     + ss_kv('Pièces vendues (Resto Pro)', ss_fg(G.nemSold, 'pcs')) + ss_kv('Perte déclarée', ss_fg(G.perteN, 'pcs')) + ss_kv('Restant théorique · déclaré', ss_fg(G.thN, 'pcs') + ' · ' + ss_fg(G.declN, 'pcs')) + ss_pill(G.ecN, 'pcs') + (G.short > 0 ? `<div class="ss-banner ss-ban wa" style="margin-top:8px">${ss_fg(G.short, 'pcs')} vendues sans lot correspondant.</div>` : '') + '</div>';
   return h;
 }
+/* ---------- avocat (Sushi) ----------
+   Réception : achats Dépenses contenant « avocat » validés par le cuisinier (ss_mgb, comme la gamba) · Service : ss_<date>.ev type 'av' (f.w noyaux et peaux, une pesée par événement)
+   Fin : ss_<date>.fin.Sushi.f : av_r avocat restant (entier + chair préparée) · av_p perte avocat abîmé */
+const SS_AV_FROM = '2026-12-09';
+const ss_avName = ()=>String(ss_cfgNow().avoName || 'avocat').trim().toLowerCase() || 'avocat';
+function ss_avBuys(){
+  const nm = ss_avName(), bv = ss_mgbNow().v || {}, seen = {}, out = [];
+  (SS.buy || []).concat(SS.prevBuys || []).forEach(m=>{
+    if(m.type !== 'Achat' || !m._id || seen[m._id]) return; const a = String(m.articleNom || '').trim().toLowerCase(); if(!a || a.indexOf(nm) < 0 || String(m.date || '') < SS_AV_FROM) return; seen[m._id] = 1;
+    const q = Math.round(ss_n(m.quantite) * (stk_unitF(m.unite) || 1)); if(!(q > 0)) return; const v = bv[m._id] || {};
+    out.push({ id:m._id, x:{ id:'avo', n:'Avocat' }, d:m.date || '', hm:/^\d{1,2}:\d{2}/.test(String(m.heure || '')) ? String(m.heure).slice(0, 5).padStart(5, '0') : '', ts:ss_mgT(m.date, m.heure, '23:59'), q, f:String(m.fournisseur || ''), n:m.articleNom, st:v.ok === true ? 'ok' : v.ok === false ? 'no' : 'wait', v });
+  });
+  return out.sort((a, b)=>a.ts - b.ts);
+}
+function ss_avRec(){
+  const bs = ss_avBuys(), pend = bs.filter(b=>b.st === 'wait'), done = bs.filter(b=>b.st !== 'wait' && b.v.vd === SS.date).reverse(); let h = '';
+  pend.forEach(b=>{ const has = b.v.qv !== undefined && b.v.qv !== null;
+    h += `<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><span class="ss-ttl" style="font-size:16px">Achat du ${esc(ck_frDate(b.d))}${b.hm ? ' · ' + esc(b.hm) : ''}</span><span class="ss-chip c-a">à valider</span></div><div class="ss-note">Dépenses : ${ss_fg(b.q)}${b.f ? ' · ' + esc(b.f) : ''}. Touche le chiffre pour corriger le poids reçu.</div><div class="ss-row"><span class="ss-lab">Poids reçu</span><div class="ss-fld"><input type="text" inputmode="decimal" autocomplete="off" class="${has ? '' : 'pre'}" data-k="mgb|${esc(b.id)}|qv" data-def="${esc(ss_fmt(b.q))}" value="${esc(ss_fmt(has ? b.v.qv : b.q))}" onfocus="this.select()" onblur="ss_blur(this)"><span class="u">g</span></div></div><div class="ss-two" style="margin-top:8px"><button class="ss-cta" onclick="ss_mgbSet(${ck_a(b.id)},true)">✓ Reçu</button><button class="ss-cta red" onclick="ss_mgbSet(${ck_a(b.id)},false)">✗ Refuser</button></div></div>`; });
+  if(done.length) h += `<div class="ss-card" style="padding:10px 14px"><div class="ss-note" style="margin:0 0 6px">Achats traités</div>` + done.map(b=>`<div class="ss-kv" style="align-items:center"><span>${esc(ck_frDate(b.d))} · ${b.st === 'ok' ? 'reçu ' + ss_fg(b.v.q) : 'refusé ' + ss_fg(b.q)}</span>${ss_isAdm() ? `<button class="ss-bt" style="height:30px;font-size:12px;flex:none" onclick="ss_mgbSet(${ck_a(b.id)},null)">Remettre à valider</button>` : ''}</div>`).join('') + '</div>';
+  return h || `<div class="ss-empty">Aucun achat d’avocat à valider.<br>Il apparaît ici quand il est saisi dans Dépenses.</div>`;
+}
+function ss_avCard(e){
+  const id = e.id, done = !!e.ok, cx = done && !ss_locked(((e.fa || {}).w) || '') ? `<button class="ss-bt" style="height:30px;font-size:12px" onclick="ss_cancel(${ck_a(id)})">Supprimer</button>` : '';
+  return `<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span class="ss-ttl" style="font-size:16px">${done ? 'Pesée de ' + esc(ss_hm(e.at)) : 'Nouvelle pesée'}</span>${cx}</div>${ss_row('Noyaux et peaux', `ev|${id}|w`, ss_fval(e, 'w'), 'g', ss_ffa(e, 'w'))}</div>`;
+}
+function ss_avSvc(){
+  const P = 'Sushi', doc = ss_doc(SS.date), mine = ss_evs(doc).filter(e=>e.p === P && e.t === 'av' && e.ok), tot = mine.reduce((a, e)=>a + ss_n((e.f || {}).w), 0);
+  let id = SS.cvOn['av|' + P], x = id ? (doc.ev || {})[id] : null;
+  if(!id || (x && (x.ok || x.del))){ id = ss_newDraft('av', P); SS.cvOn['av|' + P] = id; x = null; }
+  let h = `<div class="ss-res rs-i" style="margin-bottom:10px"><span>Noyaux et peaux du jour${mine.length ? ' · ' + mine.length + ' pesée' + (mine.length > 1 ? 's' : '') : ''}</span><span>${ss_fg(tot)}</span></div>` + ss_avCard(Object.assign({ id }, x || { f:{}, fa:{} }));
+  const old = mine.filter(e=>e.id !== id).reverse();
+  if(old.length) h += '<div class="ss-note" style="padding:4px 4px 8px">Pesées du jour</div>' + old.map(e=>ss_avCard(e)).join('');
+  return h + '<div class="ss-note" style="padding:0 4px">Chaque pesée s’enregistre dès que tu quittes la case, puis une nouvelle case s’ouvre.</div>';
+}
+const SS_FIN_AV = [{ t:'Avocat', c:'#7FE3A6', r:[['av_r', 'Restant (entier + chair préparée)', 'g'], ['av_p', 'Perte avocat abîmé', 'g']] }];
+const ss_avFin = ()=>ss_finHtml('Sushi', SS_FIN_AV);
+function ss_admAvo(){
+  const D = SS.date, doc = ss_doc(D), prev = ss_doc(ck_addDays(D, -1)), bs = ss_avBuys(), ev = ss_evs(doc).filter(e=>e.t === 'av' && e.ok), r = ss_fin(doc, 'Sushi', 'av_r');
+  if(!bs.length && !ev.length && r === null) return '';
+  const arr = bs.filter(b=>b.st === 'ok' && b.v.vd === D).reduce((a, b)=>a + ss_n(b.v.q), 0), refus = bs.filter(b=>b.st === 'no' && b.v.vd === D).reduce((a, b)=>a + b.q, 0), attente = bs.filter(b=>b.st === 'wait').reduce((a, b)=>a + b.q, 0);
+  const open = ss_fin(prev, 'Sushi', 'av_r') || 0, noy = ev.reduce((a, e)=>a + ss_n((e.f || {}).w), 0), p = ss_fin(doc, 'Sushi', 'av_p') || 0, cons = r === null ? null : open + arr - r - noy - p;
+  return `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Avocat · Sushi</b></div>` + ss_kv('Veille (déclaré)', ss_fg(open), 1) + ss_kv('Achats validés par le cuisinier', '+ ' + ss_fg(arr)) + (refus > 0 ? ss_kv('Achats refusés (non comptés)', ss_fg(refus)) : '') + (attente > 0 ? ss_kv('Achats pas encore validés', ss_fg(attente)) : '')
+    + ss_kv('Noyaux et peaux (' + ev.length + ' pesée' + (ev.length > 1 ? 's' : '') + ')', '− ' + ss_fg(noy)) + ss_kv('Perte avocat abîmé', '− ' + ss_fg(p)) + ss_kv('Restant déclaré', r === null ? '—' : ss_fg(r)) + ss_kv('Consommé en plats (calculé)', cons === null ? '—' : ss_fg(cons))
+    + (cons !== null && cons < 0 ? `<div class="ss-banner ss-ban wa" style="margin-top:8px">Le consommé est négatif : un achat ou une pesée manque probablement.</div>` : '') + '</div>';
+}
 function ss_admRes(){
   const sel = `<div class="ss-two" style="margin-bottom:10px;grid-template-columns:1fr 1fr 1fr"><button class="${SS.ra === 's' ? '' : 'on'}" onclick="SS.ra='c';SS.rf='';SS.err='';ss_render()">Crevette L2</button><button class="${SS.ra === 's' ? 'on' : ''}" onclick="SS.ra='s';SS.rf='';SS.err='';ss_render()">Saumon</button><button class="${SS.ra === 'g' ? 'on' : ''}" onclick="SS.ra='g';SS.rf='';SS.err='';ss_render()">Gamba</button></div>`;
   return sel + (SS.ra === 's' ? ss_admResS('s') : SS.ra === 'g' ? ss_admResS('g') : ss_admResC());
@@ -13207,6 +13260,7 @@ function ss_admCrev(C){
 /* ---------- sushi ---------- */
 function ss_sushiHtml(){
   if(SS.ing === 'gam' || (SS.ing === 'inv' && !ss_ivList('Sushi').length)) SS.ing = 'poulet';
+  if(SS.ing === 'avo') return ss_top('Sushi', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['cuis', 'Service'], ['fin', 'Fin']], SS.st, 'ss_setSt') + ss_ingBar('Sushi', SS.st === 'cuis' ? 'svc' : SS.st) + (SS.st === 'rec' ? ss_avRec() : SS.st === 'fin' ? ss_avFin() : ss_avSvc());
   let h = ss_top('Sushi', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['cuis', 'Service'], ['fin', 'Fin']], SS.st, 'ss_setSt') + ss_ingBar('Sushi', SS.st === 'cuis' ? 'svc' : SS.st);
   if(SS.ing === 'inv') return h + ss_ivHtml('Sushi');
   if(SS.ing === 'sal') return h + (SS.st === 'rec' ? ss_saRec() : SS.st === 'fin' ? ss_finHtml('Sushi', SS_FIN_SAL) : ss_saSvc('Sushi'));
@@ -13244,7 +13298,7 @@ function ss_admJour(R){
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#8FC8FF"></span><b>Gyoza</b></div>` + ss_kv('Farce faite (veille ' + ss_fg(gy.open) + ' + fabriquée ' + ss_fg(gy.made) + ')', ss_fg(gy.open + gy.made), 1) + ss_kv('Restante · perte', ss_fg(gy.rest) + ' · ' + ss_fg(gy.perte)) + ss_kv('Farce utilisée', ss_fg(gy.used)) + ss_kv('Gyoza vendus', ss_fg(gy.sold, 'pcs')) + `<div class="ss-res rs-i"><span>Mesuré</span><span>${gy.gpp === null ? '—' : ss_fmt(gy.gpp) + ' g par gyoza'}</span></div></div>`;
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FFCB66"></span><b>Sushi · poulet cru et crispy</b></div>` + ss_kv('Cru initial (veille + réceptions)', ss_fg(su.open + su.rec), 1) + ss_kv('Restant · perte', ss_fg(su.rest) + ' · ' + ss_fg(su.perte)) + ss_kv('Cru utilisé', ss_fg(su.used)) + ss_kv('Crispy obtenu', ss_fg(su.crispy)) + `<div class="ss-res rs-i"><span>Rendement cuit / cru</span><span>${su.rend === null ? '—' : ss_fmt(su.rend) + ' %'}</span></div>`
     + (su.lots.length ? su.lots.map(l=>`<div class="ss-kv"><span>${esc(l.id)}</span><span>${ss_fg(l.q)} · vendu ${ss_fg(l.sold)}</span></div>`).join('') : '') + ss_kv('Vendu (fiches × ventes)', '− ' + ss_fg(su.sold)) + ss_kv('Restant et jeté', ss_fg(su.jete) + (su.jetePct !== null ? ' (' + ss_fmt(su.jetePct) + ' % de l’obtenu)' : '')) + ss_pill(su.ecart) + '</div>';
-  return h + ss_admCrev(R.crev) + ss_admSal(R.sal) + ss_admGam(R.gam) + CT.card;
+  return h + ss_admCrev(R.crev) + ss_admSal(R.sal) + ss_admGam(R.gam) + ss_admAvo() + CT.card;
 }
 
 /* ---------- fiches techniques (nouvelle structure) ----------
@@ -13375,7 +13429,7 @@ function ss_admPoids(){
 
 function ss_loadUsers(){ if(SS.usersLoading) return; SS.usersLoading = true; let q; try{ q = appUsersCol.get(); }catch(e){ SS.usersLoading = false; SS.users = []; return; } q.then(sn=>{ SS.users = sn.docs.map(d=>Object.assign({ id:d.id }, d.data())); SS.usersLoading = false; ss_refresh(); }).catch(()=>{ SS.usersLoading = false; }); }
 function ss_ingSet(k, m){ ck_write('ss_cfg', { ings:{ [k]:m === 'on' ? true : m === 'adm' ? 'adm' : false } }); ss_render(); }
-function ss_accIng(code, k){ const v = {}; ['crev', 'sal', 'gam'].forEach(x=>{ v[x] = x === k ? !ss_ingEff(code, x) : ss_ingEff(code, x); }); ck_write('ss_cfg', { acc:{ [code]:{ ing:v } } }); ss_render(); }
+function ss_accIng(code, k){ const v = {}; ['crev', 'sal', 'gam', 'avo'].forEach(x=>{ v[x] = x === k ? !ss_ingEff(code, x) : ss_ingEff(code, x); }); ck_write('ss_cfg', { acc:{ [code]:{ ing:v } } }); ss_render(); }
 function ss_accSt(code){ const a = ss_accOf(code) || {}; ck_write('ss_cfg', { acc:{ [code]:{ st:a.st === false } } }); ss_render(); }
 function ss_accRole(code, r){ const a = ss_accOf(code) || {}; ck_write('ss_cfg', { acc:{ [code]:{ r:{ [r]:!(a.r && a.r[r]) } } } }); ss_render(); }
 function ss_accLv(code, uid, lv){ ck_write('ss_cfg', { acc:{ [code]:{ lv } } }); try{ appUsersCol.doc(uid).set({ permissions:{ sopstock:lv !== 'none' } }, { merge:true }).catch(()=>{}); }catch(e){} ss_render(); }
@@ -13383,7 +13437,7 @@ function ss_admAcc(){
   if(!SS.users) ss_loadUsers();
   const on = (t, f, a)=>`<button type="button" onclick="${f}" style="padding:7px 12px;border-radius:10px;font-size:13px;margin:3px 4px 3px 0;border:1px solid ${a ? '#2FBF71' : '#3a4540'};background:${a ? 'rgba(47,191,113,.18)' : 'transparent'};color:${a ? '#7FE3A6' : '#8fa39a'};font-family:inherit">${a ? '✓ ' : ''}${t}</button>`;
   const lvB = (code, uid, cur)=>[['none', 'Aucun'], ['view', 'Voir'], ['write', 'Saisir'], ['admin', 'Admin']].map(x=>`<button type="button" onclick="ss_accLv(${ck_a(code)},${ck_a(uid)},'${x[0]}')" style="flex:1;padding:8px 0;font-size:12.5px;border-radius:9px;font-family:inherit;border:1px solid ${x[0] === cur ? '#2FBF71' : '#3a4540'};background:${x[0] === cur ? 'rgba(47,191,113,.18)' : 'transparent'};color:${x[0] === cur ? '#7FE3A6' : '#8fa39a'}">${x[1]}</button>`).join('');
-  let h = `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Ingrédients suivis</b></div><div class="ss-note" style="margin:0 0 6px">Pour chaque ingrédient : désactivé, visible par toi seule, ou ouvert aux cuisiniers (tu choisis ensuite lesquels dans « Accès à SOP Stock »).</div>${on('🍗 Poulet · toujours suivi', '', true).replace('onclick=""', 'disabled')}${[['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon'], ['gam', '🦞 Gamba · Chaud']].map(g=>`<div style="margin-top:8px"><b style="font-size:14px">${g[1]}</b><div>${on('Désactivé', `ss_ingSet('${g[0]}','off')`, ss_ingMode(g[0]) === 'off')}${on('Moi seule', `ss_ingSet('${g[0]}','adm')`, ss_ingMode(g[0]) === 'adm')}${on('Cuisiniers', `ss_ingSet('${g[0]}','on')`, ss_ingMode(g[0]) === 'on')}</div></div>`).join('')}</div>`;
+  let h = `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Ingrédients suivis</b></div><div class="ss-note" style="margin:0 0 6px">Pour chaque ingrédient : désactivé, visible par toi seule, ou ouvert aux cuisiniers (tu choisis ensuite lesquels dans « Accès à SOP Stock »).</div>${on('🍗 Poulet · toujours suivi', '', true).replace('onclick=""', 'disabled')}${[['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon'], ['gam', '🦞 Gamba · Chaud'], ['avo', '🥑 Avocat · Sushi']].map(g=>`<div style="margin-top:8px"><b style="font-size:14px">${g[1]}</b><div>${on('Désactivé', `ss_ingSet('${g[0]}','off')`, ss_ingMode(g[0]) === 'off')}${on('Moi seule', `ss_ingSet('${g[0]}','adm')`, ss_ingMode(g[0]) === 'adm')}${on('Cuisiniers', `ss_ingSet('${g[0]}','on')`, ss_ingMode(g[0]) === 'on')}</div></div>`).join('')}</div>`;
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Accès à SOP Stock</b></div><div class="ss-note" style="margin:0 0 10px">Choisis les postes et le niveau de chaque compte. Un compte sans accès ne voit pas la rubrique.</div>`;
   const U = (SS.users || []).filter(u=>!u.isAdmin).sort((a, b)=>String(a.id).localeCompare(String(b.id)));
   if(!SS.users) h += '<div class="ss-note">Chargement des comptes…</div>';
@@ -13391,7 +13445,7 @@ function ss_admAcc(){
   U.forEach(u=>{
     const code = u.empCode === undefined || u.empCode === null || u.empCode === '' ? '' : String(u.empCode), a = code ? (ss_accOf(code) || {}) : {}, nm = code ? ck_empName(code) : u.id;
     h += `<div style="border-top:1px solid #26302c;padding:12px 0"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>${esc(nm)}</b><span style="font-size:12px;color:#8fa39a">${code ? 'compte ' + esc(u.id) + ' · code ' + esc(code) : 'compte ' + esc(u.id)}</span></div>`
-      + (code ? `<div>${['aide', 'wok', 'sushi', 'mag'].map(r=>on(({ aide:'Aide', wok:'Chaud', sushi:'Sushi', mag:'Magasin' })[r], `ss_accRole(${ck_a(code)},'${r}')`, !!(a.r && a.r[r]))).join('')}${on('📊 Stock', `ss_accSt(${ck_a(code)})`, a.st !== false)}</div>${[['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon'], ['gam', '🦞 Gamba']].filter(g=>ss_ingMode(g[0]) === 'on').length ? `<div style="margin-top:4px"><span style="font-size:12px;color:#8fa39a">Ingrédients suivis</span><div>${on('🍗 Poulet', '', true).replace('onclick=""', 'disabled')}${[['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon'], ['gam', '🦞 Gamba']].filter(g=>ss_ingMode(g[0]) === 'on').map(g=>on(g[1], `ss_accIng(${ck_a(code)},'${g[0]}')`, ss_ingEff(code, g[0]))).join('')}</div></div>` : ''}<div style="display:flex;gap:6px;margin-top:6px">${lvB(code, u.id, a.lv || 'none')}</div>` : '<div class="ss-note" style="margin:0">Ce compte n’est lié à aucun employé. Lie-le dans Utilisateurs pour lui donner un accès.</div>') + '</div>';
+      + (code ? `<div>${['aide', 'wok', 'sushi', 'mag'].map(r=>on(({ aide:'Aide', wok:'Chaud', sushi:'Sushi', mag:'Magasin' })[r], `ss_accRole(${ck_a(code)},'${r}')`, !!(a.r && a.r[r]))).join('')}${on('📊 Stock', `ss_accSt(${ck_a(code)})`, a.st !== false)}</div>${[['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon'], ['gam', '🦞 Gamba'], ['avo', '🥑 Avocat']].filter(g=>ss_ingMode(g[0]) === 'on').length ? `<div style="margin-top:4px"><span style="font-size:12px;color:#8fa39a">Ingrédients suivis</span><div>${on('🍗 Poulet', '', true).replace('onclick=""', 'disabled')}${[['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon'], ['gam', '🦞 Gamba'], ['avo', '🥑 Avocat']].filter(g=>ss_ingMode(g[0]) === 'on').map(g=>on(g[1], `ss_accIng(${ck_a(code)},'${g[0]}')`, ss_ingEff(code, g[0]))).join('')}</div></div>` : ''}<div style="display:flex;gap:6px;margin-top:6px">${lvB(code, u.id, a.lv || 'none')}</div>` : '<div class="ss-note" style="margin:0">Ce compte n’est lié à aucun employé. Lie-le dans Utilisateurs pour lui donner un accès.</div>') + '</div>';
   });
   return h + '</div>';
 }
