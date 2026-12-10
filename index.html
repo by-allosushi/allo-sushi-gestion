@@ -1472,7 +1472,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261209-2489';
+const APP_VERSION = '20261210-2490';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -12773,7 +12773,9 @@ function ss_pinHtml(){
   return `<div class="ss-hd"><button class="ss-bt" onclick="SS.view='gate';ss_render()">‹ Changer de nom</button></div><div style="text-align:center"><div class="ss-av" style="margin:0 auto 8px;width:60px;height:60px;font-size:24px">${esc(c.name.charAt(0).toUpperCase())}</div><div class="ss-ttl">Bonjour ${esc(c.name)}</div><div class="ss-sub">Tapez votre code</div></div>
     <div class="ss-dots">${[0, 1, 2, 3].map(i=>`<i class="${i < SS.pin.length ? 'f' : ''}"></i>`).join('')}</div><div class="ss-err">${esc(SS.pinErr)}</div><div class="ss-kp">${kp}</div>`;
 }
-function ss_homeHtml(){
+function ss_ver(){ return `<div style="text-align:center;font-size:11px;color:var(--ss-mu);opacity:.7;margin:18px 0 6px">Version ${esc(APP_VERSION)}</div>`; }
+function ss_homeHtml(){ return ss_homeHtml0() + ss_ver(); }
+function ss_homeHtml0(){
   const rs = ss_isAdm() ? ['aide', 'wok', 'sushi', 'mag'] : ss_roles(SS.who);
   return ss_top('SOP Stock cuisine', ck_frDate(SS.date), ss_isAdm() ? '' : '') + ss_ban() + (ss_stOk(SS.who) ? `<button class="ss-name" style="width:100%;margin-bottom:8px" onclick="SS.view='stock';ss_render()"><span class="ss-av">📊</span><span>Stock</span></button>` : '') + (rs.length ? rs.map(x=>`<button class="ss-name" style="width:100%;margin-bottom:8px" onclick="SS.view='${x}';ss_render()"><span class="ss-av">${x === 'aide' ? '🔪' : x === 'wok' ? '🥘' : x === 'mag' ? '📦' : '🍣'}</span><span>${esc(ss_roleLab[x])}</span></button>`).join('') : '<div class="ss-empty">Aucun poste ne vous est attribué. Voyez l’administrateur.</div>');
 }
@@ -13268,6 +13270,30 @@ function ss_admRel(R){
   });
   return h;
 }
+/* ---------- réparation : séparer matin et soir quand les pesées du soir ont écrasé celles du matin ---------- */
+function ss_relFixList(P){
+  const D = SS.date, doc = ss_doc(D), fo = (doc.fin || {})[P] || {}, h = fo.h || {}, fa = fo.fa || {}, first = {};
+  if(Object.keys((doc.finA || {})[P] || {}).length) return null;
+  Object.keys(h).sort().forEach(t=>{ const e = h[t]; if(e && e.k && !(e.k in first) && e.o !== '' && e.o !== null && e.o !== undefined) first[e.k] = e; });
+  const ks = Object.keys(first); if(!ks.length) return null;
+  return { fo, first, ks, at:ks.map(k=>fa[k]).filter(Boolean).sort().pop() || first[ks[0]].a || '' };
+}
+function ss_relFixDo(P){
+  const L = ss_relFixList(P); if(!L) return; const D = SS.date, f = {};
+  L.ks.forEach(k=>{ f[k] = Number(L.first[k].o); });
+  const id = 'a' + Date.now().toString(36);
+  ck_write('ss_' + D, { ssdate:D, finA:{ [P]:{ [id]:{ f, by:'rec', byN:'Matin', at:L.at } } } }); SS.dirty = true; ss_render();
+}
+function ss_admRelFix(){
+  let rows = '';
+  ['Wok', 'Sushi'].forEach(P=>{
+    const L = ss_relFixList(P); if(!L) return;
+    const lab = {}; [].concat(SS_FIN[P] || [], P === 'Wok' ? SS_FIN_GA : [], P === 'Sushi' ? SS_FIN_AV : []).forEach(sec=>sec.r.forEach(r=>{ lab[r[0]] = r[1]; }));
+    rows += `<div style="border-top:1px solid var(--ss-ln2);padding:10px 0"><b style="font-size:14px">${P === 'Wok' ? 'Chaud' : 'Sushi'}</b>` + L.ks.map(k=>`<div class="ss-kv" style="padding:4px 0"><span>${esc(lab[k] || k)}</span><span style="font-weight:400">matin ${esc(ss_fmt(L.first[k].o))} → soir ${esc(ss_fmt(((L.fo.f || {})[k])))}</span></div>`).join('') + `<button class="ss-cta" style="margin-top:8px" onclick="ss_relFixDo(${ck_a(P)})">Séparer matin et soir</button></div>`;
+  });
+  if(!rows) return '';
+  return `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FFCB66"></span><b>Relèves du ${esc(ck_frDate(SS.date))} à séparer</b></div><div class="ss-note" style="margin:0 0 4px">Des chiffres ont été remplacés dans la Fin du jour. L’ancienne valeur est reprise comme relève du matin, la valeur actuelle reste celle du soir. Les cases non remplacées restent au soir.</div>${rows}</div>`;
+}
 function ss_admRes(){
   const sel = `<div class="ss-two" style="margin-bottom:10px;grid-template-columns:1fr 1fr 1fr"><button class="${SS.ra === 's' ? '' : 'on'}" onclick="SS.ra='c';SS.rf='';SS.err='';ss_render()">Crevette L2</button><button class="${SS.ra === 's' ? 'on' : ''}" onclick="SS.ra='s';SS.rf='';SS.err='';ss_render()">Saumon</button><button class="${SS.ra === 'g' ? 'on' : ''}" onclick="SS.ra='g';SS.rf='';SS.err='';ss_render()">Gamba</button></div>`;
   return sel + (SS.ra === 's' ? ss_admResS('s') : SS.ra === 'g' ? ss_admResS('g') : ss_admResC());
@@ -13500,7 +13526,7 @@ function ss_admReg(){
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Crevette dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().crevName || 'crevette')}" onblur="ss_setCrevName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont comptés comme crevette.</div></div>`;
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Gamba dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().gamName || 'gamba')}" onblur="ss_setGamName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont à valider par le cuisinier Chaud, en Réception.</div></div>`;
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Saumon dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().salName || 'saumon')}" onblur="ss_setSalName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont comptés comme saumon.</div></div>`;
-  h += ss_admGram() + ss_admGramSel() + ss_admMgBoissonAdd() + ss_admMgCfg() + ss_admIvCfg();
+  h += ss_admGram() + ss_admGramSel() + ss_admMgBoissonAdd() + ss_admMgCfg() + ss_admIvCfg() + ss_admRelFix() + ss_ver();
   return h;
 }
 function ss_setAide(code, on){ ck_write('ss_cfg', { aide:{ [code]:!!on } }); SS.dirty = true; }
