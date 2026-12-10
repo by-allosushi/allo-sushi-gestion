@@ -950,7 +950,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261210-2501';
+const APP_VERSION = '20261210-2502';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -8001,10 +8001,17 @@ function ss_recHtml(P){
   const ordered = cuts.filter(c=>!isOk(c)).concat(cuts.filter(isOk).reverse());
   return ordered.map(c=>{
     const rid = 'r_' + c.id + '_' + P, r = (doc.ev || {})[rid], flds = P === 'Wok' ? [['w', 'Poulet wok'], ['h', 'Poulet à hacher']] : [['s', 'Poulet sushi (cru)']];
+    if(r && r.ok && ss_isAdm() && SS.rcor === rid){
+      const d = SS.rd[rid] || {};
+      return `<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><span class="ss-ttl" style="font-size:16px">Réception de ${esc(ss_hm(c.at))}</span><span class="ss-chip c-a">correction</span></div>`
+        + flds.map(x=>`<div class="ss-row"><span class="ss-lab">${esc(x[1])}</span><div class="ss-fld"><input type="text" inputmode="decimal" autocomplete="off" data-r="${esc(rid)}|${x[0]}" value="${esc(ss_fmt(d[x[0]] !== undefined ? d[x[0]] : ss_n((r.f || {})[x[0]])))}" onfocus="this.select()" oninput="ss_rdIn(this)"><span class="u">g</span></div></div>`).join('')
+        + `<div class="ss-note">Préparé par l’aide : ${esc(flds.map(x=>ss_fg(ss_n((r.pr || {})[x[0]])) + ' ' + x[1].toLowerCase()).join(' · '))}. Saisie actuelle : ${esc(flds.map(x=>ss_fg(ss_n((r.f || {})[x[0]]))).join(' · '))}.</div>`
+        + `<button class="ss-cta" id="rc_${esc(rid)}" onclick="ss_recFix(${ck_a(c.id)},${ck_a(P)})">✓ Enregistrer la correction</button><button class="ss-bt" style="width:100%;margin-top:8px" onclick="SS.rcor=null;delete SS.rd[${ck_a(rid)}];ss_render()">Annuler</button></div>`;
+    }
     if(r && r.ok){
-      return `<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center"><span class="ss-ttl" style="font-size:16px">Réception de ${esc(ss_hm(c.at))}</span><span class="ss-chip c-g">validée ${esc(ss_hm(r.vat || r.at))}</span></div>`
+      return `<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="ss-ttl" style="font-size:16px">Réception de ${esc(ss_hm(c.at))}</span><span style="display:flex;align-items:center;gap:8px"><span class="ss-chip c-g">validée ${esc(ss_hm(r.vat || r.at))}</span>${ss_isAdm() ? `<button class="ss-bt" style="height:30px;font-size:12px" onclick="SS.rcor=${ck_a(rid)};delete SS.rd[${ck_a(rid)}];ss_render()">Corriger</button>` : ''}</span></div>`
         + flds.map(x=>{ const pr = ss_n((r.pr || {})[x[0]]), g = ss_n((r.f || {})[x[0]]); return `<div class="ss-kv"><span>${esc(x[1])}</span><span>${ss_fg(g)}${g !== pr ? ` <span class="ss-chip ${g < pr ? 'c-a' : 'c-b'}">${g < pr ? 'perte ' + ss_fg(pr - g) : 'en plus ' + ss_fg(g - pr)}</span>` : ''}</span></div>`; }).join('')
-        + `<div class="ss-note" style="margin:8px 0 0">${r.mode === 'w' ? 'Pesée du cuisinier' : 'Validée telle quelle'}</div></div>`;
+        + `<div class="ss-note" style="margin:8px 0 0">${r.cor ? 'Corrigée par ' + esc(r.cor.byN || 'l’admin') + ' à ' + esc(ss_hm(r.cor.at)) : r.mode === 'w' ? 'Pesée du cuisinier' : 'Validée telle quelle'}</div></div>`;
     }
     const d = SS.rd[rid] || {};
     return `<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><span class="ss-ttl" style="font-size:16px">Réception de ${esc(ss_hm(c.at))}</span><span class="ss-chip c-a">reçu automatiquement</span></div>`
@@ -8015,6 +8022,14 @@ function ss_recHtml(P){
 function ss_rdIn(el){
   const a = el.getAttribute('data-r').split('|'), rid = a[0], f = a[1]; el.classList.remove('pre'); (SS.rd[rid] = SS.rd[rid] || {})[f] = el.value;
   const b = document.getElementById('rb_' + rid); if(b) b.textContent = '✓ Valider ma pesée';
+}
+function ss_recFix(cutId, P){
+  if(!ss_isAdm()) return;
+  const doc = ss_doc(SS.date), rid = 'r_' + cutId + '_' + P, r = (doc.ev || {})[rid], d = SS.rd[rid] || {}, flds = P === 'Wok' ? ['w', 'h'] : ['s'], f = {}; if(!r || !r.ok) return;
+  for(const k of flds){ if(d[k] !== undefined){ const v = ck_num(d[k]); if(v === null || v < 0){ SS.err = 'Pesée invalide.'; return ss_render(); } f[k] = v; } else f[k] = ss_n((r.f || {})[k]); }
+  const de = r.cor && r.cor.de ? r.cor.de : Object.assign({}, r.f || {});
+  SS.err = ''; SS.rcor = null; ck_write('ss_' + SS.date, { ssdate:SS.date, ev:{ [rid]:{ f, mode:'w', cor:{ at:ck_nowIso(), by:String(SS.who || 'admin'), byN:'Admin', de } } } });
+  delete SS.rd[rid]; ss_render();
 }
 function ss_recOk(cutId, P){
   const doc = ss_doc(SS.date), c = (doc.ev || {})[cutId], rid = 'r_' + cutId + '_' + P, d = SS.rd[rid] || {}, flds = P === 'Wok' ? ['w', 'h'] : ['s'], f = {}, pr = {}; if(!c) return;
@@ -8658,6 +8673,7 @@ function ss_admJrn(){
     const who = e.byN || ss_name(e.by), f = e.f || {};
     if(e.t === 'cut' && e.ok) rows.push({ at:e.at, who, tx:`Découpe validée : wok ${ss_fg(f.w)} · à hacher ${ss_fg(f.h)} · sushi ${ss_fg(f.s)}`, k:'' });
     if(e.t === 'loss') rows.push({ at:e.at, who, tx:`Perte de découpe : ${ss_fg(f.q)}${R.cut.buy > 0 ? ' (' + ss_fmt(ss_n(f.q) / R.cut.buy * 100) + ' % de l’acheté)' : ''}`, k:'r' });
+    if(e.t === 'rec' && e.ok && e.cor){ const de = e.cor.de || {}; Object.keys(e.f || {}).forEach(k=>{ if(ss_n(de[k]) !== ss_n(e.f[k])) rows.push({ at:e.cor.at, who:'Admin', tx:`Réception ${e.p} corrigée · ${k === 'w' ? 'poulet wok' : k === 'h' ? 'poulet à hacher' : 'poulet sushi'} : ${ss_fg(de[k])} → ${ss_fg(e.f[k])}`, k:'b' }); }); }
     if(e.t === 'rec' && e.ok){ (e.p === 'Wok' ? ['w', 'h'] : ['s']).forEach(k=>{ const pr = ss_n((e.pr || {})[k]), g = ss_n(f[k]), lb = k === 'w' ? 'poulet wok' : k === 'h' ? 'poulet à hacher' : 'poulet sushi'; if(g < pr) rows.push({ at:e.at, who, tx:`Perte de transfert ${e.p} · ${lb} : ${ss_fg(pr - g)} (préparé ${ss_fg(pr)}, pesé ${ss_fg(g)})`, k:'r' }); else if(g > pr) rows.push({ at:e.at, who, tx:`Surplus accepté ${e.p} · ${lb} : + ${ss_fg(g - pr)}`, k:'b' }); else rows.push({ at:e.at, who, tx:`Réception ${e.p} · ${lb} ${ss_fg(g)} (${e.mode === 'w' ? 'pesée' : 'tel quel'})`, k:'' }); }); }
     if(e.t === 'dc' && e.ok) rows.push({ at:e.at, who, tx:`Décorticage ${e.p} : brute ${ss_fg(f.b)} → décortiquée ${ss_fg(f.d)}`, k:'' });
     if(e.t === 'd1' && e.ok) rows.push({ at:e.at, who, tx:`1ère découpe saumon : filets ${ss_fg(f.f)} · perte ${ss_fg(f.p)}`, k:'' });
