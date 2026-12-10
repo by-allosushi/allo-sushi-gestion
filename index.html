@@ -950,7 +950,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261210-2499';
+const APP_VERSION = '20261210-2500';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -1346,11 +1346,6 @@ function fmtDateShort(iso){
   const d = new Date(iso+'T00:00:00');
   return d.toLocaleDateString('fr-FR',{day:'2-digit', month:'2-digit', year:'numeric'});
 }
-function fmtDateLong(iso){
-  const d = new Date(iso+'T00:00:00');
-  return d.toLocaleDateString('fr-FR',{weekday:'long', day:'numeric', month:'long', year:'numeric'});
-}
-
 let activeModule = 'home';
 function showModule(name){
   if(name!=='home' && name!=='users' && !hasAccess(name)) name = 'home';
@@ -1675,8 +1670,6 @@ function ca_canEditS(l){
   const d = ca_retraitDocs[ca_retraitId(ca_session.date, l.id)];
   return !(d && (d.statut === 'confirme' || d.statut === 'annule'));
 }
-function ca_limType(t){ ca_lim.type = t; ca_render(); }
-function ca_limDest(d){ ca_lim.dest = d; ca_render(); }
 async function ca_limTx(mutate){
   const date = ca_session.date, ref = ca_caisseCol.doc(date);
   return db.runTransaction(async (tx)=>{
@@ -1887,7 +1880,6 @@ function ca_restantStatusHtml(r){
   return `<div style="border-left:3px solid var(--amber);background:var(--amber-bg);padding:8px 12px;font-size:12.5px;color:var(--amber);">⏳ En attente de validation de l’admin : ${ca_fmtMoney(r.montant)}${ecs}</div>`;
 }
 /* Admin : passations de la journée (qui a tenu la caisse, de quand à quand) + fins de session à valider */
-function ca_dvDelLink(id){ return ca_isAdminNow() ? `<div style="margin-top:4px;"><a href="#" style="color:var(--rust);font-size:12.5px;" onclick="ca_debutDelete('${id}');return false;">🗑 Supprimer cette saisie</a></div>` : ''; }
 async function ca_debutDelete(id){   // admin : supprime une saisie tardive de début de caisse
   if(!ca_isAdminNow()) return;
   const v = (ca_session.debutValidations || []).find(x=>x.id === id); if(!v || !v.tardive) return;
@@ -1899,7 +1891,6 @@ async function ca_debutDelete(id){   // admin : supprime une saisie tardive de d
   ca_render();
 }
 function ca_isAdminNow(){ return !!(session && session.isAdmin); }
-function ca_delLink(id){ return ca_isAdminNow() ? `<div style="margin-top:4px;"><a href="#" style="color:var(--rust);font-size:12.5px;" onclick="ca_restantDelete('${id}');return false;">🗑 Supprimer cette saisie</a></div>` : ''; }
 async function ca_restantDelete(id){   // admin : supprime une fin de session (ex. saisie tardive erronée)
   if(!ca_isAdminNow()) return;
   const r = ca_restantsList(ca_session).find(x=>x.id === id); if(!r) return;
@@ -1988,7 +1979,6 @@ function ca_passationsCard(){
   </div>`;
 }
 function ca_restantAdminCard_ctl(){ return ca_passationsCard(); }
-function ca_restantAdminCard(){ return ca_passationsCard(); }
 function ca_renderLimited(){
   const today = todayISO();
   if(ca_workingDate !== today){ ca_workingDate = today; const ex = ca_allSessions[today]; ca_session = ex ? ca_normalizeSession(ex, today) : ca_blankSession(today); ca_hist = null; ca_histEdit = null; }
@@ -2158,21 +2148,6 @@ function ca_renderStatusBanner(existing, ecart){
 
 /* ---------- Saisie : brouillons, ajout, historique ---------- */
 function ca_nowHM(){ const d = new Date(); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
-function ca_draftSet(k, f, v){ ca_draft[k][f] = v; }
-function ca_addEntry(k){
-  const d = ca_draft[k];
-  const m = ca_parseNum(d.montant);
-  if(!(m > 0)){ const el = document.getElementById('cg-' + k + '-m'); if(el) el.focus(); return; }
-  const line = { id: uid(), montant: String(d.montant).trim().replace(',', '.'), heure: ca_nowHM() };
-  if(k === 'sorties'){ line.motif = d.motif; line.note = (d.note || '').trim(); }
-  else { line.libelle = (d.note || '').trim(); }
-  if(!Array.isArray(ca_session[k])) ca_session[k] = [];
-  ca_session[k].push(line);
-  d.montant = ''; d.note = '';
-  if(k === 'sorties' && line.motif === 'retrait') ca_syncNow();
-  ca_render();
-  const el = document.getElementById('cg-' + k + '-m'); if(el) el.focus();
-}
 let ca_histDate = null, ca_histQ = '', ca_histMenu = null;
 function ca_openHist(k){ ca_hist = k; ca_histEdit = null; ca_histDate = null; ca_histQ = ''; ca_histMenu = null; ca_render(); }
 function ca_histNav(d){ const cur = ca_histDate || ca_session.date, dt = new Date(cur + 'T12:00:00'); dt.setDate(dt.getDate() + d); ca_histDate = toLocalISO(dt); ca_histEdit = null; ca_histMenu = null; ca_render(); }
@@ -2538,7 +2513,6 @@ let pt_idn = 0;
 
 /* ---------- utilitaires ---------- */
 function pt_e(v){ return esc(v==null ? '' : String(v)); }
-function pt_norm(s){ return (s||'').toString().trim().toLowerCase(); }
 function pt_fmtMoney(n){ return Math.round(Number(n)||0).toLocaleString('fr-FR') + ' DA'; }
 function pt_fmtH(h){ const m = Math.round((Number(h) || 0) * 60), a = Math.abs(m); return (m < 0 ? '−' : '') + String(Math.floor(a / 60)).padStart(2, '0') + ':' + String(a % 60).padStart(2, '0'); } // heures décimales → hh:mm (affichage seulement)
 function pt_parseHours(v){ const t = String(v == null ? '' : v).trim().toLowerCase().replace(/\s/g, ''); let m = t.match(/^(\d+)[:h](\d{1,2})$/); if(m) return Number(m[1]) + Number(m[2]) / 60; m = t.match(/^(\d+)h$/); if(m) return Number(m[1]); return pt_num(t); } // accepte 8:30, 8h30, 8,5
@@ -2947,7 +2921,6 @@ function pt_dpSetRate(v){ const n = pt_num(v); if(!(n > 0)){ alert('Indique un t
 function pt_addDays(iso, n){ const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return toLocalISO(d); }
 function pt_dayDiff(a, b){ return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000); }
 function pt_weekRange(iso){ const d = new Date(iso + 'T12:00:00'), dow = (d.getDay() + 6) % 7; const from = pt_addDays(iso, -dow); return { from, to:pt_addDays(from, 6) }; } // lundi → dimanche
-function pt_monthRange(mk){ const y = Number(mk.slice(0,4)), m = Number(mk.slice(5,7)); return { from:mk + '-01', to:mk + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0') }; }
 function pt_isoWeek(iso){ const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7)); const w1 = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - w1) / 86400000 - 3 + ((w1.getDay() + 6) % 7)) / 7); }
 function pt_mergeRanges(list){
   const r = list.filter(c=>c && c.from && c.to).map(c=>({ from:c.from, to:c.to })).sort((a,b)=>a.from.localeCompare(b.from));
@@ -3095,7 +3068,6 @@ function pt_congeOpen(code){ const d = pt_entries.find(e=>e.kind === 'congeopen'
 /* mode de calcul du congé, au choix par employé : 'twelfth' (1/12 du salaire perçu, arrondi) ou 'jours' (2,5 jours par mois travaillé × 250 DA × 8 h) */
 const PT_CONGE_JOUR = 250 * 8, PT_CONGE_JOURS_MOIS = 2.5;
 function pt_congeMode(code){ const d = pt_entries.find(e=>e.kind === 'congemode' && e.code === code); return d && (d.mode === 'jours' || d.mode === 'twelfth') ? d.mode : 'min'; }
-function pt_congeMonths(from, to){ const a = from.split('-').map(Number), b = to.split('-').map(Number); if(to < from) return 0; return Math.max(0, (b[0] - a[0]) * 12 + (b[1] - a[1]) - (b[2] < a[2] ? 1 : 0)); }
 async function pt_congeSaveMode(code, mode){
   try{ await pt_entriesCol.doc('congemode_' + code).set({ kind:'congemode', code, mode:(mode === 'jours' || mode === 'twelfth') ? mode : 'min', savedAt:new Date().toISOString() }, { merge:true }); pt_toast('Mode de calcul du congé enregistré.'); }
   catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
@@ -3180,7 +3152,6 @@ async function pt_departUndo(code){
   if(!confirm('Annuler la sortie de ' + pt_name(code) + ' ? Ses heures et son congé seront de nouveau comptés.')) return;
   try{ await pt_entriesCol.doc('depart_' + code).delete(); pt_toast('Sortie annulée.'); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
 }
-function pt_congeModeLabel(k){ return pt_fmtMoney(k.amtTwelfth) + ' (1/12) · ' + pt_fmtMoney(k.amtJours) + ' (2,5 j / 30 j)' + ' → retenu ' + pt_fmtMoney(k.computed); }
 function pt_departHtml(code){
   const d = pt_departOf(code), S = d ? pt_departSolde(code) : null, today = todayISO();
   const zone = (zk, title, sub, val, ok, by)=>`<div style="border:2px solid ${ok ? 'var(--moss)' : 'var(--line)'};border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px;min-height:190px;">
@@ -3452,11 +3423,6 @@ async function pt_delEventConfirm(id){
 }
 async function pt_delEntry(id){ try{ await pt_entriesCol.doc(id).delete(); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); } }
 async function pt_delEntryConfirm(id, what){ const en = pt_entries.find(x=>x.id === id); if(en && pt_guardDay(en.date, 'Cette suppression', en.code)) return; if(confirm('Supprimer ' + what + ' ?')) pt_delEntry(id); }
-async function pt_clearResolved(){
-  if(!confirm('Effacer tout l’historique des corrections ?')) return;
-  await pt_commit(pt_entries.filter(e=>e.kind === 'resolved').map(e=>({ t:'del', ref:pt_entriesCol.doc(e.id) })));
-}
-
 /* ---------- onglet Clôtures ---------- */
 let pt_clPay = null;
 function pt_clPayToggle(id){ pt_clPay = pt_clPay === id ? null : id; pt_render(true); }
@@ -3478,22 +3444,7 @@ function pt_payRows(c){
   return `<tr><td colspan="6"><div class="pt-muted" style="margin-bottom:6px;">Solde = ce qui est dû à l’employé pour la période (report précédent inclus). Saisis le montant réellement versé : la différence est reportée automatiquement sur la période suivante (en vert : on lui doit encore · en rouge : il nous doit). Pour solder plus tard, enregistre une Avance dans la période en cours ou reviens modifier le versé ici tant que la période suivante n’est pas clôturée.</div><div class="pt-scroll"><table class="pt-table"><thead><tr><th>Employé</th><th>Solde</th><th>Versé (DA)</th><th>Report</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="pt-muted">Aucun solde.</td></tr>'}</tbody></table></div></td></tr>`;
 }
 let pt_clMonth = null;
-function pt_clNav(delta){ const y = Number(pt_clMonth.slice(0,4)), m = Number(pt_clMonth.slice(5,7)); pt_clMonth = toLocalISO(new Date(y, m - 1 + delta, 1)).slice(0,7); pt_render(true); }
-function pt_clSetMonth(v){ if(/^\d{4}-\d{2}$/.test(v || '')){ pt_clMonth = v; pt_render(true); } }
-function pt_monthLabel(mk){ return new Date(Number(mk.slice(0,4)), Number(mk.slice(5,7)) - 1, 1).toLocaleDateString('fr-FR', { month:'long', year:'numeric' }); }
 const PT_DOW = ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
-function pt_clAction(from, to, kind, big){
-  const exact = pt_closureFor(from, to), total = pt_dayDiff(from, to) + 1, cov = pt_coveredDays(from, to);
-  const closeBtn = (title)=>`<button class="btn ${big ? '' : 'ghost '}small t-close" ${title ? `title="${pt_e(title)}"` : ''} onclick="pt_closeRange('${from}','${to}','${kind}')">Clôturer</button>`;
-  if(exact) return { badge:`<span class="pt-badge pt-b-prime">🔒 Clôturé</span>`, btn:`<button class="btn ghost small b-reopen t-reopen" onclick="pt_reopenRange('${exact.id}')">Rouvrir</button>` };
-  if(cov >= total) return { badge:`<span class="pt-badge pt-b-off">🔒 Verrouillé</span>`, btn:closeBtn('Tous les jours sont déjà verrouillés par d’autres clôtures ; clôturer ici fige aussi la paie de cette période.') };
-  if(cov > 0) return { badge:`<span class="pt-badge pt-b-off">Partiel ${cov}/${total} j</span>`, btn:closeBtn('') };
-  return { badge:`<span class="pt-muted">Ouvert</span>`, btn:closeBtn('') };
-}
-function pt_closeFreeRange(){
-  const f = document.getElementById('pt-cl-from').value, t = document.getElementById('pt-cl-to').value;
-  pt_closeRange(f, t, 'period');
-}
 let pt_clFrom = null, pt_clTo = null, pt_clOpenG = {}; // filtre de date propre à la liste des clôtures (null = suit la période affichée)
 function pt_clSetRange(){
   const f = document.getElementById('pt-cl-from'), t = document.getElementById('pt-cl-to');
@@ -3822,20 +3773,6 @@ function pt_paieTotals(codes, sessions){
 }
 const pt_negHtml = (n)=>n < 0 ? '<span style="color:var(--rust);">−' + pt_fmtMoney(-n) + '</span>' : '';
 const pt_carryHtml = (n)=>n < 0 ? '<div style="color:var(--rust);font-size:10.5px;font-weight:400;">report −' + pt_fmtMoney(-n) + '</div>' : '';
-function pt_paieOverviewHtml(codes, sessions){
-  const c = pt_currentClosure();
-  const T = pt_paieTotals(codes, sessions), totNet = T.net;
-  const rows = codes.map(x=>{
-    const q = pt_displayPayroll(x, sessions);
-    const paidCell = c ? `<td>${pt_frozenRow(x) ? `<input type="checkbox" ${q.paid ? 'checked' : ''} onchange="pt_togglePaid(${x}, this.checked)">` : ''}</td>` : '';
-    return `<tr><td>${pt_e(pt_label(x))}</td><td>${pt_fmtH(q.totalHours)}</td><td>${pt_fmtMoney(q.rate)}${q.mode==='daily'?'/j':'/h'}</td><td>${pt_fmtMoney(q.baseWage)}</td><td>${pt_fmtMoney(q.transportTotal)}</td><td>${pt_fmtMoney(q.bonusesTotal)}</td><td><b>${pt_fmtMoney(q.subTotal)}</b></td><td>${pt_fmtMoney(q.leavesTotal)}</td><td>${pt_fmtMoney(q.advancesTotal)}</td><td>${q.loanTotal ? pt_fmtMoney(q.loanTotal) : ''}</td><td>${pt_negHtml(q.reportIn)}</td><td><b>${pt_fmtMoney(q.net)}</b>${pt_carryHtml(q.reportOut)}</td>${paidCell}</tr>`;
-  }).join('');
-  const resteAPayer = c ? codes.reduce((s,x)=>{ const q = pt_displayPayroll(x, sessions); return s + (pt_frozenRow(x) && !q.paid && q.net > 0 ? q.net : 0); }, 0) : 0;
-  const totalRow = `<tr class="pt-total"><td>TOTAL</td><td>${pt_fmtH(T.hours)}</td><td></td><td>${pt_fmtMoney(T.base)}</td><td>${pt_fmtMoney(T.transport)}</td><td>${pt_fmtMoney(T.bonuses)}</td><td>${pt_fmtMoney(T.sub)}</td><td>${pt_fmtMoney(T.leaves)}</td><td>${pt_fmtMoney(T.advances)}</td><td>${T.loans ? pt_fmtMoney(T.loans) : ''}</td><td>${pt_negHtml(T.report)}</td><td>${pt_fmtMoney(T.net)}${pt_carryHtml(T.carry)}</td>${c ? '<td></td>' : ''}</tr>`;
-  return { totNet, closed:!!c, html: `${pt_closureBar(sessions)}<div class="pt-scroll"><table class="pt-table"><thead><tr><th>Employé</th><th>Heures (hh:mm)</th><th>Taux</th><th>Base</th><th>Transport</th><th>Primes</th><th>Sous-total</th><th>Jours off</th><th>Avances</th><th>Prêt</th><th>Report</th><th>Net à payer</th>${c ? '<th>Payé</th>' : ''}</tr></thead><tbody>${rows}
-    ${totalRow}${c ? `<tr class="pt-total"><td colspan="11">RESTE À PAYER</td><td>${pt_fmtMoney(resteAPayer)}</td><td></td></tr>` : ''}</tbody></table></div>
-    <div class="pt-muted" style="margin-top:6px;">Net à payer = sous-total + jours off − avances − remboursement de prêt − report. S’il est négatif, il est payé 0 et le déficit (en rouge) est reporté sur la période suivante.</div>` };
-}
 /* ---------- prêts ---------- */
 async function pt_loanAdd(code){
   code = Number(code);
@@ -3944,22 +3881,6 @@ function pt_congesHtml(codes){
     <div class="pt-scroll" style="margin-top:8px;"><table class="pt-table"><thead><tr><th>Employé</th><th>Solde initial</th><th>Congé calculé</th><th>Congé de la période</th><th>Congé versé</th><th>Reste à verser</th></tr></thead><tbody>${
       ks.map(x=>`<tr><td>${pt_e(pt_label(x.c))}</td><td>${pt_money2(x.k.open)}</td><td>${pt_fmtMoney(x.k.computed)}</td><td>${pt_money2(x.k.total)}</td><td>${pt_fmtMoney(x.k.taken)}</td><td><b>${pt_money2(x.k.left)}</b></td></tr>`).join('')}
       <tr class="pt-total"><td>TOTAL</td><td>${pt_money2(T.open)}</td><td>${pt_fmtMoney(T.computed)}</td><td>${pt_money2(T.total)}</td><td>${pt_fmtMoney(T.taken)}</td><td>${pt_money2(T.left)}</td></tr></tbody></table></div>`;
-}
-function pt_histTotalsHtml(p, codes){
-  const sum = (arr)=>arr.reduce((s,x)=>s + (Number(x.amount) || 0), 0);
-  const nP = p.bonuses.length, nO = p.leaves.length, nA = p.advances.length;
-  const tP = sum(p.bonuses), tO = sum(p.leaves), tA = sum(p.advances), tG = tP + tO - tA;
-  const all = { p:0, o:0, a:0 };
-  (codes || []).forEach(x=>{ all.p += sum(pt_entriesOf('prime', x)); all.o += sum(pt_entriesOf('off', x)); all.a += sum(pt_entriesOf('avance', x)); });
-  const per = (pt_filter.from || pt_filter.to) ? 'du ' + (pt_filter.from ? fmtDateShort(pt_filter.from) : '…') + ' au ' + (pt_filter.to ? fmtDateShort(pt_filter.to) : '…') : 'toutes périodes';
-  return `<div class="section-label" style="margin-top:16px;">Totaux de l’historique — ${pt_e(per)}</div>
-    <div class="pt-kpis">
-      <div class="pt-kpi"><div class="n">+${pt_fmtMoney(tP)}</div><div class="l">Primes (${nP})</div></div>
-      <div class="pt-kpi"><div class="n">+${pt_fmtMoney(tO)}</div><div class="l">Jours off (${nO})</div></div>
-      <div class="pt-kpi"><div class="n">−${pt_fmtMoney(tA)}</div><div class="l">Avances (${nA})</div></div>
-      <div class="pt-kpi"><div class="n">${tG < 0 ? '−' : '+'}${pt_fmtMoney(Math.abs(tG))}</div><div class="l">Total global</div></div>
-    </div>
-    <div class="pt-muted">Total global = primes + jours off − avances, pour cet employé. Tous les employés sur la même période : primes ${pt_fmtMoney(all.p)} · jours off ${pt_fmtMoney(all.o)} · avances ${pt_fmtMoney(all.a)} · global ${pt_fmtMoney(all.p + all.o - all.a)}.</div>`;
 }
 async function pt_validate(){
   if(pt_sel === null) return;
@@ -4316,38 +4237,6 @@ async function pt_importLocalJson(){
 
 /* ---------- exports ---------- */
 function pt_periodSessions(){ return pt_compute().sessions.filter(s=>pt_inRange(pt_day(s.date))); }
-function pt_exportEmployeeCsv(){
-  const c = pt_sel; if(c === null) return;
-  const sessions = pt_periodSessions().filter(s=>s.code === c);
-  const manual = pt_entries.filter(e=>e.kind === 'manual' && e.code === c && pt_inRange(e.date));
-  let csv = 'Date;Entree;Sortie;Duree (h)\n';
-  sessions.forEach(s=>{ csv += pt_day(s.date) + ';' + pt_fmtDT(s.start) + ';' + pt_fmtDT(s.end) + ';' + s.hours.toFixed(2) + '\n'; });
-  manual.forEach(m=>{ csv += m.date + ';Manuel;Manuel;' + (Number(m.hours)||0).toFixed(2) + '\n'; });
-  const total = sessions.reduce((s,x)=>s+x.hours,0) + manual.reduce((s,x)=>s+(Number(x.hours)||0),0);
-  csv += 'TOTAL;;;' + total.toFixed(2) + '\n';
-  pt_download('pointage_' + pt_name(c).replace(/[^a-z0-9]+/gi,'_') + '.csv', ['\uFEFF' + csv], 'text/csv;charset=utf-8');
-}
-function pt_exportPayslip(){
-  const c = pt_sel; if(c === null) return;
-  const p = pt_displayPayroll(c, pt_periodSessions());
-  let csv = 'Bulletin de paie;' + pt_name(c) + '\n';
-  csv += 'Periode;' + (pt_filter.from || '…') + ' au ' + (pt_filter.to || '…') + '\n';
-  csv += 'Heures totales;' + p.totalHours.toFixed(2) + '\n';
-  csv += 'Taux (' + (p.mode === 'daily' ? 'DA/jour' : 'DA/h') + ');' + p.rate + '\n';
-  csv += 'Jours travailles;' + p.workedDays + '\n';
-  csv += 'Salaire de base;' + p.baseWage.toFixed(2) + '\n';
-  csv += 'Prime transport;' + p.transportTotal.toFixed(2) + '\n';
-  csv += 'Primes;' + p.bonusesTotal.toFixed(2) + '\n';
-  csv += 'Sous-total (base+transport+primes);' + p.subTotal.toFixed(2) + '\n';
-  csv += 'Jours off;' + p.leavesTotal.toFixed(2) + '\n';
-  csv += 'Avances;' + p.advancesTotal.toFixed(2) + '\n';
-  csv += 'Remboursement pret;' + (p.loanTotal || 0).toFixed(2) + '\n';
-  csv += 'Report periode precedente;' + (p.reportIn || 0).toFixed(2) + '\n';
-  csv += 'Solde;' + (p.solde !== undefined ? p.solde : p.net).toFixed(2) + '\n';
-  csv += 'Report vers periode suivante;' + (p.reportOut || 0).toFixed(2) + '\n';
-  csv += 'NET A PAYER;' + p.net.toFixed(2) + '\n';
-  pt_download('bulletin_' + pt_name(c).replace(/[^a-z0-9]+/gi,'_') + '.csv', ['\uFEFF' + csv], 'text/csv;charset=utf-8');
-}
 function pt_exportExcel(){
   if(typeof XLSX === 'undefined'){ alert('La bibliothèque Excel n’est pas chargée (connexion ?).'); return; }
   const all = pt_compute(), codes = pt_codes(), fs = all.sessions.filter(s=>pt_inRange(pt_day(s.date)));
@@ -4548,19 +4437,6 @@ function pa_pubBox(){
 function hasDettesAccess(){ return !!(session && session.username === 'soufyane'); }
 /* ==================== OUTILS PARTAGÉS (ex-module Fiches techniques, supprimé) ==================== */
 /* quantité saisie : « 1,5 », « 1/2 », « 1 1/2 » → nombre ; vide → null */
-function ft_parseQ(v){
-  let s = String(v == null ? '' : v).trim().replace(',', '.');
-  if(!s) return null;
-  const mix = s.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/); if(mix && Number(mix[3])) return Number(mix[1]) + Number(mix[2]) / Number(mix[3]);
-  const fr = s.match(/^(\d+)\s*\/\s*(\d+)$/); if(fr && Number(fr[2])) return Number(fr[1]) / Number(fr[2]);
-  const n = Number(s); return isNaN(n) ? null : n;
-}
-function ft_fmtQ(n, unit){
-  const d = /pièce|tranche|feuille/.test(unit || '') ? 1 : 2;
-  const k = Math.pow(10, d), r = Math.round(n * k) / k;
-  return r.toLocaleString('fr-FR', { maximumFractionDigits:d });
-}
-
 /* ==================== MODULE CA RESTO PRO — chiffre d'affaires synchronisé depuis le PC du restaurant ====================
    Source : collection Firestore « restopro_jours » (un document par jour, id = AAAA-MM-JJ) alimentée par sync_restopro.ps1.
    Règles : CA = somme des tickets FERMÉS (BLOCAGE = 'F'), montant APRÈS remises (champ TTC de Resto Pro).
@@ -4972,11 +4848,6 @@ const DP_TYPES_NON_ADMIN = ['AppointCaisse', 'AppointDivers', 'Charge', 'Achat']
 // "Retrait" n'est plus proposé à la création pour PERSONNE (admin compris) : à enregistrer
 // désormais comme une Charge avec un commentaire. On garde sa définition dans DP_TYPES
 // uniquement pour continuer à afficher correctement les mouvements "Retrait" déjà enregistrés.
-function dp_allowedTypes(){
-  const creatable = DP_TYPES.filter(t=>t.id!=='Retrait' && t.id!=='Report');
-  if(session && session.isAdmin) return creatable;
-  return creatable.filter(t=>DP_TYPES_NON_ADMIN.includes(t.id));
-}
 function dp_typeMeta(id){
   if(id==='Appoint') id = 'AppointCaisse'; // compatibilité avec d'anciens mouvements déjà enregistrés
   return DP_TYPES.find(t=>t.id===id) || DP_TYPES[0];
@@ -5720,18 +5591,6 @@ async function dp_deleteMouvement(id){
   await dp_mouvCol.doc(id).delete();
   if(m) await dp_logJournal('suppression', id, m, null);
 }
-async function dp_savePointage(p){
-  if(!currentUser){ askUserName(false); if(!currentUser) return; }
-  await dp_pointagesCol.doc(p.id).set(p);
-  // Marquer les mouvements cochés comme pointés
-  for(const mid of p.mouvementsValides){
-    const m = dp_mouvements.find(x=>x.id===mid);
-    if(m){
-      await dp_mouvCol.doc(mid).set({ ...m, pointe:true, pointeParEn: currentUser, pointeLe: new Date().toISOString() });
-    }
-  }
-}
-
 function dp_render(){
   if(dp_skipGrab) dp_skipGrab = false; else dp_grabForm();
   const active = document.activeElement;
@@ -5770,79 +5629,6 @@ function dp_renderTabs(){
 }
 
 /* ---------------- Onglet Tableau de bord ---------------- */
-function dp_renderTableauTab(){
-  const [start, end] = dp_getPeriodRange();
-  const periodMouv = dp_mouvements.filter(m=>m.date>=start && m.date<=end);
-
-  const totalEntrees = periodMouv.filter(m=>m.type!=='Report' && dp_typeMeta(m.type).sign>0).reduce((s,m)=>s+(Number(m.montant)||0),0);
-  const totalSorties = periodMouv.filter(m=>m.type!=='Report' && dp_typeMeta(m.type).sign<0).reduce((s,m)=>s+(Number(m.montant)||0),0);
-  const net = totalEntrees - totalSorties;
-
-  const periodChips = `<div class="filter-row">
-    ${[['jour','Jour'],['semaine','Semaine'],['mois','Mois'],['perso','Personnalisé']].map(([id,label])=>
-      `<button class="filter-chip ${dp_dashPeriod===id?'active':''}" style="${dp_dashPeriod===id?'background:var(--forest);border-color:var(--forest);color:#fff;':''}" onclick="dp_dashPeriod='${id}';dp_render()">${label}</button>`
-    ).join('')}
-  </div>`;
-
-  const dateControls = dp_dashPeriod==='perso' ? `
-    <div class="grid grid-2" style="margin-top:8px;">
-      <div class="field"><label>Du</label><input type="date" id="dp-dash-start" value="${dp_dashCustomStart}" onchange="dp_dashCustomStart=this.value;dp_render()" /></div>
-      <div class="field"><label>Au</label><input type="date" id="dp-dash-end" value="${dp_dashCustomEnd}" onchange="dp_dashCustomEnd=this.value;dp_render()" /></div>
-    </div>
-  ` : `
-    <div class="field" style="margin-top:8px;"><label>Date de référence</label><input type="date" id="dp-dash-date" value="${dp_dashDate}" onchange="dp_dashDate=this.value;dp_render()" /></div>
-  `;
-
-  const periodBar = `<div class="ticket" style="padding:14px 16px;">
-    ${periodChips}
-    ${dateControls}
-    <div style="margin-top:10px;font-size:12.5px;color:var(--ink-muted);">Période affichée : <strong>${dp_periodLabel()}</strong> · ${periodMouv.length} mouvement(s)</div>
-  </div>`;
-
-  const summary = `<div class="grid grid-2" style="margin-bottom:12px;">
-    <div class="result-box final"><div class="label">Total entrées</div><div class="value">${dp_fmtMoney(totalEntrees)}</div></div>
-    <div class="result-box prelim" style="background:var(--rust-bg);"><div class="label" style="color:var(--rust);">Total dépenses</div><div class="value" style="color:var(--rust);">${dp_fmtMoney(totalSorties)}</div></div>
-  </div>
-  <div class="result-box ${net>=0?'final':'prelim'}" style="margin-bottom:14px;">
-    <div class="label">Solde net de la période</div>
-    <div class="value">${net>=0?'+':''}${dp_fmtMoney(net)}</div>
-  </div>`;
-
-  const byType = {};
-  periodMouv.forEach(m=>{ byType[m.type] = (byType[m.type]||0) + (Number(m.montant)||0); });
-  const typeBreakdown = DP_TYPES.filter(t=>byType[t.id]).map(t=>`
-    <div class="row-between" style="padding:6px 0;font-size:13px;">
-      <span><span class="chip" style="color:${t.color};background:${t.bg};margin-right:6px;">${esc(t.shortLabel)}</span></span>
-      <span class="mono" style="font-weight:600;">${dp_fmtMoney(byType[t.id])}</span>
-    </div>
-  `).join('');
-  const breakdownBox = `<div class="ticket" style="padding:14px 16px;">
-    <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.03em;color:var(--ink-muted);margin-bottom:6px;">Répartition par type</div>
-    ${typeBreakdown || '<p style="font-size:12.5px;color:var(--ink-muted);">Aucun mouvement sur cette période.</p>'}
-  </div>`;
-
-  const byDate = {};
-  periodMouv.forEach(m=>{
-    if(!byDate[m.date]) byDate[m.date] = {entrees:0, sorties:0};
-    if(m.type!=='Report' && dp_typeMeta(m.type).sign>0) byDate[m.date].entrees += (Number(m.montant)||0);
-    else byDate[m.date].sorties += (Number(m.montant)||0);
-  });
-  const dates = Object.keys(byDate).sort();
-  const dailyRows = dates.map(d=>`
-    <div class="movement-row">
-      <div style="font-weight:500;font-size:13px;">${fmtDateShort(d)}</div>
-      <div style="display:flex;gap:14px;">
-        <span class="mono" style="color:var(--moss);font-size:12.5px;">+${dp_fmtNum(byDate[d].entrees)}</span>
-        <span class="mono" style="color:var(--rust);font-size:12.5px;">−${dp_fmtNum(byDate[d].sorties)}</span>
-        <span class="mono" style="font-weight:700;font-size:12.5px;">${(byDate[d].entrees-byDate[d].sorties)>=0?'+':''}${dp_fmtNum(byDate[d].entrees-byDate[d].sorties)}</span>
-      </div>
-    </div>
-  `).join('');
-  const dailyBox = dates.length>1 ? `<h2 class="section">Détail par jour</h2>${dailyRows}` : '';
-
-  return periodBar + summary + breakdownBox + dailyBox;
-}
-
 function dp_exportMouvementsExcel(){
   if(!(session && session.isAdmin)){ alert('Seule l’administratrice peut exporter les mouvements.'); return; }
   if(typeof XLSX==='undefined'){ alert('Le module Excel n’est pas disponible. Vérifiez votre connexion puis réessayez.'); return; }
@@ -6672,31 +6458,6 @@ async function dp_saveDraftDay(){
 }
 
 /* ---------------- Onglet Pointage ---------------- */
-function dp_renderPointageTab(){
-  return dp_renderVerificationBox();
-}
-
-function dp_quickFollowup(type){
-  const soldeTheorique = dp_computeSolde(dp_mouvements);
-  const compteEl = document.getElementById('dp-compte');
-  const compteRaw = compteEl ? compteEl.value : '';
-  const compte = compteRaw==='' ? null : dp_parseNum(compteRaw);
-  const suggested = compte!=null ? Math.abs(compte - soldeTheorique) : null;
-  dp_showPointageForm = false; // on quitte le pointage en cours pour saisir le mouvement (à refaire ensuite si besoin)
-  dp_formKind = dp_typeMeta(type).sign > 0 ? 'entree' : 'sortie'; dp_fvReset();
-  dp_currentTab = 'mouvements';
-  dp_render();
-  if(suggested!=null){
-    const montantEl = document.getElementById('dp-montant');
-    if(montantEl) montantEl.value = suggested;
-  }
-}
-async function dp_submitPointage(){
-  // Compatibilité avec d'anciennes sessions : la nouvelle procédure utilise Vérification.
-  return dp_verifierSolde();
-}
-
-
 /* ---------------- Onglet Avances salaire ---------------- */
 function dp_renderAvancesTab(){
   const backBtn = `<button class="btn ghost small" style="margin:4px 0 10px;" onclick="dp_typeFilter='Tous';dp_render()">← Tous les mouvements</button>`;
@@ -6930,7 +6691,6 @@ function dt_num(v){ const n = Number(String(v == null ? '' : v).replace(/[\s\u00
 function dt_unit(devise){ return devise === 'EUR' ? '€' : 'DA'; }
 function dt_fmtNum(n){ return (Math.round(Math.abs(Number(n) || 0) * 100) / 100).toLocaleString('fr-FR', { maximumFractionDigits:2 }); }
 function dt_fmt(n, devise){ return dt_fmtNum(n) + ' ' + dt_unit(devise); }
-function dt_fmtSigned(n, devise){ return (n < -0.005 ? '−' : '') + dt_fmt(n, devise); }
 function dt_color(type){ return type === 'emprunt' ? 'var(--moss)' : 'var(--rust)'; }
 function dt_netColor(n){ return n < -0.005 ? 'var(--rust)' : 'var(--moss)'; }
 
@@ -7318,7 +7078,6 @@ function ss_doc(D){ const id = 'ss_' + D, o = ck_ob[id]; return o ? ck_deepMerge
 function ss_cfgNow(){ const o = ck_ob['ss_cfg']; return o ? ck_deepMerge(JSON.parse(JSON.stringify(SS.cfg || {})), o.data) : (SS.cfg || {}); }
 function ss_evs(doc){ return Object.keys((doc || {}).ev || {}).map(id=>Object.assign({ id }, doc.ev[id])).filter(e=>e && !e.del).sort((a, b)=>String(a.at || '').localeCompare(String(b.at || ''))); }
 const ss_fin = (doc, P, k)=>{ const v = ((((doc || {}).fin || {})[P] || {}).f || {})[k]; return v === undefined || v === null ? null : Number(v); };
-const ss_escId = ()=>{ const t = ck_ingList().find(x=>ck_kind(x.id) === 'escalope'); return t ? t.id : ''; };
 const ss_escName = ()=>{ const t = ck_ingList().find(x=>ck_kind(x.id) === 'escalope'); return t ? t.n : ''; };
 const SS_BV_FROM = '2026-12-04';   // les achats de poulet à partir de cette date doivent être validés par l'aide cuisinier
 const ss_bvNow = ()=>{ const o = ck_ob['ss_bv']; return o ? ck_deepMerge(JSON.parse(JSON.stringify(SS.bv || {})), o.data) : (SS.bv || {}); };
@@ -7364,7 +7123,6 @@ function ss_show(){
 }
 
 /* ---------- rôles ---------- */
-const ss_isAide = (code)=>!!((ss_cfgNow().aide || {})[code]);
 function ss_roles(code){ const a = ss_accOf(code); return a && a.lv && a.lv !== 'none' ? ['aide', 'wok', 'sushi', 'mag'].filter(x=>a.r && a.r[x]) : []; }
 const ss_roleLab = { aide:'Découpe poulet', wok:'Chaud', sushi:'Sushi', mag:'Magasinier' };
 function ss_login(code){ SS.err = ''; SS.who = String(code); SS.pin = ''; SS.pinErr = ''; try{ if(!ck_isWide() && !ss_isAdm()) localStorage.setItem(SS_LK, SS.who); }catch(e){} const r = ss_roles(code); SS.view = r.length === 1 ? r[0] : 'home'; ss_render(); }
@@ -8114,16 +7872,6 @@ function ss_render(){
   if(SS.lb && ss_isAdm() && SS.at === 'jour'){ r.insertAdjacentHTML('beforeend', ss_lotBubHtml()); ss_lotPlace(); } else SS.lb = null;
   if(SS.mgd && SS.view === 'mag' || SS.mgd && ss_isAdm() && SS.at === 'mag' && !SS.who){ r.insertAdjacentHTML('beforeend', ss_mgPopHtml()); ss_mgPlace(); } else SS.mgd = null;
   ss_nemSync();
-}
-function ss_gate(){
-  const l = ss_cooks().filter(c=>ss_roles(c.code).length);
-  return `<div class="ss-hd"><div class="ss-grow"><div class="ss-ttl">SOP Stock cuisine</div><div class="ss-sub">Qui êtes-vous ?</div></div><button class="ss-bt" onclick="try{showModule('home')}catch(e){}">‹ Accueil</button></div>` + ss_ban()
-    + (l.length ? `<div class="ss-names">${l.map(c=>`<button class="ss-name" onclick="ss_pick(${ck_a(c.code)})"><span class="ss-av">${esc(c.name.charAt(0).toUpperCase())}</span><span>${esc(c.name)}<small>${esc(ss_roles(c.code).map(x=>ss_roleLab[x]).join(' · '))}</small></span></button>`).join('')}</div>` : '<div class="ss-empty">Aucun poste n’est encore attribué. L’administrateur règle les rôles dans « Réglages ».</div>');
-}
-function ss_pinHtml(){
-  const c = ss_cook(SS.pinFor) || { name:ss_empName(SS.pinFor) }, kp = ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(k=>`<button onclick="ss_key('${k}')">${k}</button>`).join('') + `<button disabled style="visibility:hidden"></button><button onclick="ss_key('0')">0</button><button onclick="ss_key('del')">⌫</button>`;
-  return `<div class="ss-hd"><button class="ss-bt" onclick="SS.view='gate';ss_render()">‹ Changer de nom</button></div><div style="text-align:center"><div class="ss-av" style="margin:0 auto 8px;width:60px;height:60px;font-size:24px">${esc(c.name.charAt(0).toUpperCase())}</div><div class="ss-ttl">Bonjour ${esc(c.name)}</div><div class="ss-sub">Tapez votre code</div></div>
-    <div class="ss-dots">${[0, 1, 2, 3].map(i=>`<i class="${i < SS.pin.length ? 'f' : ''}"></i>`).join('')}</div><div class="ss-err">${esc(SS.pinErr)}</div><div class="ss-kp">${kp}</div>`;
 }
 function ss_ver(){ return `<div style="text-align:center;font-size:11px;color:var(--ss-mu);opacity:.7;margin:18px 0 6px">Version ${esc(APP_VERSION)}</div>`; }
 function ss_homeHtml(){ return ss_homeHtml0() + ss_ver(); }
@@ -8979,8 +8727,6 @@ function ss_admReg(){
   h += ss_admGram() + ss_admGramSel() + ss_admMgBoissonAdd() + ss_admMgCfg() + ss_admIvCfg() + ss_admRelFix() + ss_ver();
   return h;
 }
-function ss_setAide(code, on){ ck_write('ss_cfg', { aide:{ [code]:!!on } }); SS.dirty = true; }
-
 initAuth();
 </script>
 </body>
