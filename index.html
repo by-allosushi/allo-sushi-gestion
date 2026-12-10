@@ -950,7 +950,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261210-2494';
+const APP_VERSION = '20261210-2495';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -8586,8 +8586,20 @@ function ss_admAvo(){
 }
 /* ---------- écart par cuisinier (relèves) ----------
    ss_<date>.finA.<Wok|Sushi>.<id> = { f, by, byN, at } : pesées d’un cuisinier archivées quand un autre cuisinier prend la suite · écart de la relève = calcul du jour arrêté à son heure */
-const SS_REL = { Wok:[['Poulet wok', R=>R.wok.ecart], ['Poulet à hacher', R=>R.hac.ecart], ['Farce nem', R=>R.fn.ecart], ['Nems', R=>R.nem.ecart, 'pcs'], ['Gamba brute', R=>R.gam.ecB], ['Gamba décortiquée', R=>R.gam.ecD], ['Nems gamba', R=>R.gam.ecN, 'pcs']],
-  Sushi:[['Poulet cru · crispy', R=>R.sushi.ecart], ['Crevette brute', R=>R.crev.ecB], ['Crevette décortiquée', R=>R.crev.Sushi.ecD], ['Crevette crispy', R=>R.crev.Sushi.ecC], ['Saumon filets', R=>R.sal.ecF], ['Saumon nettoyé', R=>R.sal.ecN]] };
+const SS_REL = {   // [titre, adaptateur(R) → { o:veille, s:sorties, p:pertes, th:théorique, de:déclaré }, unité, libellé des entrées, libellé des sorties]
+  Wok:[['Poulet wok', R=>({ o:R.wok.open, s:R.wok.sold, p:R.wok.perte, th:R.wok.theo, de:R.wok.decl }), 'g', 'Reçu', 'Vendus'],
+    ['Poulet à hacher', R=>({ o:R.hac.open, s:R.hac.usedN + R.hac.usedG, p:R.hac.perte, th:R.hac.theo, de:R.hac.decl }), 'g', 'Reçu', 'Utilisé'],
+    ['Farce nem', R=>({ o:R.fn.open, s:R.fn.used, p:R.fn.perte, th:R.fn.theo, de:R.fn.decl }), 'g', 'Faite', 'Utilisée'],
+    ['Nems', R=>({ o:R.nem.open, s:R.nem.sold, p:R.nem.perte, th:R.nem.theo, de:R.nem.decl }), 'pcs', 'Faits', 'Vendus'],
+    ['Gamba brute', R=>({ o:R.gam.open, s:R.gam.used, p:R.gam.perteB, th:R.gam.theoB, de:R.gam.declB }), 'g', 'Reçu', 'Décortiqué'],
+    ['Gamba décortiquée', R=>({ o:R.gam.openD, s:R.gam.mis + R.gam.sold, p:R.gam.perteD, th:R.gam.thD, de:R.gam.declD }), 'g', 'Décortiquée', 'Utilisée'],
+    ['Nems gamba', R=>({ o:R.gam.openN, s:R.gam.nemSold, p:R.gam.perteN, th:R.gam.thN, de:R.gam.declN }), 'pcs', 'Faits', 'Vendus']],
+  Sushi:[['Poulet crispy', R=>({ o:0, s:R.sushi.sold, p:0, th:R.sushi.theo, de:R.sushi.jete }), 'g', 'Obtenu', 'Vendu'],
+    ['Crevette brute', R=>({ o:R.crev.open, s:R.crev.used, p:R.crev.perteB, th:R.crev.theoB, de:R.crev.declB }), 'g', 'Reçu', 'Décortiquée'],
+    ['Crevette décortiquée', R=>({ o:R.crev.Sushi.openD, s:R.crev.Sushi.m, p:R.crev.Sushi.perte, th:R.crev.Sushi.thD, de:R.crev.Sushi.declD }), 'g', 'Décortiquée', 'Mise en crispy'],
+    ['Crevette crispy', R=>({ o:R.crev.Sushi.openC, s:R.crev.Sushi.sold, p:R.crev.Sushi.perteC, th:R.crev.Sushi.thC, de:R.crev.Sushi.declC }), 'g', 'Faite', 'Vendue'],
+    ['Saumon filets', R=>({ o:R.sal.openF, s:R.sal.NF, p:R.sal.perteF, th:R.sal.thF, de:R.sal.declF }), 'g', 'Reçu', 'Nettoyé'],
+    ['Saumon nettoyé', R=>({ o:R.sal.openN, s:R.sal.spQ + R.sal.soldS, p:R.sal.perteN, th:R.sal.thN, de:R.sal.declN }), 'g', 'Nettoyé', 'Vendu']] };
 function ss_ecAt(P, snap){
   const D = SS.date, doc = JSON.parse(JSON.stringify(ss_doc(D))), cut = Date.parse(snap.at), prev = ss_doc(ck_addDays(D, -1));
   doc.fin = Object.assign({}, doc.fin || {}, { [P]:{ f:snap.f, by:snap.by, byN:snap.byN } });
@@ -8597,24 +8609,51 @@ function ss_ecAt(P, snap){
   Object.keys(res.ev || {}).forEach(id=>{ const e = res.ev[id], t = Date.parse((e && (e.vat || e.at)) || ''); if(!isNaN(t) && t > cut) delete res.ev[id]; });
   return ss_calc(D, doc, prev, rp, buy, ss_openCut(), res);
 }
+/* écart par cuisinier : une colonne par cuisinier (veille = pesée déclarée du précédent) + une colonne « Total journée »
+   valeurs d'un cuisinier = différences entre deux calculs cumulés de la journée (arrêtés à l'heure de chaque relève) ; ses pertes = celles qu'il a déclarées lui-même */
 function ss_admRel(R){
   const doc = ss_doc(SS.date), fa = doc.finA || {}; let h = '';
-  const sg = (v, u)=>v === null || v === undefined || isNaN(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + ss_fmt(Math.abs(ck_r(v))) + ' ' + (u || 'g');
-  ['Wok', 'Sushi'].forEach(P=>{
+  const nb = (v)=>{ const x = Number(v); return isNaN(x) ? 0 : ck_r(x); };
+  const fm = (v)=>{ const x = ck_r(v), t = String(Math.abs(x)).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, ' '); return (x < 0 ? '−' : '') + t; };
+  const neg = (v)=>{ const x = ck_r(v); return x === 0 ? '0' : '−' + fm(Math.abs(x)); };
+  const pill = (e)=>e === null ? '<span style="color:var(--ss-mu)">—</span>' : `<div style="width:86%;border-radius:10px;padding:7px 0;text-align:center;font-weight:700;font-size:14px;background:${e === 0 ? 'var(--ss-gB)' : 'var(--ss-aB)'};color:${e === 0 ? 'var(--ss-gT)' : 'var(--ss-aT)'}">${e === 0 ? '0' : (e > 0 ? '+' : '−') + fm(Math.abs(e))}</div>`;
+  const cs = 'display:flex;align-items:center;justify-content:center;min-height:42px;box-sizing:border-box;padding:0 2px;text-align:center;', BT = 'border-top:1px solid var(--ss-ln2);';
+  [['Wok', 'Chaud'], ['Sushi', 'Sushi']].forEach(pp=>{
+    const P = pp[0];
     const A = Object.keys(fa[P] || {}).map(id=>fa[P][id]).filter(a=>a && a.at).sort((a, b)=>String(a.at).localeCompare(String(b.at))); if(!A.length) return;
     const live = (doc.fin || {})[P] || {}, hasLive = ss_finHas(live), cums = A.map(a=>{ try{ return ss_ecAt(P, a); }catch(e){ return null; } });
-    const nm = (a)=>esc(a.byN || '?') + ' (' + esc(ss_hm(a.at)) + ')';
-    let rows = '';
+    const heads = A.map(a=>({ n:a.byN || '?', t:ss_hm(a.at) }));
+    if(hasLive) heads.push({ n:live.byN || '?', t:ss_hm(Object.keys(live.fa || {}).map(k=>live.fa[k]).filter(Boolean).sort().pop() || live.done || '') });
+    let cards = '';
     SS_REL[P].forEach(d=>{
-      const cv = cums.map(c=>{ try{ return c ? d[1](c) : null; }catch(e){ return null; } }), fin = hasLive ? (()=>{ try{ return d[1](R); }catch(e){ return null; } })() : null;
-      if(cv.every(x=>x === null || x === undefined) && (fin === null || fin === undefined)) return;
-      const parts = []; let prevC = 0;
-      A.forEach((a, i)=>{ const c = cv[i]; if(c === null || c === undefined){ parts.push(nm(a) + ' —'); return; } parts.push(nm(a) + ' <b>' + sg(c - prevC, d[2]) + '</b>'); prevC = c; });
-      if(hasLive) parts.push(esc(live.byN || '?') + ' (' + esc(ss_hm(Object.keys(live.fa || {}).map(k=>live.fa[k]).filter(Boolean).sort().pop() || live.done || '')) + ') <b>' + sg(fin === null || fin === undefined ? null : fin - prevC, d[2]) + '</b>');
-      rows += `<div class="ss-kv f" style="flex-direction:column;gap:2px;border-top:1px solid var(--ss-ln2)"><span>${esc(d[0])}</span><span style="text-align:left;font-weight:400;color:var(--ss-mu3)">${parts.join(' · ')}${hasLive && fin !== null && fin !== undefined ? ' · cumul <b>' + sg(fin, d[2]) + '</b>' : ''}</span></div>`;
+      const snaps = cums.map(c=>{ try{ if(!c) return null; const v = d[1](c), o = nb(v.o), s = nb(v.s), p = nb(v.p), th = nb(v.th); return { o, s, p, th, i:th - o + s + p, de:v.de === null || v.de === undefined || isNaN(v.de) ? null : nb(v.de) }; }catch(e){ return null; } });
+      if(hasLive) snaps.push((()=>{ try{ const v = d[1](R), o = nb(v.o), s = nb(v.s), p = nb(v.p), th = nb(v.th); return { o, s, p, th, i:th - o + s + p, de:v.de === null || v.de === undefined || isNaN(v.de) ? null : nb(v.de) }; }catch(e){ return null; } })());
+      if(snaps.every(x=>!x || (x.o === 0 && x.s === 0 && x.p === 0 && x.th === 0 && x.de === null))) return;
+      // colonnes
+      const cols = []; let prev = null, lastDe = null;
+      snaps.forEach((x, k)=>{
+        if(!x){ cols.push(null); return; }
+        const o = k === 0 || lastDe === null ? x.o : lastDe;
+        const di = x.i - (prev ? prev.i : 0), ds = x.s - (prev ? prev.s : 0), p = x.p, th = ck_r(o + di - ds - p);
+        cols.push({ o, i:di, s:ds, p, th, de:x.de, ec:x.de === null ? null : ck_r(x.de - th) });
+        prev = x; if(x.de !== null) lastDe = x.de;
+      });
+      const okc = cols.filter(Boolean); if(!okc.length) return;
+      let tot = null;
+      if(hasLive && cols.length > 1 && cols[cols.length - 1]){
+        const dn = cols[cols.length - 1].de, o0 = okc[0].o, i = okc.reduce((a, c)=>a + c.i, 0), s = okc.reduce((a, c)=>a + c.s, 0), p = okc.reduce((a, c)=>a + c.p, 0), th = ck_r(o0 + i - s - p);
+        tot = { o:o0, i, s, p, th, de:dn, ec:dn === null || okc.some(c=>c.de === null) ? null : ck_r(dn - th) };
+      }
+      const all = cols.concat(tot ? [Object.assign({ t:1 }, tot)] : []), N = all.length, u = d[2] === 'pcs' ? 'pcs' : 'g';
+      const colS = (c, pos, k)=>c && c.t ? 'background:rgba(127,127,127,.16);border-left:2px solid var(--ss-tx);border-right:2px solid var(--ss-tx);' + (pos === 'top' ? 'border-top:2px solid var(--ss-tx);border-radius:12px 12px 0 0;' : pos === 'bot' ? 'border-bottom:2px solid var(--ss-tx);border-radius:0 0 12px 12px;' : '') : (k > 0 ? 'border-left:1px solid var(--ss-ln2);' : '');
+      let g = '<div style="min-height:52px"></div>' + all.map((c, k)=>{ const hd = c && c.t ? { n:'Total', t:'journée' } : heads[k] || { n:'?', t:'' }; return `<div style="${cs}min-height:52px;flex-direction:column;line-height:1.2;${colS(c, 'top', k)}"><b style="font-size:13px">${esc(hd.n)}</b><span style="font-size:11.5px;color:var(--ss-mu)">${esc(hd.t)}</span></div>`; }).join('');
+      const rowD = [['Veille', c=>fm(c.o)], [d[3], c=>fm(c.i)], [d[4], c=>neg(c.s)], ['Perte', c=>neg(c.p)], ['Théo·décl.', c=>fm(c.th) + ' · ' + (c.de === null ? '—' : fm(c.de))]];
+      rowD.forEach(r=>{ g += `<div style="${cs}${BT}justify-content:flex-start;padding-left:2px;font-size:13.5px;color:var(--ss-mu3);white-space:nowrap">${esc(r[0])}</div>` + all.map((c, k)=>`<div style="${cs}${BT}${colS(c, '', k)}font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap">${c ? r[1](c) : '—'}</div>`).join(''); });
+      g += `<div style="${cs}${BT}justify-content:flex-start;padding-left:2px;min-height:54px;font-weight:700;font-size:14px">Écart</div>` + all.map((c, k)=>`<div style="${cs}${BT}${colS(c, 'bot', k)}min-height:54px">${pill(c ? c.ec : null)}</div>`).join('');
+      cards += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FFCB66"></span><b>${esc(d[0])}</b><span style="margin-left:auto;font-size:12px;color:var(--ss-mu)">${u}</span></div><div style="overflow-x:auto"><div style="display:grid;grid-template-columns:repeat(${N + 1},minmax(${N > 3 ? 78 : 0}px,1fr));min-width:${N > 3 ? (N + 1) * 78 : 0}px">${g}</div></div></div>`;
     });
-    if(!rows) return;
-    h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FFCB66"></span><b>Écart par cuisinier · ${P === 'Wok' ? 'Chaud' : 'Sushi'}</b></div>${rows}${hasLive ? '' : '<div class="ss-note" style="margin-top:8px">Relève du soir pas encore saisie : écarts calculés jusqu’à la dernière relève.</div>'}</div>`;
+    if(!cards) return;
+    h += `<div class="ss-note" style="margin:14px 2px 6px;font-weight:700;font-size:13px">Écart par cuisinier · ${pp[1]}</div>` + cards + (hasLive ? '' : '<div class="ss-note" style="margin:0 2px 8px">Relève du soir pas encore saisie : colonnes jusqu’à la dernière relève, sans total.</div>');
   });
   return h;
 }
