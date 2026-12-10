@@ -950,7 +950,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261210-2498';
+const APP_VERSION = '20261210-2499';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -7497,8 +7497,11 @@ function ss_calc(D, doc, prev, rp, buy, openCut, res){
   const thH = oH + rH - uN - uG - pH; R.hac = { open:oH, rec:rH, usedN:uN, usedG:uG, perte:pH, theo:thH, decl:dH, ecart:dH === null ? null : dH - thH, transfer:tr('Wok', 'h'), surplus:su('Wok', 'h'), transit:pend('Wok', 'h') };
   /* lots de nems, du plus ancien au plus récent */
   const oP = ss_fin(prev, 'Wok', 'nem_pcs') || 0, fo = ss_fifo(fnL.map(e=>({ id:e.no, t:Date.parse(e.lat || e.at), q:ss_n(e.f.n), f:ss_n(e.f.m), u:ss_n(e.f.u) })), nemS, oP), pP = ss_fin(doc, 'Wok', 'p_nem') || 0;
-  ss_fifoLoss(fo.L, pP); const thP = fo.L.reduce((a, l)=>a + l.left, 0), dP = ss_fin(doc, 'Wok', 'nem_pcs');
-  R.nem = { lots:fo.L, open:oP, made:fnL.reduce((a, e)=>a + ss_n(e.f.n), 0), sold:nemQ, perte:pP, theo:thP, decl:dP, ecart:dP === null ? null : dP - thP, short:fo.short };
+  ss_fifoLoss(fo.L, pP);
+  const rN = ss_resEvs(res, 'n').filter(e=>e.d === D), misN = rN.filter(e=>e.t === 'in').reduce((a, e)=>a + ss_n(e.q), 0), retN = rN.filter(e=>e.t === 'out').reduce((a, e)=>a + ss_n(e.q), 0);
+  { let r = misN; fo.L.forEach(l=>{ if(r <= 0 || l.left <= 0) return; const x = Math.min(r, l.left); l.left -= x; r -= x; }); if(retN > 0) fo.L.push({ id:'Retour de la réserve', t:Infinity, q:retN, left:retN, sold:0, loss:0 }); }
+  const thP = fo.L.reduce((a, l)=>a + l.left, 0), dP = ss_fin(doc, 'Wok', 'nem_pcs');
+  R.nem = { mis:misN, ret:retN, lots:fo.L, open:oP, made:fnL.reduce((a, e)=>a + ss_n(e.f.n), 0), sold:nemQ, perte:pP, theo:thP, decl:dP, ecart:dP === null ? null : dP - thP, short:fo.short };
   /* gyoza : farce utilisée = farce faite − restante − perte, ÷ gyoza vendus */
   const oG = ss_fin(prev, 'Wok', 'r_fg') || 0, fG = fgL.reduce((a, e)=>a + ss_n(e.f.f), 0), rG = ss_fin(doc, 'Wok', 'r_fg'), pG = ss_fin(doc, 'Wok', 'p_fg') || 0, usedG = rG === null ? null : oG + fG - rG - pG;
   R.gyo = { lots:fgL, open:oG, made:fG, rest:rG, perte:pG, used:usedG, sold:gyoQ, gpp:usedG !== null && gyoQ > 0 && usedG > 0 ? usedG / gyoQ : null };
@@ -8336,7 +8339,7 @@ const ss_crevName = ()=>String(ss_cfgNow().crevName || 'crevette').trim().toLowe
 function ss_buyCrev(list, nm0){ const nm = nm0 || ss_crevName(), out = []; (list || []).forEach(m=>{ if(m.type !== 'Achat') return; const a = String(m.articleNom || '').trim().toLowerCase(); if(!a || a.indexOf(nm) < 0) return; const q = Math.round(ss_n(m.quantite) * (stk_unitF(m.unite) || 1)); if(q > 0) out.push({ id:String(m._id || (m.date + '_' + a + '_' + q)), q, n:m.articleNom, d:m.date }); }); return out; }
 const ss_resEvs = (res, a)=>Object.keys((res || {}).ev || {}).map(id=>Object.assign({ id }, res.ev[id])).filter(e=>e && !e.del && (e.a || 'c') === (a || 'c'));
 const ss_outQ = (e)=>e.qv !== undefined && e.qv !== null ? ss_n(e.qv) : ss_n(e.q);
-function ss_resSolde(res, a){ let t = 0; ss_resEvs(res, a).forEach(e=>{ if(e.t === 'in') t += ss_n(e.q); else if(e.t === 'out') t -= ss_outQ(e); }); const dp = a === 's' || a === 'g' ? {} : ((res || {}).dp || {}); Object.keys(dp).forEach(k=>{ if(dp[k] && dp[k].on) t += ss_n(dp[k].q); }); return Math.round(t); }
+function ss_resSolde(res, a){ let t = 0; ss_resEvs(res, a).forEach(e=>{ if(e.t === 'in') t += ss_n(e.q); else if(e.t === 'out') t -= ss_outQ(e); }); const dp = a === 's' || a === 'g' || a === 'n' ? {} : ((res || {}).dp || {}); Object.keys(dp).forEach(k=>{ if(dp[k] && dp[k].on) t += ss_n(dp[k].q); }); return Math.round(t); }
 function ss_crev(D, doc, prev, res, buy, sold){
   const ev = ss_evs(doc), sum = (l, k)=>l.reduce((a, e)=>a + ss_n((e.f || {})[k]), 0), dp = (res || {}).dp || {}, fin = (d, P, k)=>ss_fin(d, P, k);
   const buys = ss_buyCrev(buy), onRes = (b)=>!!(dp[b.id] && dp[b.id].on), arr = buys.filter(b=>!onRes(b)).reduce((a, b)=>a + b.q, 0), toRes = buys.filter(onRes).reduce((a, b)=>a + b.q, 0);
@@ -8469,7 +8472,7 @@ function ss_delivOk(id){ ss_syncInputs(); const e = (ss_resNow().ev || {})[id]; 
 const ss_gpp = (q, pcs)=>ss_n(pcs) > 0 && ss_n(q) > 0 ? ' · ' + ss_fmt(ss_n(pcs)) + ' pcs · ' + ss_fmt(ss_n(q) / ss_n(pcs)) + ' g/pc' : '';
 function ss_pcsLive(){ const q = ck_num((document.getElementById('ss-rq') || {}).value), c = ck_num((document.getElementById('ss-rpc') || {}).value), el = document.getElementById('ss-rav'); if(el) el.textContent = q > 0 && c > 0 ? ss_fmt(q / c) + ' g/pc' : '—'; }
 function ss_resPcs(id, el){ const c = ck_num(el.value); ck_write('ss_res', { dp:{ [id]:{ pcs:c > 0 ? c : null } } }); SS.dirty = true; }
-function ss_resAdd(t){ const pc = ck_num((document.getElementById('ss-rpc') || {}).value), q = ck_num((document.getElementById('ss-rq') || {}).value); if(q === null || !(q > 0)){ SS.err = 'Saisis une quantité.'; return ss_render(); } SS.err = ''; SS.rf = ''; const dv = String((document.getElementById('ss-rd') || {}).value || ''), row = { t, d:t === 'in' && /^\d{4}-\d{2}-\d{2}$/.test(dv) ? dv : SS.date, q, at:ck_nowIso(), by:'admin', byN:'Admin' }; if(pc > 0 && SS.ra !== 's' && SS.ra !== 'g') row.pcs = pc; if(SS.ra === 's' || SS.ra === 'g') row.a = SS.ra; ck_write('ss_res', { ev:{ [t + '_' + Date.now().toString(36)]:row } }); ss_render(); }
+function ss_resAdd(t){ const pc = ck_num((document.getElementById('ss-rpc') || {}).value), q = ck_num((document.getElementById('ss-rq') || {}).value); if(q === null || !(q > 0)){ SS.err = 'Saisis une quantité.'; return ss_render(); } SS.err = ''; SS.rf = ''; const dv = String((document.getElementById('ss-rd') || {}).value || ''), row = { t, d:t === 'in' && /^\d{4}-\d{2}-\d{2}$/.test(dv) ? dv : SS.date, q, at:ck_nowIso(), by:'admin', byN:'Admin' }; if(pc > 0 && SS.ra !== 's' && SS.ra !== 'g') row.pcs = pc; if(SS.ra === 's' || SS.ra === 'g' || SS.ra === 'n') row.a = SS.ra; ck_write('ss_res', { ev:{ [t + '_' + Date.now().toString(36)]:row } }); ss_render(); }
 function ss_resDel(id){ if(!confirm('Supprimer cette ligne de la réserve ?')) return; ck_write('ss_res', { ev:{ [id]:{ del:true } } }); ss_render(); }
 function ss_resDp(id, q, on){ ck_write('ss_res', { dp:{ [id]:{ on:!!on, q:ss_n(q), d:SS.date } } }); ss_render(); }
 function ss_setCrevName(v){ ck_write('ss_cfg', { crevName:String(v || '').trim() }); SS.dirty = true; }
@@ -8603,7 +8606,7 @@ const SS_REL = {   // [titre, adaptateur(R) → { o:veille, s:sorties, p:pertes,
   Wok:[['wok', 'Poulet wok', R=>({ o:R.wok.open, s:R.wok.sold, p:R.wok.perte, th:R.wok.theo, de:R.wok.decl }), 'g', 'Reçu', 'Vendus'],
     ['hac', 'Poulet à hacher', R=>({ o:R.hac.open, s:R.hac.usedN + R.hac.usedG, p:R.hac.perte, th:R.hac.theo, de:R.hac.decl }), 'g', 'Reçu', 'Utilisé'],
     ['fn', 'Farce nem', R=>({ o:R.fn.open, s:R.fn.used, p:R.fn.perte, th:R.fn.theo, de:R.fn.decl }), 'g', 'Faite', 'Utilisée'],
-    ['nem', 'Nems', R=>({ o:R.nem.open, s:R.nem.sold, p:R.nem.perte, th:R.nem.theo, de:R.nem.decl }), 'pcs', 'Faits', 'Vendus'],
+    ['nem', 'Nems', R=>({ o:R.nem.open, s:R.nem.sold + (R.nem.mis || 0), p:R.nem.perte, th:R.nem.theo, de:R.nem.decl }), 'pcs', 'Faits + retours', 'Vendus + réserve'],
     ['gamB', 'Gamba brute', R=>({ o:R.gam.open, s:R.gam.used, p:R.gam.perteB, th:R.gam.theoB, de:R.gam.declB }), 'g', 'Reçu', 'Décortiqué'],
     ['gamD', 'Gamba décortiquée', R=>({ o:R.gam.openD, s:R.gam.mis + R.gam.sold, p:R.gam.perteD, th:R.gam.thD, de:R.gam.declD }), 'g', 'Décortiquée', 'Utilisée'],
     ['gamN', 'Nems gamba', R=>({ o:R.gam.openN, s:R.gam.nemSold, p:R.gam.perteN, th:R.gam.thN, de:R.gam.declN }), 'pcs', 'Faits', 'Vendus']],
@@ -8733,8 +8736,8 @@ function ss_admRelFix(){
   return `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FFCB66"></span><b>Relèves du ${esc(ck_frDate(SS.date))} à séparer</b></div><div class="ss-note" style="margin:0 0 4px">Des chiffres ont été remplacés dans la Fin du jour. L’ancienne valeur est reprise comme relève du matin, la valeur actuelle reste celle du soir. Les cases non remplacées restent au soir.</div>${rows}</div>`;
 }
 function ss_admRes(){
-  const sel = `<div class="ss-two" style="margin-bottom:10px;grid-template-columns:1fr 1fr 1fr"><button class="${SS.ra === 's' ? '' : 'on'}" onclick="SS.ra='c';SS.rf='';SS.err='';ss_render()">Crevette L2</button><button class="${SS.ra === 's' ? 'on' : ''}" onclick="SS.ra='s';SS.rf='';SS.err='';ss_render()">Saumon</button><button class="${SS.ra === 'g' ? 'on' : ''}" onclick="SS.ra='g';SS.rf='';SS.err='';ss_render()">Gamba</button></div>`;
-  return sel + (SS.ra === 's' ? ss_admResS('s') : SS.ra === 'g' ? ss_admResS('g') : ss_admResC());
+  const sel = `<div class="ss-two" style="margin-bottom:10px;grid-template-columns:1fr 1fr 1fr 1fr"><button class="${SS.ra === 's' || SS.ra === 'g' || SS.ra === 'n' ? '' : 'on'}" onclick="SS.ra='c';SS.rf='';SS.err='';ss_render()">Crevette L2</button><button class="${SS.ra === 's' ? 'on' : ''}" onclick="SS.ra='s';SS.rf='';SS.err='';ss_render()">Saumon</button><button class="${SS.ra === 'g' ? 'on' : ''}" onclick="SS.ra='g';SS.rf='';SS.err='';ss_render()">Gamba</button><button class="${SS.ra === 'n' ? 'on' : ''}" onclick="SS.ra='n';SS.rf='';SS.err='';ss_render()">Nems</button></div>`;
+  return sel + (SS.ra === 'n' ? ss_admResN() : SS.ra === 's' ? ss_admResS('s') : SS.ra === 'g' ? ss_admResS('g') : ss_admResC());
 }
 function ss_admResS(a){
   a = a || 's'; const G = a === 'g', res = ss_resNow(); let h = `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#8FC8FF"></span><b>Réserve · ${G ? 'gamba (chez moi)' : 'saumon (filets, chez moi)'}</b></div>${ss_kv('Solde de la réserve', `<span style="font-size:22px">${ss_fg(ss_resSolde(res, a))}</span>`, 1)}<div class="ss-note">${G ? 'Saisis ton stock de départ avec « + Entrée ».' : 'Les filets de la 1ère découpe entrent tout seuls.'}</div></div>`;
@@ -8744,6 +8747,13 @@ function ss_admResS(a){
   rows.sort((a, b)=>String(b.d || '').localeCompare(String(a.d || '')) || String(b.at || '').localeCompare(String(a.at || '')));
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Mouvements de la réserve</b></div>` + (rows.length ? rows.slice(0, 40).map((r, i)=>`<div class="ss-kv ${i ? '' : 'f'}" style="align-items:center"><span>${esc(r.d ? ck_frDate(r.d) : '')} · ${esc(r.tx)}</span>${r.act ? `<button class="ss-bt" style="height:30px;font-size:12px;flex:none" onclick="${r.act}">✕</button>` : ''}</div>`).join('') : '<div class="ss-note">Aucun mouvement.</div>') + '</div>';
   return h;
+}
+function ss_admResN(){
+  const res = ss_resNow(); let h = `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#8FC8FF"></span><b>Réserve · nems pré-cuits (chez moi)</b></div>${ss_kv('Solde de la réserve', `<span style="font-size:22px">${ss_fg(ss_resSolde(res, 'n'), 'pcs')}</span>`, 1)}<div class="ss-note">Mis en réserve = pcs que tu prends à la cuisine. Retour = pcs que tu rends à la cuisine.</div></div>`;
+  h += `<div class="ss-two"><button class="${SS.rf === 'in' ? 'on' : ''}" onclick="SS.rf='in';SS.err='';ss_render()">+ Mis en réserve</button><button class="${SS.rf === 'out' ? 'on' : ''}" onclick="SS.rf='out';SS.err='';ss_render()">+ Retour en cuisine</button></div>`;
+  if(SS.rf) h += `<div class="ss-card"><span class="ss-lab">${SS.rf === 'in' ? 'Nems pris pour la réserve' : 'Nems rendus à la cuisine'} · ${esc(ck_frDate(SS.date))}</span><div class="ss-fld" style="margin-top:6px"><input type="text" inputmode="decimal" autocomplete="off" id="ss-rq" placeholder="0" onfocus="this.select()"><span class="u">pcs</span></div><button class="ss-cta" onclick="ss_resAdd(${ck_a(SS.rf)})">Enregistrer</button><div class="ss-note" style="margin-top:8px">${SS.rf === 'in' ? 'Retiré du théorique nems de la cuisine (pas d’écart).' : 'Ajouté au théorique nems de la cuisine.'}</div></div>`;
+  const rows = ss_resEvs(res, 'n').sort((a, b)=>String(b.at || '').localeCompare(String(a.at || ''))).map(e=>`<div class="ss-kv" style="align-items:center"><span>${esc(e.d ? ck_frDate(e.d) : '')} ${esc(e.at ? ck_hm(e.at) : '')} · ${e.t === 'in' ? 'Mis en réserve' : 'Retour en cuisine'} · ${ss_fg(e.q, 'pcs')}</span><button class="ss-bt" style="height:30px;font-size:12px;flex:none" onclick="ss_resDel(${ck_a(e.id)})">✕</button></div>`);
+  return h + `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Mouvements de la réserve</b></div>` + (rows.length ? rows.slice(0, 40).join('') : '<div class="ss-note">Aucun mouvement.</div>') + '</div>';
 }
 function ss_admResC(){
   const res = ss_resNow(), dp = res.dp || {}, buys = ss_buyCrev(SS.buy); let h = `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#8FC8FF"></span><b>Réserve · crevette L2 (chez moi)</b></div>${ss_kv('Solde de la réserve', `<span style="font-size:22px">${ss_fg(ss_resSolde(res))}</span>`, 1)}</div>`;
@@ -8805,7 +8815,7 @@ function ss_admJour(R){
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Wok chicken</b></div>` + ss_relGrid('wok') + (w.transfer > 0 ? ss_kv('Perte de transfert', ss_fg(w.transfer)) : '') + '</div>';
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Poulet à hacher</b></div>` + ss_relGrid('hac') + ss_kv('Haché : nem ' + ss_fg(hc.usedN) + ' · gyoza ' + ss_fg(hc.usedG), '− ' + ss_fg(hc.usedN + hc.usedG)) + '</div>';
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#8FC8FF"></span><b>Nems · lots (le plus ancien d’abord)</b></div>` + (nm.lots.length ? nm.lots.map(l=>`<div class="ss-kv f" style="flex-direction:column;gap:2px;border-top:1px solid var(--ss-ln2)"><span><b>${esc(l.id)}</b>${l.f > 0 && l.q > 0 ? ' · ' + ss_fmt(l.f / l.q) + ' g par nem' : ''}</span><span style="text-align:left;font-weight:400;color:var(--ss-mu3)">${ss_fg(l.q, 'pcs')} · vendus ${ss_fg(l.sold, 'pcs')} · pertes ${ss_fg(l.loss, 'pcs')} · restant ${ss_fg(l.left, 'pcs')}</span></div>`).join('') : '<div class="ss-note">Aucun lot de nems.</div>')
-    + ss_relGrid('fn', 'Farce de nem') + (R.fn.prop ? `<div class="ss-note" style="margin:0 0 6px">${R.fn.prop} lot(s) de farce non pesé(s).</div>` : '') + ss_relGrid('nem', 'Nems') + (nm.short > 0 ? `<div class="ss-ban wa" style="margin-top:8px">${ss_fg(nm.short, 'pcs')} vendues sans lot correspondant : vérifie les plats réglés dans « Réglages ».</div>` : '') + '</div>';
+    + ss_relGrid('fn', 'Farce de nem') + (R.fn.prop ? `<div class="ss-note" style="margin:0 0 6px">${R.fn.prop} lot(s) de farce non pesé(s).</div>` : '') + ss_relGrid('nem', 'Nems') + (nm.mis > 0 || nm.ret > 0 ? `<div class="ss-note" style="margin:0 0 6px">Réserve du jour : mis ${ss_fg(nm.mis, 'pcs')} · retour en cuisine ${ss_fg(nm.ret, 'pcs')}</div>` : '') + (nm.short > 0 ? `<div class="ss-ban wa" style="margin-top:8px">${ss_fg(nm.short, 'pcs')} vendues sans lot correspondant : vérifie les plats réglés dans « Réglages ».</div>` : '') + '</div>';
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#8FC8FF"></span><b>Gyoza</b></div>` + ss_relGrid2('gyo', 'Farce de gyoza') + '</div>';
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FFCB66"></span><b>Sushi · poulet cru et crispy</b></div>` + ss_relGrid2('cru', 'Poulet cru')
     + ss_relGrid('crispy', 'Poulet crispy') + '</div>';
@@ -8912,7 +8922,7 @@ function ss_admJrn(){
   ['Wok', 'Sushi'].forEach(P=>{ const fo = (doc.fin || {})[P] || {}; Object.keys(fo.h || {}).forEach(t=>{ const x = fo.h[t]; rows.push({ at:x.a, who:x.w, tx:`Correction fin ${P} ${x.k} : ${ss_fmt(x.o)} → ${ss_fmt(x.n)}`, k:'a' }); }); });
   Object.keys(doc.ev || {}).forEach(k=>{ const e = doc.ev[k]; if(e && e.del) rows.push({ at:e.delAt, who:e.delBy, tx:`Lot annulé ${e.no || ''}`, k:'r' }); });
   Object.keys(ss_bvNow().v || {}).map(k=>Object.assign({ id:k }, ss_bvNow().v[k])).filter(x=>x.vd === SS.date && (x.ok === true || x.ok === false)).forEach(x=>{ rows.push({ at:x.at, who:x.byN || '', tx:'Achat poulet du ' + ck_frDate(x.d) + (x.ok ? ' reçu : ' + ss_fg(x.q) : ' refusé : ' + ss_fg(x.q0)), k:'' }); });
-  ss_resEvs(ss_resNow()).concat(ss_resEvs(ss_resNow(), 's')).filter(e=>e.d === SS.date && !e.auto).forEach(e=>{ rows.push({ at:e.at, who:'Admin', tx:(e.a === 's' ? 'Saumon · ' : '') + (e.t === 'in' ? 'Réserve · entrée ' : 'Livraison au restaurant annoncée ') + ss_fg(e.q), k:'' }); if(e.t === 'out' && e.ok) rows.push({ at:e.vat, who:e.vbyN || ss_name(e.vby), tx:'Livraison validée : ' + ss_fg(ss_outQ(e)) + (ss_outQ(e) !== ss_n(e.q) ? ' (annoncé ' + ss_fg(e.q) + ')' : ''), k:ss_outQ(e) < ss_n(e.q) ? 'r' : 'b' }); });
+  ss_resEvs(ss_resNow()).concat(ss_resEvs(ss_resNow(), 's')).concat(ss_resEvs(ss_resNow(), 'n')).filter(e=>e.d === SS.date && !e.auto).forEach(e=>{ if(e.a === 'n'){ rows.push({ at:e.at, who:'Admin', tx:'Nems · ' + (e.t === 'in' ? 'mis en réserve ' : 'retour en cuisine ') + ss_fg(e.q, 'pcs'), k:'' }); return; } rows.push({ at:e.at, who:'Admin', tx:(e.a === 's' ? 'Saumon · ' : '') + (e.t === 'in' ? 'Réserve · entrée ' : 'Livraison au restaurant annoncée ') + ss_fg(e.q), k:'' }); if(e.t === 'out' && e.ok) rows.push({ at:e.vat, who:e.vbyN || ss_name(e.vby), tx:'Livraison validée : ' + ss_fg(ss_outQ(e)) + (ss_outQ(e) !== ss_n(e.q) ? ' (annoncé ' + ss_fg(e.q) + ')' : ''), k:ss_outQ(e) < ss_n(e.q) ? 'r' : 'b' }); });
   rows.sort((a, b)=>String(a.at || '').localeCompare(String(b.at || '')));
   return `<div class="ss-card">${rows.length ? rows.map(r=>`<div class="ss-kv ${r === rows[0] ? 'f' : ''}" style="flex-direction:column;gap:2px"><span style="color:var(--ss-mu);font-size:12px;font-weight:400">${esc(ss_hm(r.at))} · ${esc(r.who || '')}</span><span style="text-align:left;font-weight:500;color:${r.k === 'r' ? 'var(--ss-rT)' : r.k === 'a' ? 'var(--ss-aT)' : r.k === 'b' ? 'var(--ss-bT)' : 'var(--ss-tx)'}">${esc(r.tx)}</span></div>`).join('') : '<div class="ss-note">Rien d’enregistré ce jour.</div>'}</div>`;
 }
