@@ -950,7 +950,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden) rd_flush
 window.addEventListener('pagehide', ()=>{ rd_flush(); });
 
 /* ===== Version de l'application : rechargement automatique quand un nouveau fichier est en ligne (aucune lecture Firestore) ===== */
-const APP_VERSION = '20261210-2497';
+const APP_VERSION = '20261210-2498';
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
   if(vr_busy) return;
@@ -8010,6 +8010,18 @@ function ss_stBubHtml(){
   const d = new Date(i.at), okd = i.at && !isNaN(d), day = okd ? ck_frDate(String(i.at).slice(0, 10)) : '', hm = okd ? ck_hm(i.at) : '';
   return `<div class="mg-bd" onclick="ss_stBub(null)"></div><div id="ss-stbub" class="mg-pop" style="width:240px"><div class="mg-arw"></div><div style="font-weight:700;font-size:14px;margin-bottom:6px">${esc(i.t)}</div><div style="font-size:13px;line-height:1.5">${i.by ? `<div>Compté par <b>${esc(i.by)}</b></div>` : ''}${okd ? `<div>Le <b>${esc(day)}</b> à <b>${esc(hm)}</b></div>` : '<div>Date inconnue</div>'}${i.x ? `<div style="color:var(--ss-mu);margin-top:2px">${esc(i.x)}</div>` : ''}</div></div>`;
 }
+function ss_lotBub(key){ SS.lb = SS.lb === key ? null : key; ss_render(); }
+function ss_lotBubHtml(){
+  const i = (SS.lbInfo || {})[SS.lb]; if(!i) return '';
+  const rows = i.ls.length ? i.ls.map(l=>`<div style="padding:7px 0;border-top:1px solid var(--ss-ln2);font-size:13px"><b>${esc(l.id)}</b> · ${ss_fg(l.q)}<div style="color:var(--ss-mu);font-size:12px">vendu ${ss_fg(l.sold)} · restant ${ss_fg(l.left)}</div></div>`).join('') : '<div style="padding:7px 0;border-top:1px solid var(--ss-ln2);font-size:13px;color:var(--ss-mu)">Aucun lot daté dans cette période.</div>';
+  return `<div class="mg-bd" onclick="ss_lotBub(null)"></div><div id="ss-lbub" class="mg-pop" style="width:270px"><div class="mg-arw"></div><div style="font-weight:700;font-size:14px;margin-bottom:4px">${esc(i.t)}</div><div style="font-size:12px;color:var(--ss-mu);margin-bottom:2px">Obtenus : ${ss_fg(i.q)}</div>${rows}</div>`;
+}
+function ss_lotPlace(){
+  const r = ss_root(), p = document.getElementById('ss-lbub'), b = r && SS.lb ? r.querySelector('[data-lb="' + SS.lb + '"]') : null; if(!p) return;
+  if(!b){ p.style.top = '120px'; p.style.left = '8px'; return; }
+  const rr = r.getBoundingClientRect(), br = b.getBoundingClientRect(), L = Math.max(6, Math.min(br.left - rr.left + br.width / 2 - p.offsetWidth / 2, rr.width - p.offsetWidth - 6));
+  p.style.top = (br.bottom - rr.top + 8) + 'px'; p.style.left = L + 'px'; const a = p.querySelector('.mg-arw'); if(a) a.style.left = Math.max(10, br.left - rr.left + br.width / 2 - L - 6) + 'px';
+}
 function ss_stPlace(){
   const r = ss_root(), p = document.getElementById('ss-stbub'), b = r && SS.stb ? r.querySelector('[data-stb="' + SS.stb + '"]') : null; if(!p) return;
   if(!b){ p.style.top = '120px'; p.style.left = '8px'; return; }
@@ -8096,6 +8108,7 @@ function ss_render(){
   if(SS.ot) r.insertAdjacentHTML('beforeend', ss_otHtml());
   if(SS.ivd && (['aide', 'wok', 'sushi'].indexOf(SS.view) >= 0)){ r.insertAdjacentHTML('beforeend', ss_ivPopHtml()); ss_ivPlace(); } else SS.ivd = null;
   if(SS.stb && SS.view === 'stock' && (ss_isAdm() ? SS.who : true)){ r.insertAdjacentHTML('beforeend', ss_stBubHtml()); ss_stPlace(); } else SS.stb = null;
+  if(SS.lb && ss_isAdm() && SS.at === 'jour'){ r.insertAdjacentHTML('beforeend', ss_lotBubHtml()); ss_lotPlace(); } else SS.lb = null;
   if(SS.mgd && SS.view === 'mag' || SS.mgd && ss_isAdm() && SS.at === 'mag' && !SS.who){ r.insertAdjacentHTML('beforeend', ss_mgPopHtml()); ss_mgPlace(); } else SS.mgd = null;
   ss_nemSync();
 }
@@ -8618,9 +8631,9 @@ function ss_relPrep(R){
     const live = (doc.fin || {})[P] || {}, hasLive = ss_finHas(live), cums = A.map(a=>{ try{ return ss_ecAt(P, a); }catch(e){ return null; } });
     const heads = A.map(a=>({ n:a.byN || '?', t:ss_hm(a.at) }));
     heads.push({ n:hasLive ? (live.byN || '?') : 'En cours', t:hasLive ? ss_hm(Object.keys(live.fa || {}).map(k=>live.fa[k]).filter(Boolean).sort().pop() || live.done || '') : '' });
-    out[P] = { cums, heads, hasLive };
+    out[P] = { cums, heads, hasLive, ats:A.map(a=>Date.parse(a.at)) };
   });
-  SS.relC = out; return out;
+  SS.relC = out; SS.lbInfo = {}; return out;
 }
 function ss_relGrid(id, label){
   const C = SS.relC; if(!C) return '';
@@ -8638,13 +8651,23 @@ function ss_relGrid(id, label){
   snaps.forEach((x, k)=>{
     if(!x){ cols.push(null); return; }
     const o = k === 0 || lastDe === null ? x.o : lastDe, di = x.i - (prev ? prev.i : 0), ds = x.s - (prev ? prev.s : 0), p = x.p, th = ck_r(o + di - ds - p);
-    cols.push({ o, i:di, s:ds, p, th, de:x.de, ec:x.de === null ? null : ck_r(x.de - th) });
+    cols.push({ k, o, i:di, s:ds, p, th, de:x.de, ec:x.de === null ? null : ck_r(x.de - th) });
     prev = x; if(x.de !== null) lastDe = x.de;
   });
   const okc = cols.filter(Boolean); if(!okc.length) return '';
   const last = cols[cols.length - 1], i0 = okc.reduce((a, c)=>a + c.i, 0), s0 = okc.reduce((a, c)=>a + c.s, 0), p0 = okc.reduce((a, c)=>a + c.p, 0), th0 = ck_r(okc[0].o + i0 - s0 - p0), dn = last ? last.de : null;
-  const tot = { t:1, o:okc[0].o, i:i0, s:s0, p:p0, th:th0, de:dn, ec:dn === null || okc.some(c=>c.de === null) ? null : ck_r(dn - th0) };
-  return ss_relBuild(P, cols.concat([tot]), [['Veille', c=>fm(c.o)], [d[4], c=>fm(c.i)], [d[5], c=>neg(c.s)], ['Perte', c=>neg(c.p)], ['Théo·décl.', c=>fm(c.th) + ' · ' + (c.de === null ? '—' : fm(c.de))]], true, ttl);
+  const tot = { t:1, k:-1, o:okc[0].o, i:i0, s:s0, p:p0, th:th0, de:dn, ec:dn === null || okc.some(c=>c.de === null) ? null : ck_r(dn - th0) };
+  const cr = id === 'crispy', ats = pc.ats || [], lots = cr && C.R.sushi ? C.R.sushi.lots || [] : [];
+  const obt = (c)=>{
+    if(!cr) return fm(c.i);
+    const lo = c.k < 0 ? -Infinity : (ats[c.k - 1] === undefined ? -Infinity : ats[c.k - 1]), hi = c.k < 0 ? Infinity : (ats[c.k] === undefined ? Infinity : ats[c.k]), hd = c.k < 0 ? { n:'Total', t:'journée' } : pc.heads[c.k] || { n:'?', t:'' };
+    const ls = lots.filter(l=>c.k < 0 || (typeof l.t === 'number' && !isNaN(l.t) && l.t > lo && l.t <= hi));
+    SS.lbInfo['c' + c.k] = { t:'Lots · ' + (c.k < 0 ? 'Total journée' : hd.n + (hd.t ? ' ' + hd.t : '')), q:c.i, ls };
+    return `<span data-lb="c${c.k}" onclick="ss_lotBub('c${c.k}')" style="border-bottom:1px dotted var(--ss-mu);cursor:pointer">${fm(c.i)}</span>`;
+  };
+  const rows = [['Veille', c=>fm(c.o)], [d[4], obt], [d[5], c=>neg(c.s)], ['Perte', c=>neg(c.p)], ['Théo·décl.', c=>fm(c.th) + ' · ' + (c.de === null ? '—' : fm(c.de))]];
+  if(cr) rows.push(['% jeté', c=>c.de === null || !(c.i > 0) ? '—' : ss_fmt(c.de / c.i * 100) + ' %']);
+  return ss_relBuild(P, cols.concat([tot]), rows, true, ttl);
 }
 function ss_relBuild(P, all, rows, withEc, ttl){
   const pc = SS.relC[P], N = all.length;
@@ -8785,7 +8808,7 @@ function ss_admJour(R){
     + ss_relGrid('fn', 'Farce de nem') + (R.fn.prop ? `<div class="ss-note" style="margin:0 0 6px">${R.fn.prop} lot(s) de farce non pesé(s).</div>` : '') + ss_relGrid('nem', 'Nems') + (nm.short > 0 ? `<div class="ss-ban wa" style="margin-top:8px">${ss_fg(nm.short, 'pcs')} vendues sans lot correspondant : vérifie les plats réglés dans « Réglages ».</div>` : '') + '</div>';
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#8FC8FF"></span><b>Gyoza</b></div>` + ss_relGrid2('gyo', 'Farce de gyoza') + '</div>';
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FFCB66"></span><b>Sushi · poulet cru et crispy</b></div>` + ss_relGrid2('cru', 'Poulet cru')
-    + (su.lots.length ? su.lots.map(l=>`<div class="ss-kv"><span>${esc(l.id)}</span><span>${ss_fg(l.q)} · vendu ${ss_fg(l.sold)}</span></div>`).join('') : '') + ss_kv('Vendu (fiches × ventes)', '− ' + ss_fg(su.sold)) + ss_kv('Restant et jeté', ss_fg(su.jete) + (su.jetePct !== null ? ' (' + ss_fmt(su.jetePct) + ' % de l’obtenu)' : '')) + ss_relGrid('crispy', 'Poulet crispy') + '</div>';
+    + ss_relGrid('crispy', 'Poulet crispy') + '</div>';
   return h + ss_admCrev(R.crev) + ss_admSal(R.sal) + ss_admGam(R.gam) + ss_admAvo() + CT.card;
 }
 
