@@ -435,7 +435,7 @@ async function au_purgeLegacy(){
 }
 
 /* ---- Sauvegarde complète (fichier JSON téléchargé sur l'appareil) ---- */
-const BK_COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'restopro_jours', 'restopro_meta'];
+const BK_COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'pointage_salaires', 'restopro_jours', 'restopro_meta'];
 async function bk_download(btn){
   const label = btn ? btn.textContent : '';
   const out = { type:'sauvegarde-allo-sushi', creeLe:au_nowISO(), projet:firebaseConfig.projectId, collections:{} };

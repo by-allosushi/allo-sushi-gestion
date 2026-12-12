@@ -85,6 +85,10 @@ service cloud.firestore {
       allow read: if active();
       allow write: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
     }
+    // Salaires des employés (taux, mode de paie, transport, primes, congé) : séparés des noms, que la cuisine lit
+    match /pointage_salaires/{docId} {
+      allow read, write: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+    }
     // Dépenses (journal, vérifications, clôtures, pointages, archives) : droit Dépenses
     match /depenses_journal/{docId} {
       allow read, write: if active() && (isAdmin() || hasPerm('depenses'));
@@ -109,10 +113,10 @@ service cloud.firestore {
 
     // Données partagées entre rubriques (mouvements de dépenses, réglages, mise en place, ventes…) : comptes activés
     match /{col}/{docId} {
-      allow read, write: if active() && !(col in ['app_users', 'roles', 'auth_index', 'paie_fiches', 'paie_vues', 'dettes_perso', 'caisse_sessions', 'pointage_entries', 'pointage_events', 'pointage_clotures', 'pointage_config', 'depenses_journal', 'depenses_verifications', 'depenses_clotures', 'depenses_pointages', 'depenses_archives', 'diag_lectures']);
+      allow read, write: if active() && !(col in ['app_users', 'roles', 'auth_index', 'paie_fiches', 'paie_vues', 'dettes_perso', 'caisse_sessions', 'pointage_entries', 'pointage_events', 'pointage_clotures', 'pointage_config', 'pointage_salaires', 'depenses_journal', 'depenses_verifications', 'depenses_clotures', 'depenses_pointages', 'depenses_archives', 'diag_lectures']);
     }
     match /{col}/{docId}/{rest=**} {
-      allow read, write: if active() && !(col in ['app_users', 'roles', 'auth_index', 'paie_fiches', 'paie_vues', 'dettes_perso', 'caisse_sessions', 'pointage_entries', 'pointage_events', 'pointage_clotures', 'pointage_config', 'depenses_journal', 'depenses_verifications', 'depenses_clotures', 'depenses_pointages', 'depenses_archives', 'diag_lectures']);
+      allow read, write: if active() && !(col in ['app_users', 'roles', 'auth_index', 'paie_fiches', 'paie_vues', 'dettes_perso', 'caisse_sessions', 'pointage_entries', 'pointage_events', 'pointage_clotures', 'pointage_config', 'pointage_salaires', 'depenses_journal', 'depenses_verifications', 'depenses_clotures', 'depenses_pointages', 'depenses_archives', 'diag_lectures']);
     }
   }
 }

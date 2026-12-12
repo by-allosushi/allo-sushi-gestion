@@ -7,6 +7,12 @@
 const pt_eventsCol = db.collection('pointage_events');
 const pt_configRef = db.collection('pointage_config').doc('employes');
 const pt_entriesCol = db.collection('pointage_entries');
+/* pointage_salaires/employes : { emp:{ <code>:{ payMode, rate, transport, dp, congeHours, congeRate } }, dpRate, copieLe }
+   Boîte réservée aux salaires (lisible seulement par l'admin et les droits Pointage / Dépenses), séparée des noms
+   que la cuisine doit pouvoir lire. Étape 1 : simple COPIE tenue à jour par l'admin ; l'application lit encore
+   les salaires dans pointage_config/employes (rien ne change à l'écran, rien n'est effacé). */
+const pt_salRef = db.collection('pointage_salaires').doc('employes');
+const PT_SAL_KEYS = ['payMode', 'rate', 'transport', 'dp', 'congeHours', 'congeRate'];
 /* pointage_config/ignores : { k:{<clé pointage>:true}, c:{<code>:true} } — pointages / employés écartés volontairement :
    un nouvel import du fichier du pointeur (qui contient tout l'historique) ne les fait pas revenir. */
 const pt_ignoreRef = db.collection('pointage_config').doc('ignores');
@@ -90,12 +96,47 @@ let pt_renderQueued = false;
 // plusieurs écoutes Firestore répondent presque en même temps au chargement : on ne redessine qu'une fois
 function pt_scheduleRender(){ if(pt_renderQueued) return; pt_renderQueued = true; Promise.resolve().then(()=>{ pt_renderQueued = false; pt_render(); if(activeModule === 'paie' && typeof pa_render === 'function') pa_render(); if(activeModule === 'users' && typeof uu_render === 'function'){ uu_render(); uu_fillNewEmp(); } }); }
 let pa_vues = {};
+/* ---------- copie des salaires dans la boîte réservée (admin uniquement, sans rien effacer ailleurs) ---------- */
+let pt_cfgRaw = null, pt_salRaw = null, pt_salSyncBusy = false, pt_salSyncOff = false, pt_salSyncCount = 0;
+function pt_salTarget(cfg){ // ce que doit contenir la copie : uniquement les champs salaire de la fiche employés
+  const src = (cfg && cfg.emp) || {}, emp = {};
+  Object.keys(src).forEach(c=>{ const e = src[c] || {}, o = {}; PT_SAL_KEYS.forEach(k=>{ if(e[k] !== undefined) o[k] = e[k]; }); if(Object.keys(o).length) emp[c] = o; });
+  const t = { emp }; if(cfg && cfg.dpRate !== undefined) t.dpRate = cfg.dpRate;
+  return t;
+}
+function pt_stable(v){ // texte identique pour deux contenus identiques, quel que soit l'ordre des champs
+  if(Array.isArray(v)) return '[' + v.map(pt_stable).join(',') + ']';
+  if(v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k=>JSON.stringify(k) + ':' + pt_stable(v[k])).join(',') + '}';
+  return JSON.stringify(v);
+}
+function pt_salInSync(){ // la copie correspond-elle exactement aux salaires de la fiche employés ?
+  if(pt_cfgRaw === null || pt_salRaw === null) return null;
+  const cur = { emp:pt_salRaw.emp || {} }; if(pt_salRaw.dpRate !== undefined) cur.dpRate = pt_salRaw.dpRate;
+  return pt_stable(pt_salTarget(pt_cfgRaw)) === pt_stable(cur);
+}
+async function pt_salSync(){
+  if(pt_salSyncOff || pt_salSyncBusy || !(session && session.isAdmin)) return;
+  if(pt_salInSync() !== false) return;   // pas encore lu, ou déjà à jour
+  if(++pt_salSyncCount > 20){ pt_salSyncOff = true; console.warn('Copie des salaires : arrêtée (trop de tentatives).'); return; }
+  pt_salSyncBusy = true;
+  try{ await pt_salRef.set({ ...pt_salTarget(pt_cfgRaw), copieLe:new Date().toISOString() }); }
+  catch(e){ pt_salSyncOff = true; console.warn('Copie des salaires impossible :', e); }
+  finally{ pt_salSyncBusy = false; }
+  setTimeout(pt_salSync, 0); // au cas où un réglage a changé pendant l'écriture
+}
+function pt_salSyncStart(){
+  if(!(session && session.isAdmin)) return;
+  const opt = { includeMetadataChanges:true }; // on ne copie qu'à partir des données confirmées par le serveur (pas du cache de l'appareil)
+  pt_configRef.onSnapshot(opt, (doc)=>{ if(doc.metadata.fromCache || !doc.exists) return; pt_cfgRaw = doc.data() || {}; pt_salSync(); }, (e)=>{ pt_salSyncOff = true; console.warn(e); });
+  pt_salRef.onSnapshot(opt, (doc)=>{ if(doc.metadata.fromCache) return; pt_salRaw = doc.exists ? (doc.data() || {}) : {}; pt_salSync(); }, (e)=>{ pt_salSyncOff = true; console.warn(e); });
+}
 function pt_start(){
   if(pt_started) return;
   pt_started = true;
   if(session && session.isAdmin){ // suivi des consultations de fiche de paie (admin uniquement)
     pa_pubLoad();
     db.collection('paie_vues').onSnapshot((snap)=>{ const o = {}; snap.forEach(d=>{ o[d.id] = d.data() || {}; }); pa_vues = o; pt_scheduleRender(); }, (err)=>console.error(err));
+    pt_salSyncStart();
   }
   pt_loadStartedAt = Date.now();
   setTimeout(()=>{ if(activeModule === 'pointage') pt_render(); }, 5000); // force un nouvel essai d'affichage même si aucune donnée n'est jamais arrivée
