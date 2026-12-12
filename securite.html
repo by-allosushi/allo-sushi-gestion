@@ -1804,7 +1804,7 @@ function ca_syncNow(){
 async function ca_syncRetraits(sess){
   if(!ca_retraitReady) return;                 // base des retraits pas encore lue : on ne touche à rien
   const date = sess.date, col = db.collection('depenses_mouvements');
-  const wanted = (sess.sorties || []).filter(l=>l.motif === 'retrait' && ca_parseNum(l.montant) > 0);
+  const wanted = (sess.sorties || []).filter(l=>l.motif === 'retrait' && ca_parseNum(l.montant) > 0 && !/soufyane|sofiane/i.test(String(l.note || '')));   // seuls les retraits de Sidahmed partent dans Dépenses
   const keep = new Set(), batch = db.batch();
   let ops = 0, report = null, reportLoaded = false;
   for(const l of wanted){
