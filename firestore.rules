@@ -1,0 +1,49 @@
+rules_version = '2';
+
+// Règles de sécurité Allo Sushi — Gestion
+// À coller dans la console Firebase : Firestore Database › Règles › Publier.
+// Seules les personnes connectées avec un compte activé par l'application peuvent lire ou écrire.
+// Les comptes et les autorisations ne peuvent être modifiés que par un administrateur.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function rolePath() { return /databases/$(database)/documents/roles/$(request.auth.uid); }
+    // compte activé = il existe un document roles/{uid} créé par l'application
+    function active() { return signedIn() && exists(rolePath()); }
+    function myUserId() { return get(rolePath()).data.userId; }
+    function isAdmin() {
+      return active() && get(/databases/$(database)/documents/app_users/$(myUserId())).data.isAdmin == true;
+    }
+
+    // Version de l'adresse de connexion : lue avant la connexion, ne contient que des noms d'utilisateur
+    match /auth_index/{userId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Lien compte Firebase → utilisateur de l'application
+    match /roles/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    // Utilisateurs et autorisations
+    match /app_users/{userId} {
+      allow read: if active();
+      allow create, delete: if isAdmin();
+      // l'utilisateur peut seulement indiquer qu'il a remplacé son mot de passe temporaire
+      allow update: if isAdmin()
+        || (active() && myUserId() == userId
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChange', 'mdpChangeLe']));
+    }
+
+    // Toutes les autres données (caisse, dépenses, pointage, paie, stock…) : comptes activés uniquement
+    match /{col}/{docId} {
+      allow read, write: if active() && !(col in ['app_users', 'roles', 'auth_index']);
+    }
+    match /{col}/{docId}/{rest=**} {
+      allow read, write: if active() && !(col in ['app_users', 'roles', 'auth_index']);
+    }
+  }
+}

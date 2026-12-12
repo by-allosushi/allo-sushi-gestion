@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Allo Sushi — Sauvegarde</title>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<style>
+  body{margin:0;background:#0B0F0D;color:#EAEDE9;font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;}
+  .box{max-width:420px;padding:28px;background:#151A17;border:1px solid #262E29;border-radius:16px;}
+  h1{font-size:20px;margin:0 0 10px;}
+  p{color:#8B958F;font-size:14px;line-height:1.5;}
+  button{width:100%;padding:14px;border:0;border-radius:10px;background:#3B82F6;color:#fff;font-size:16px;font-weight:600;cursor:pointer;}
+  button:disabled{opacity:.6;}
+  pre{white-space:pre-wrap;font-size:12px;color:#8B958F;}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>💾 Sauvegarde Allo Sushi</h1>
+  <p>Ce bouton télécharge une copie complète de toutes les données (caisse, dépenses, pointage, paie, stock, comptes) dans un fichier sur cet appareil. Gardez ce fichier précieusement, il contient des données confidentielles.</p>
+  <button id="go" onclick="go()">Télécharger la sauvegarde</button>
+  <pre id="out"></pre>
+</div>
+<script>
+firebase.initializeApp({
+  apiKey: "AIzaSyAy-IYGVxejJI9uN_qJDGcY0of-vY6AwIg",
+  authDomain: "allo-sushi-project.firebaseapp.com",
+  projectId: "allo-sushi-project",
+  storageBucket: "allo-sushi-project.firebasestorage.app",
+  messagingSenderId: "1063110034519",
+  appId: "1:1063110034519:web:6bd3892757bb9ab3f9cf12"
+});
+const db = firebase.firestore();
+const COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'restopro_jours', 'restopro_meta'];
+async function go(){
+  const btn = document.getElementById('go'), out = document.getElementById('out');
+  btn.disabled = true; out.textContent = '';
+  const data = { type:'sauvegarde-allo-sushi', creeLe:new Date().toISOString(), projet:'allo-sushi-project', collections:{} };
+  try{
+    for(let i = 0; i < COLS.length; i++){
+      const c = COLS[i];
+      btn.textContent = `Lecture ${i + 1}/${COLS.length}…`;
+      const snap = await db.collection(c).get();
+      data.collections[c] = {};
+      snap.docs.forEach(d=>{ data.collections[c][d.id] = d.data(); });
+      out.textContent += `${c} : ${snap.size}\n`;
+    }
+  }catch(e){
+    btn.disabled = false; btn.textContent = 'Réessayer';
+    out.textContent += `\n❌ Erreur : ${(e && e.code) || e}\nSi la base est déjà protégée, utilisez le bouton « 💾 Télécharger une sauvegarde » dans l'application (rubrique Utilisateurs).`;
+    return;
+  }
+  const d = new Date(), day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type:'application/json' }));
+  a.download = `sauvegarde-allo-sushi-${day}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  btn.disabled = false; btn.textContent = 'Télécharger à nouveau';
+  out.textContent += '\n✅ Fichier téléchargé.';
+}
+</script>
+</body>
+</html>
