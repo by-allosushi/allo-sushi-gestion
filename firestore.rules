@@ -10,7 +10,9 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function rolePath() { return /databases/$(database)/documents/roles/$(request.auth.uid); }
     // compte activé = il existe un document roles/{uid} créé par l'application
-    function active() { return signedIn() && exists(rolePath()); }
+    function active() { return signedIn() && exists(rolePath()) && get(rolePath()).data.get('synchro', false) != true; }
+    // compte du programme du PC du restaurant (ventes et stock Resto Pro uniquement)
+    function isSync() { return signedIn() && exists(rolePath()) && get(rolePath()).data.get('synchro', false) == true; }
     function myUserId() { return get(rolePath()).data.userId; }
     function isAdmin() {
       return active() && get(/databases/$(database)/documents/app_users/$(myUserId())).data.isAdmin == true;
@@ -38,13 +40,12 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChange', 'mdpChangeLe']));
     }
 
-    // TEMPORAIRE : le programme du PC du restaurant (sync_restopro.ps1) écrit le chiffre d'affaires sans compte.
-    // À supprimer dès que ce programme se connecte avec son propre compte.
+    // Ventes et stock Resto Pro : application (comptes activés) et programme du PC (compte synchro)
     match /restopro_jours/{docId} {
-      allow read, write: if true;
+      allow read, write: if active() || isSync();
     }
     match /restopro_meta/{docId} {
-      allow read, write: if true;
+      allow read, write: if active() || isSync();
     }
 
     // Toutes les autres données (caisse, dépenses, pointage, paie, stock…) : comptes activés uniquement
