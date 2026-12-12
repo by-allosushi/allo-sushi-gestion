@@ -66,12 +66,53 @@ service cloud.firestore {
       allow read, write: if active() && myUserId() == 'soufyane';
     }
 
-    // Toutes les autres données (caisse, dépenses, pointage, paie, stock…) : comptes activés uniquement
+    // Caisse : comptes ayant le droit Caisse (complet ou limité)
+    match /caisse_sessions/{docId} {
+      allow read, write: if active() && (isAdmin() || hasPerm('caisse') || hasPerm('caisseLim'));
+    }
+    // Pointage (heures, avances, prêts, clôtures) : droit Pointage, ou Dépenses (le gérant y saisit les avances)
+    match /pointage_entries/{docId} {
+      allow read, write: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+    }
+    match /pointage_events/{docId} {
+      allow read, write: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+    }
+    match /pointage_clotures/{docId} {
+      allow read, write: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+    }
+    // Liste des employés : lue aussi par la cuisine (noms) ; modifiée seulement par Pointage / Dépenses
+    match /pointage_config/{docId} {
+      allow read: if active();
+      allow write: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+    }
+    // Dépenses (journal, vérifications, clôtures, pointages, archives) : droit Dépenses
+    match /depenses_journal/{docId} {
+      allow read, write: if active() && (isAdmin() || hasPerm('depenses'));
+    }
+    match /depenses_verifications/{docId} {
+      allow read, write: if active() && (isAdmin() || hasPerm('depenses'));
+    }
+    match /depenses_clotures/{docId} {
+      allow read, write: if active() && (isAdmin() || hasPerm('depenses'));
+    }
+    match /depenses_pointages/{docId} {
+      allow read, write: if active() && (isAdmin() || hasPerm('depenses'));
+    }
+    match /depenses_archives/{docId} {
+      allow read, write: if active() && (isAdmin() || hasPerm('depenses'));
+    }
+    // Compteur de lectures : chaque appareil écrit le sien, seul l'admin consulte
+    match /diag_lectures/{docId} {
+      allow read: if isAdmin();
+      allow write: if active();
+    }
+
+    // Données partagées entre rubriques (mouvements de dépenses, réglages, mise en place, ventes…) : comptes activés
     match /{col}/{docId} {
-      allow read, write: if active() && !(col in ['app_users', 'roles', 'auth_index', 'paie_fiches', 'paie_vues', 'dettes_perso']);
+      allow read, write: if active() && !(col in ['app_users', 'roles', 'auth_index', 'paie_fiches', 'paie_vues', 'dettes_perso', 'caisse_sessions', 'pointage_entries', 'pointage_events', 'pointage_clotures', 'pointage_config', 'depenses_journal', 'depenses_verifications', 'depenses_clotures', 'depenses_pointages', 'depenses_archives', 'diag_lectures']);
     }
     match /{col}/{docId}/{rest=**} {
-      allow read, write: if active() && !(col in ['app_users', 'roles', 'auth_index', 'paie_fiches', 'paie_vues', 'dettes_perso']);
+      allow read, write: if active() && !(col in ['app_users', 'roles', 'auth_index', 'paie_fiches', 'paie_vues', 'dettes_perso', 'caisse_sessions', 'pointage_entries', 'pointage_events', 'pointage_clotures', 'pointage_config', 'depenses_journal', 'depenses_verifications', 'depenses_clotures', 'depenses_pointages', 'depenses_archives', 'diag_lectures']);
     }
   }
 }
