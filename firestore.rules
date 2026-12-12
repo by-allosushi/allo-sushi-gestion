@@ -38,6 +38,15 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChange', 'mdpChangeLe']));
     }
 
+    // TEMPORAIRE : le programme du PC du restaurant (sync_restopro.ps1) écrit le chiffre d'affaires sans compte.
+    // À supprimer dès que ce programme se connecte avec son propre compte.
+    match /restopro_jours/{docId} {
+      allow read, write: if true;
+    }
+    match /restopro_meta/{docId} {
+      allow read, write: if true;
+    }
+
     // Toutes les autres données (caisse, dépenses, pointage, paie, stock…) : comptes activés uniquement
     match /{col}/{docId} {
       allow read, write: if active() && !(col in ['app_users', 'roles', 'auth_index']);
