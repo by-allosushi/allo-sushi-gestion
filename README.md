@@ -42,5 +42,5 @@ une fonction utilisée au chargement doit être définie dans un fichier chargé
 - Chaque employé ne lit que sa propre fiche de paie ; le Carnet est réservé au compte `soufyane`.
 - Salaires : `pointage_salaires/employes` (taux, mode de paie, transport, primes, congé), lisible seulement par l'admin
   et les droits Pointage / Dépenses. `pointage_config/employes` garde les noms et postes, lus aussi par la cuisine.
-  Étape 1 (en cours) : copie tenue à jour automatiquement quand l'admin ouvre Pointage ; l'application lit encore
-  les salaires dans `pointage_config/employes`. Étape 2 : lire depuis `pointage_salaires` et retirer les salaires de `pointage_config`.
+  Si une ancienne version de l'application réécrit un salaire dans `pointage_config`, l'admin le ramène automatiquement
+  dans `pointage_salaires` (fonction `pt_salMove`).

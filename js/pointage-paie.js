@@ -2,15 +2,17 @@
 /* ==================== MODULE POINTAGE & PAIE ==================== */
 /* Données Firestore :
    - pointage_events        : 1 document par mois  { ev: { <id>: { c: code, t: ISO, y: 0|1 } } }
-   - pointage_config/employes : { emp: { <code>: { name, poste, payMode, rate, transport:{enabled,amount}, extra } } }
+   - pointage_config/employes : { emp: { <code>: { name, poste, actif, autoPresent, extra } } }  (lu aussi par la cuisine)
+   - pointage_salaires/employes : { emp: { <code>: { payMode, rate, transport:{enabled,amount}, dp, congeHours, congeRate } }, dpRate }
    - pointage_entries       : primes, jours off, avances, sessions manuelles, corrections résolues */
 const pt_eventsCol = db.collection('pointage_events');
 const pt_configRef = db.collection('pointage_config').doc('employes');
 const pt_entriesCol = db.collection('pointage_entries');
 /* pointage_salaires/employes : { emp:{ <code>:{ payMode, rate, transport, dp, congeHours, congeRate } }, dpRate, copieLe }
    Boîte réservée aux salaires (lisible seulement par l'admin et les droits Pointage / Dépenses), séparée des noms
-   que la cuisine doit pouvoir lire. Étape 1 : simple COPIE tenue à jour par l'admin ; l'application lit encore
-   les salaires dans pointage_config/employes (rien ne change à l'écran, rien n'est effacé). */
+   que la cuisine doit pouvoir lire. Étape 2 : l'application lit et écrit les salaires ici ; pointage_config/employes
+   ne garde que nom, poste, actif, présence, extra. Si une ancienne version de l'application y réécrit un salaire,
+   l'admin le ramène automatiquement ici (voir pt_salMove). */
 const pt_salRef = db.collection('pointage_salaires').doc('employes');
 const PT_SAL_KEYS = ['payMode', 'rate', 'transport', 'dp', 'congeHours', 'congeRate'];
 /* pointage_config/ignores : { k:{<clé pointage>:true}, c:{<code>:true} } — pointages / employés écartés volontairement :
@@ -42,7 +44,7 @@ let pt_ovIgn = {};
 let pt_anIgn = { k:{}, before:null };
 let pt_clotures = [];
 let pt_eventsVersion = 0, pt_computeCache = null; // mémoire du calcul sessions/anomalies, invalidée quand les pointages changent
-let pt_ready = { events:false, cfg:false, entries:false, ign:false, groups:false, ovIgn:false, anIgn:false, clot:false };
+let pt_ready = { events:false, cfg:false, sal:false, entries:false, ign:false, groups:false, ovIgn:false, anIgn:false, clot:false };
 let pt_started = false, pt_error = '', pt_loadStartedAt = null;
 let pt_tab = 'employes', pt_sel = null, pt_openFix = null, pt_anomList = [];
 let pt_ovList = [], pt_ovOpen = null;
@@ -96,39 +98,44 @@ let pt_renderQueued = false;
 // plusieurs écoutes Firestore répondent presque en même temps au chargement : on ne redessine qu'une fois
 function pt_scheduleRender(){ if(pt_renderQueued) return; pt_renderQueued = true; Promise.resolve().then(()=>{ pt_renderQueued = false; pt_render(); if(activeModule === 'paie' && typeof pa_render === 'function') pa_render(); if(activeModule === 'users' && typeof uu_render === 'function'){ uu_render(); uu_fillNewEmp(); } }); }
 let pa_vues = {};
-/* ---------- copie des salaires dans la boîte réservée (admin uniquement, sans rien effacer ailleurs) ---------- */
-let pt_cfgRaw = null, pt_salRaw = null, pt_salSyncBusy = false, pt_salSyncOff = false, pt_salSyncCount = 0;
-function pt_salTarget(cfg){ // ce que doit contenir la copie : uniquement les champs salaire de la fiche employés
-  const src = (cfg && cfg.emp) || {}, emp = {};
-  Object.keys(src).forEach(c=>{ const e = src[c] || {}, o = {}; PT_SAL_KEYS.forEach(k=>{ if(e[k] !== undefined) o[k] = e[k]; }); if(Object.keys(o).length) emp[c] = o; });
-  const t = { emp }; if(cfg && cfg.dpRate !== undefined) t.dpRate = cfg.dpRate;
-  return t;
+/* ---------- salaires : lecture fusionnée et déplacement vers la boîte réservée ---------- */
+let pt_cfgData = {}, pt_salData = {};                       // contenus reçus des deux documents
+let pt_cfgRaw = null, pt_salMoveBusy = false, pt_salMoveOff = false, pt_salMoveCount = 0;
+function pt_mergeEmp(){ // nom/poste depuis pointage_config, salaires depuis pointage_salaires ; un salaire encore présent dans
+  // pointage_config (écrit par une ancienne version) est le plus récent : il l'emporte en attendant d'être déplacé
+  const base = pt_cfgData.emp || {}, sal = pt_salData.emp || {}, out = {};
+  new Set([...Object.keys(base), ...Object.keys(sal)]).forEach(c=>{ out[c] = Object.assign({}, sal[c] || {}, base[c] || {}); });
+  pt_emp = out;
+  const d1 = Number(pt_cfgData.dpRate), d2 = Number(pt_salData.dpRate);
+  pt_dpRateV = d1 > 0 ? d1 : (d2 > 0 ? d2 : 200);
 }
-function pt_stable(v){ // texte identique pour deux contenus identiques, quel que soit l'ordre des champs
-  if(Array.isArray(v)) return '[' + v.map(pt_stable).join(',') + ']';
-  if(v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k=>JSON.stringify(k) + ':' + pt_stable(v[k])).join(',') + '}';
-  return JSON.stringify(v);
+function pt_salSplit(patch){ // sépare un changement : champs salaire d'un côté, le reste de l'autre
+  const sal = {}, rest = {};
+  Object.keys(patch || {}).forEach(k=>{ (PT_SAL_KEYS.includes(k) ? sal : rest)[k] = patch[k]; });
+  return { sal, rest };
 }
-function pt_salInSync(){ // la copie correspond-elle exactement aux salaires de la fiche employés ?
-  if(pt_cfgRaw === null || pt_salRaw === null) return null;
-  const cur = { emp:pt_salRaw.emp || {} }; if(pt_salRaw.dpRate !== undefined) cur.dpRate = pt_salRaw.dpRate;
-  return pt_stable(pt_salTarget(pt_cfgRaw)) === pt_stable(cur);
+async function pt_salMove(){ // admin : déplace en une seule opération les salaires restés dans pointage_config
+  if(pt_salMoveOff || pt_salMoveBusy || !(session && session.isAdmin) || pt_cfgRaw === null || !pt_ready.sal) return;
+  const src = pt_cfgRaw.emp || {}, put = {}, del = {}; let n = 0;
+  Object.keys(src).forEach(c=>{ const e = src[c] || {}; PT_SAL_KEYS.forEach(k=>{ if(e[k] !== undefined){ (put[c] = put[c] || {})[k] = e[k]; (del[c] = del[c] || {})[k] = PT_DEL(); n++; } }); });
+  const hasDp = pt_cfgRaw.dpRate !== undefined;
+  if(!n && !hasDp) return;
+  if(++pt_salMoveCount > 20){ pt_salMoveOff = true; console.warn('Déplacement des salaires : arrêté (trop de tentatives).'); return; }
+  pt_salMoveBusy = true;
+  try{
+    const batch = db.batch(), salPart = { emp:put, deplaceLe:new Date().toISOString() }, cfgPart = { emp:del };
+    if(hasDp){ salPart.dpRate = pt_cfgRaw.dpRate; cfgPart.dpRate = PT_DEL(); }
+    batch.set(pt_salRef, salPart, { merge:true });   // d'abord la copie…
+    batch.set(pt_configRef, cfgPart, { merge:true }); // …et le retrait, dans la même opération (tout ou rien)
+    await batch.commit();
+    pt_cfgRaw = null;   // on attend la nouvelle version confirmée par le serveur avant tout autre déplacement
+  }catch(e){ pt_salMoveOff = true; console.warn('Déplacement des salaires impossible :', e); }
+  finally{ pt_salMoveBusy = false; }
 }
-async function pt_salSync(){
-  if(pt_salSyncOff || pt_salSyncBusy || !(session && session.isAdmin)) return;
-  if(pt_salInSync() !== false) return;   // pas encore lu, ou déjà à jour
-  if(++pt_salSyncCount > 20){ pt_salSyncOff = true; console.warn('Copie des salaires : arrêtée (trop de tentatives).'); return; }
-  pt_salSyncBusy = true;
-  try{ await pt_salRef.set({ ...pt_salTarget(pt_cfgRaw), copieLe:new Date().toISOString() }); }
-  catch(e){ pt_salSyncOff = true; console.warn('Copie des salaires impossible :', e); }
-  finally{ pt_salSyncBusy = false; }
-  setTimeout(pt_salSync, 0); // au cas où un réglage a changé pendant l'écriture
-}
-function pt_salSyncStart(){
+function pt_salMoveStart(){
   if(!(session && session.isAdmin)) return;
-  const opt = { includeMetadataChanges:true }; // on ne copie qu'à partir des données confirmées par le serveur (pas du cache de l'appareil)
-  pt_configRef.onSnapshot(opt, (doc)=>{ if(doc.metadata.fromCache || !doc.exists) return; pt_cfgRaw = doc.data() || {}; pt_salSync(); }, (e)=>{ pt_salSyncOff = true; console.warn(e); });
-  pt_salRef.onSnapshot(opt, (doc)=>{ if(doc.metadata.fromCache) return; pt_salRaw = doc.exists ? (doc.data() || {}) : {}; pt_salSync(); }, (e)=>{ pt_salSyncOff = true; console.warn(e); });
+  // uniquement d'après les données confirmées par le serveur (pas le cache de l'appareil)
+  pt_configRef.onSnapshot({ includeMetadataChanges:true }, (doc)=>{ if(doc.metadata.fromCache || doc.metadata.hasPendingWrites || !doc.exists) return; pt_cfgRaw = doc.data() || {}; pt_salMove(); }, (e)=>{ pt_salMoveOff = true; console.warn(e); });
 }
 function pt_start(){
   if(pt_started) return;
@@ -136,7 +143,7 @@ function pt_start(){
   if(session && session.isAdmin){ // suivi des consultations de fiche de paie (admin uniquement)
     pa_pubLoad();
     db.collection('paie_vues').onSnapshot((snap)=>{ const o = {}; snap.forEach(d=>{ o[d.id] = d.data() || {}; }); pa_vues = o; pt_scheduleRender(); }, (err)=>console.error(err));
-    pt_salSyncStart();
+    pt_salMoveStart();
   }
   pt_loadStartedAt = Date.now();
   setTimeout(()=>{ if(activeModule === 'pointage') pt_render(); }, 5000); // force un nouvel essai d'affichage même si aucune donnée n'est jamais arrivée
@@ -153,7 +160,10 @@ function pt_start(){
   }, onErr);
   pt_configRef.onSnapshot((doc)=>{
     const data = doc.exists ? (doc.data() || {}) : {};
-    pt_emp = data.emp || {}; pt_dpRateV = Number(data.dpRate) > 0 ? Number(data.dpRate) : 200; pt_ready.cfg = true; pt_scheduleRender();
+    pt_cfgData = data; pt_mergeEmp(); pt_ready.cfg = true; pt_scheduleRender();
+  }, onErr);
+  pt_salRef.onSnapshot((doc)=>{
+    pt_salData = doc.exists ? (doc.data() || {}) : {}; pt_mergeEmp(); pt_ready.sal = true; pt_scheduleRender(); pt_salMove();
   }, onErr);
   pt_ignoreRef.onSnapshot((doc)=>{
     const d = doc.exists ? (doc.data() || {}) : {};
@@ -221,7 +231,16 @@ async function pt_deleteEvents(ids, opts){
   if(gone.length && !(opts && opts.noIgnore)) ops.push(pt_ignoreOp(gone)); // supprimé volontairement : ne reviendra pas à l'import
   await pt_commit(ops);
 }
-function pt_setEmp(code, patch){ return pt_configRef.set({ emp:{ [code]: patch } }, { merge:true }); }
+function pt_setEmp(code, patch){ // salaires → pointage_salaires (et retrait d'un éventuel reste dans pointage_config) ; le reste → pointage_config
+  const p = pt_salSplit(patch), batch = db.batch();
+  if(Object.keys(p.sal).length){
+    const del = {}; Object.keys(p.sal).forEach(k=>{ del[k] = PT_DEL(); });
+    batch.set(pt_salRef, { emp:{ [code]: p.sal } }, { merge:true });
+    batch.set(pt_configRef, { emp:{ [code]: del } }, { merge:true });
+  }
+  if(Object.keys(p.rest).length) batch.set(pt_configRef, { emp:{ [code]: p.rest } }, { merge:true });
+  return batch.commit();
+}
 function pt_addEntryDoc(data){ return pt_entriesCol.add({ ...data, creePar: (typeof currentUser!=='undefined' ? currentUser : ''), creeLe: new Date().toISOString() }); }
 
 /* ---------- import ZKBio ---------- */
@@ -490,7 +509,7 @@ async function pt_dpUndo(id){
   if(pt_guardDay(en.date, 'Cette annulation', en.code)) return;
   if(confirm('Annuler la validation du ' + fmtDateShort(en.date) + ' (' + pt_fmtMoney(en.amount) + ') ? La prime sera retirée de la paie.')) pt_delEntry(id);
 }
-function pt_dpSetRate(v){ const n = pt_num(v); if(!(n > 0)){ alert('Indique un tarif en DA par heure.'); pt_render(true); return; } pt_configRef.set({ dpRate:n }, { merge:true }).catch(e=>alert('Erreur : ' + (e.message || e))); }
+function pt_dpSetRate(v){ const n = pt_num(v); if(!(n > 0)){ alert('Indique un tarif en DA par heure.'); pt_render(true); return; } (()=>{ const b = db.batch(); b.set(pt_salRef, { dpRate:n }, { merge:true }); b.set(pt_configRef, { dpRate:PT_DEL() }, { merge:true }); return b.commit(); })().catch(e=>alert('Erreur : ' + (e.message || e))); }
 /* ---------- verrou des jours clôturés ---------- */
 function pt_addDays(iso, n){ const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return toLocalISO(d); }
 function pt_dayDiff(a, b){ return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000); }
@@ -1742,6 +1761,7 @@ async function pt_deleteEmployee(c){
     const ids = pt_events.filter(e=>e.code === c).map(e=>e.id);
     const ops = pt_entries.filter(e=>e.code === c).map(e=>({ t:'del', ref:pt_entriesCol.doc(e.id) }));
     ops.push({ t:'set', ref:pt_configRef, data:{ emp:{ [c]:PT_DEL() } } });
+    ops.push({ t:'set', ref:pt_salRef, data:{ emp:{ [c]:PT_DEL() } } });
     ops.push({ t:'set', ref:pt_ignoreRef, data:{ c:{ [c]:true } } }); // employé supprimé : ses pointages ne reviendront pas à l'import
     pt_groups = pt_groups.map(g=>(g || []).filter(x=>x !== c));
     await Promise.all([ ids.length ? pt_deleteEvents(ids, { noIgnore:true }) : null, pt_commit(ops), pt_grpSave() ]);
@@ -1802,7 +1822,12 @@ async function pt_importLocalJson(){
   try{
     if(Object.keys(locIgn.k).length || Object.keys(locIgn.c).length) await pt_ignoreRef.set({ k:locIgn.k, c:locIgn.c }, { merge:true });
     if(fresh.length) await pt_addEvents(fresh);
-    if(Object.keys(emp).length) await pt_configRef.set({ emp }, { merge:true });
+    if(Object.keys(emp).length){
+      const base = {}, sal = {};
+      Object.keys(emp).forEach(k=>{ const p = pt_salSplit(emp[k]); if(Object.keys(p.rest).length) base[k] = p.rest; if(Object.keys(p.sal).length) sal[k] = p.sal; });
+      if(Object.keys(sal).length) await pt_salRef.set({ emp:sal }, { merge:true });
+      if(Object.keys(base).length) await pt_configRef.set({ emp:base }, { merge:true });
+    }
     if(entryOps.length) await pt_commit(entryOps);
     document.getElementById('pt-mig-file').value = '';
     pt_toast('Import terminé.');
