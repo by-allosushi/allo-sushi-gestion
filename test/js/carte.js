@@ -686,7 +686,7 @@ function cr_recEditor(withPreps){
 /* Tableau des lignes d'une recette (plat ou préparation) */
 function cr_coutTable(c){
   const fmt = (n)=>Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
-  return `<table class="cre-t">` + c.det.map(d=>`<tr><td>${esc(d.nom)}${d.l.prep ? ' <small>préparation</small>' : d.l.sop ? ' <small>SOP Stock</small>' : ''}</td>
+  return `<table class="cre-t">` + c.det.map(d=>`<tr><td>${esc(d.nom)}${d.l.sop ? ' <small>SOP Stock</small>' : d.l.prep ? ' <small>préparation</small>' : ''}</td>
     <td class="r g">${d.l.est ? '≈ ' : ''}${cr_qty(d.q)} g</td><td class="r">${d.da === null ? '<span style="color:var(--amber);">prix ?</span>' : fmt(d.da) + ' DA'}</td></tr>`).join('') + `</table>`;
 }
 /* Fiche d'un plat › « 6. Combien me coûte ce plat ? » */
