@@ -775,13 +775,22 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     #module-carte .cr-card .cre-row input{width:70px !important;margin:0 !important;}
     #module-carte .cre-u{font-size:13px;color:var(--ink-muted);}
     #module-carte .cre-est{font-size:11px;border:1px solid var(--amber);color:var(--amber);background:transparent;border-radius:8px;padding:3px 6px;cursor:pointer;}
-    #module-carte .cre-t{width:100%;font-size:14px;border-collapse:collapse;}
-    #module-carte .cre-t td{padding:5px 0;border-top:1px solid var(--line);}
-    #module-carte .cre-t td.r{text-align:right;padding-left:8px;white-space:nowrap;}
-    #module-carte .cre-kpi{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;}
-    #module-carte .cre-kpi>div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px;}
-    #module-carte .cre-kpi small{display:block;font-size:12px;color:var(--ink-muted);}
-    #module-carte .cre-kpi b{font-size:20px;}
+    #module-carte .cre-box{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:14px;}
+    #module-carte .cre-head{font-size:14px;color:var(--ink-muted);}
+    #module-carte .cre-q{font-size:15px;color:var(--ink-muted);padding:8px 0 10px;border-bottom:1px solid var(--line);margin-bottom:4px;}
+    #module-carte .cre-t{width:100%;font-size:16px;border-collapse:collapse;}
+    #module-carte .cre-t td{padding:7px 0;color:var(--ink);}
+    #module-carte .cre-t td small{font-size:12px;color:var(--ink-muted);}
+    #module-carte .cre-t td.r{text-align:right;padding-left:14px;white-space:nowrap;}
+    #module-carte .cre-t td.g{color:var(--ink-muted);}
+    #module-carte .cre-kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;}
+    #module-carte .cre-kpi>div{background:rgba(255,255,255,.05);border-radius:10px;padding:10px 12px;}
+    #module-carte .cre-kpi small{display:block;font-size:13px;color:var(--ink-muted);}
+    #module-carte .cre-kpi b{font-size:22px;}
+    #module-carte .cre-note{font-size:14px;color:var(--ink-muted);margin-top:10px;}
+    #module-carte .cre-btns{display:flex;gap:10px;margin-top:12px;}
+    #module-carte .cre-b{padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:15px;cursor:pointer;}
+    #module-carte .cre-b.wide{flex:1;}
     #module-carte .cr-tabs{display:flex;gap:10px;margin-bottom:10px;}
     #module-carte .cr-tabs button{padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:15px;cursor:pointer;font-family:'Inter',sans-serif;}
     #module-carte .cr-tabs button.on{border-color:var(--line);color:var(--ink);background:var(--surface);}
