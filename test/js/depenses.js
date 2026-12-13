@@ -789,6 +789,7 @@ function dp_render(){
   if(dp_currentTab==='verification' && !dp_canVerify()) dp_currentTab = 'mouvements';
   if(dp_currentTab==='historique') dp_currentTab = dp_canSeeVerificationHistory() ? 'verification' : 'mouvements';
   if(dp_currentTab==='avances' || (!isAdmin && dp_currentTab==='clotures')) dp_currentTab = 'mouvements';
+  if(dp_currentTab==='prix' && !isAdmin) dp_currentTab = 'mouvements';
 
   dp_renderTabs();
   const main = document.getElementById('depenses-main');
@@ -796,6 +797,7 @@ function dp_render(){
   else if(dp_currentTab==='verification') main.innerHTML = dp_renderVerificationBox() + (dp_canSeeVerificationHistory() ? '<h2 class="section">Historique</h2>' + dp_renderHistoriqueTab() : '');
   else if(dp_currentTab==='historique') main.innerHTML = dp_renderHistoriqueTab();
   else if(dp_currentTab==='clotures') main.innerHTML = dp_renderCloturesTab();
+  else if(dp_currentTab==='prix') main.innerHTML = dp_renderPrixTab();
   else main.innerHTML = dp_renderMouvementsTab();
 
   if(activeId){
@@ -807,11 +809,67 @@ function dp_setTab(t){ dp_currentTab = t; dp_render(); }
 function dp_renderTabs(){
   const isAdmin = session && session.isAdmin;
   const tabs = isAdmin
-    ? [ {id:'mouvements', label:'Mouvements'}, {id:'verification', label:'🔎 Vérification'} ]
+    ? [ {id:'mouvements', label:'Mouvements'}, {id:'verification', label:'🔎 Vérification'}, {id:'prix', label:'💲 Prix d’achat'} ]
     : [ {id:'mouvements', label:'Mouvements'}, {id:'verification', label:'🔎 Vérification'} ];
   document.getElementById('depenses-tabs').innerHTML = tabs.map(t=>`
     <button class="${dp_currentTab===t.id?'active':''}" onclick="dp_setTab('${t.id}')">${esc(t.label)}</button>
   `).join('');
+}
+
+/* ---------------- Onglet Prix d'achat (administrateur seulement) ----------------
+   Une seule question : « Combien me coûte chaque ingrédient ? »
+   Prix = moyenne pondérée des achats des 30 derniers jours (mouvements en cours + achats archivés par jour).
+   Flèche rouge ▲ si ce prix est plus haut que la moyenne des 30 jours précédents, verte ▼ s'il est plus bas (quel que soit l'écart). */
+let dp_prixArch = null, dp_prixBusy = false, dp_prixErr = '';
+const dp_prixUnit = (u)=>{ u = String(u || '').trim().toLowerCase(); if(u === 'kg') return ['p', 1000]; if(u === 'g') return ['p', 1]; if(u === 'l') return ['v', 1000]; if(u === 'cl') return ['v', 10]; if(u === 'ml') return ['v', 1]; return ['u', 1]; };
+const dp_prixNorm = (x)=>String(x || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function dp_prixDay(n){ const d = new Date(); d.setDate(d.getDate() - n); return toLocalISO(d); }
+async function dp_prixLoad(){
+  if(dp_prixBusy) return; dp_prixBusy = true; dp_prixErr = '';
+  try{
+    const s = await DP_ARCH_COL.where('date', '>=', dp_prixDay(60)).get(), L = [];
+    s.docs.forEach(d=>{ if(String(d.id).indexOf('achats_') === 0) ((d.data() || {}).items || []).forEach(it=>L.push(it)); });
+    dp_prixArch = L;
+  }catch(e){ dp_prixErr = 'Lecture des achats archivés impossible (' + (e && e.code || e) + ').'; dp_prixArch = []; }
+  dp_prixBusy = false; if(dp_currentTab === 'prix') dp_render();
+}
+function dp_prixCalc(nom){
+  const key = dp_prixNorm(nom), d30 = dp_prixDay(30), d60 = dp_prixDay(60), seen = {};
+  const all = dp_mouvements.concat(dp_prixArch || []).filter(m=>{
+    if(!m || m.type !== 'Achat' || dp_prixNorm(m.articleNom) !== key || !(Number(m.quantite) > 0) || !(Number(m.montant) > 0) || String(m.date || '') < d60) return false;
+    const sig = [m.date, m.heure, m.quantite, m.montant, m.unite].join('|'); if(seen[sig]) return false; seen[sig] = 1; return true;   // un achat archivé ET encore présent n'est compté qu'une fois
+  });
+  if(!all.length) return null;
+  const fam = dp_prixUnit(all[all.length - 1].unite)[0];
+  const moy = (from, to)=>{ let q = 0, mt = 0; all.forEach(m=>{ const [f, k] = dp_prixUnit(m.unite); if(f !== fam || m.date < from || m.date > to) return; q += Number(m.quantite) * k; mt += Number(m.montant); }); return q > 0 ? mt / q : null; };
+  const cur = moy(d30, '9999'), prev = moy(d60, dp_prixDay(31));
+  return cur === null ? null : { fam, pu:cur, prev };
+}
+function dp_renderPrixTab(){
+  if(dp_prixArch === null){ dp_prixLoad(); return '<div class="ticket" style="padding:16px;color:var(--ink-muted)">Chargement…</div>'; }
+  const PAR = { p:'le kg', v:'le litre', u:'l’unité' }, BASE = { p:1000, v:1000, u:1 };
+  const line = 'display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;font-size:15px;';
+  const ings = (dp_cfg.ingredients || []).filter(i=>i && i.n && !i.off);
+  let h = '<div class="ticket" style="padding:16px 18px">';
+  h += '<div style="font-size:16px;font-weight:600;margin-bottom:8px">Combien me coûte chaque ingrédient ?</div>';
+  if(dp_prixErr) h += '<div style="color:var(--rust);font-size:13px;margin-bottom:8px">' + esc(dp_prixErr) + '</div>';
+  ings.forEach((i, k)=>{
+    const p = dp_prixCalc(i.n);
+    let right = '<span style="color:var(--ink-muted);font-size:13px">pas encore d’achat</span>';
+    if(p){
+      let arrow = '';
+      if(p.prev !== null && p.prev > 0){
+        const pct = (p.pu - p.prev) / p.prev * 100, r = Math.round(Math.abs(pct) * 10) / 10;
+        if(p.pu > p.prev) arrow = '<span style="color:var(--rust);font-size:13px;margin-right:8px">▲ +' + (r < 0.1 ? '0,1' : String(r).replace('.', ',')) + ' %</span>';
+        else if(p.pu < p.prev) arrow = '<span style="color:var(--moss);font-size:13px;margin-right:8px">▼ −' + (r < 0.1 ? '0,1' : String(r).replace('.', ',')) + ' %</span>';
+      }
+      right = '<span>' + arrow + '<b>' + Math.round(p.pu * BASE[p.fam]).toLocaleString('fr-FR') + ' DA</b> <span style="color:var(--ink-muted);font-size:13px">' + PAR[p.fam] + '</span></span>';
+    }
+    h += '<div style="' + line + (k ? 'border-top:1px solid var(--line);' : '') + '"><span>' + esc(i.n) + '</span>' + right + '</div>';
+  });
+  if(!ings.length) h += '<div style="color:var(--ink-muted)">Aucun ingrédient dans la liste.</div>';
+  h += '</div>';
+  return h;
 }
 
 /* ---------------- Onglet Tableau de bord ---------------- */
