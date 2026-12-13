@@ -149,7 +149,10 @@ function cr_start(){
   if(!CR.started){
     CR.started = true;
     CR.un.push(cr_platsCol.onSnapshot(s=>{
-      CR.plats = s.docs.map(d=>Object.assign({}, d.data() || {}, { id:d.id })); CR.platsOk = true; CR.err = ''; CR.bm = {}; cr_render();
+      const all = s.docs.map(d=>Object.assign({}, d.data() || {}, { id:d.id }));
+      CR.plats = all.filter(p=>p.actif !== false);          // plats actifs : affichés et proposés pour la liaison
+      CR.platsArch = all.filter(p=>p.actif === false);      // plats mis de côté (archivés) : ni affichés ni proposés
+      CR.platsOk = true; CR.err = ''; CR.bm = {}; cr_render();
     }, e=>{ CR.err = cr_errTxt(e); CR.platsOk = true; cr_render(); }));
     CR.un.push(cr_cfgCol.doc('categories').onSnapshot(s=>{ CR.cats = s.exists ? (s.data() || {}) : null; CR.catsOk = true; CR.bm = {}; cr_render(); }, e=>{ console.warn('Ma carte — catégories :', e); CR.catsOk = true; cr_render(); }));
     CR.un.push(cr_cfgCol.doc('reglages').onSnapshot(s=>{ CR.regl = s.exists ? (s.data() || {}) : {}; CR.reglOk = true; cr_render(); }, e=>{ console.warn('Ma carte — réglages :', e); CR.reglOk = true; cr_render(); }));
@@ -340,7 +343,7 @@ async function cr_add(k){
   CR.busy = true; CR.msg = ''; cr_render();
   try{
     await cr_ensureCats();
-    const p = cr_newPlat(x, catId, new Set(CR.plats.map(p=>p.id)), cr_nextOrdre(catId));
+    const p = cr_newPlat(x, catId, new Set(CR.plats.concat(CR.platsArch || []).map(p=>p.id)), cr_nextOrdre(catId));
     await cr_platsCol.doc(p.id).set(p.data);
     cr_say(`✅ « ${x.n} » ajouté dans ${cr_catName(catId)}.`);
   }catch(e){ cr_say('Ajout impossible : ' + cr_errTxt(e), false); }
