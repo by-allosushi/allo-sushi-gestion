@@ -1758,8 +1758,31 @@ function ss_setD(v){ if(ck_okDate(v)){ SS.adate = v; ss_render(); } }
 function ss_dd(n){ SS.adate = ck_addDays(SS.date, n); ss_render(); }
 const ss_pill = (e, u)=>e === null || e === undefined ? '<div class="ss-res rs-i"><span>Écart</span><span>non déclaré</span></div>' : `<div class="ss-res ${Math.abs(e) < 0.5 ? 'rs-o' : e < 0 ? 'rs-w' : 'rs-i'}"><span>Écart</span><span>${Math.abs(e) < 0.5 ? '0 ' + (u || 'g') : (e > 0 ? '+ ' : '− ') + ss_fg(Math.abs(e), u)}</span></div>`;
 const ss_kv = (a, b, f)=>`<div class="ss-kv ${f ? 'f' : ''}"><span>${a}</span><span>${b}</span></div>`;
+/* ---------- écarts en dinars (administrateur seulement) ----------
+   Une question : « Combien me coûtent les écarts aujourd'hui ? » — écart (déclaré − théorique, en g) × prix d'achat de l'ingrédient
+   (js/prix.js : moyenne des achats Dépenses des 30 derniers jours). Les produits en pièces et la farce de nem ne sont pas valorisés. */
+const SS_DA_ING = { wok:'Escalope', hac:'Escalope', crispy:'Escalope', vh:'Viande hachée', gamB:'Crevette gamba', gamD:'Crevette gamba', crevB:'Crevette L2', crevD:'Crevette L2', crevC:'Crevette L2', salF:'Saumon', salN:'Saumon' };
+function ss_admDA(R){
+  if(!(session && session.isAdmin) || typeof px_load !== 'function') return '';
+  if(typeof px_achats === 'undefined' || !px_achats){ px_load(()=>{ if(typeof ss_render === 'function') ss_render(); }); return ''; }
+  const L = []; let tot = 0;
+  ['Wok', 'Sushi'].forEach(P=>SS_REL[P].forEach(d=>{
+    const ing = SS_DA_ING[d[0]]; if(!ing || d[3] !== 'g') return;
+    let v; try{ v = d[2](R); }catch(e){ return; }
+    if(!v || v.de === null || v.de === undefined || isNaN(v.de) || isNaN(v.th)) return;
+    const ec = Math.round(Number(v.de) - Number(v.th)); if(!ec) return;
+    const pg = px_parGramme(ing); L.push({ lab:d[1], ec, da:pg === null ? null : ec * pg }); if(pg !== null) tot += ec * pg;
+  }));
+  const fm = (x)=>(x < 0 ? '− ' : '+ ') + Math.round(Math.abs(x)).toLocaleString('fr-FR') + ' DA';
+  let h = `<div class="ss-card"><div class="ss-sh"><b>Combien me coûtent les écarts aujourd’hui ?</b></div>`;
+  if(!L.length) h += `<div class="ss-note" style="margin:4px 0">Aucun écart chiffrable pour l’instant (pesées non déclarées ou écarts à 0).</div>`;
+  L.forEach(x=>{ h += ss_kv(esc(x.lab) + ' · ' + (x.ec < 0 ? '− ' : '+ ') + ss_fg(Math.abs(x.ec)), x.da === null ? '<span style="color:var(--ss-mu)">pas de prix</span>' : `<b style="color:${x.da < 0 ? 'var(--ss-aT)' : 'var(--ss-gT)'}">${fm(x.da)}</b>`); });
+  if(L.length) h += ss_kv('<b>Total</b>', `<b style="color:${tot < 0 ? 'var(--ss-aT)' : 'var(--ss-gT)'}">${fm(tot)}</b>`, 1);
+  return h + `<div class="ss-note" style="margin:6px 0 0">Prix : moyenne des achats Dépenses des 30 derniers jours. Visible seulement par l’administrateur.</div></div>`;
+}
 function ss_admJour(R){
   const c = R.cut, w = R.wok, hc = R.hac, nm = R.nem, gy = R.gyo, su = R.sushi; let h = ''; ss_relPrep(R);
+  h += ss_admDA(R);
   if(R.autoRec && R.autoRec.n > 0) h += `<div class="ss-ban wa">${R.autoRec.n} réception(s) d’aide comptée(s) automatiquement (${ss_fg(R.autoRec.g)}, heure de l’aide), pas encore confirmée(s) par le cuisinier.</div>`;
   if(R.noSales) h += '<div class="ss-ban wa">Aucune vente Resto Pro pour ce jour : les ventes comptent pour 0.</div>';
   const CT = ss_admCtl(R); h += CT.top;
