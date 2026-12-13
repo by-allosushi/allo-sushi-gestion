@@ -1197,7 +1197,13 @@ function ss_finHtml(P, tpl, nn){
 function ss_resNow(){ const o = ck_ob['ss_res']; return o ? ck_deepMerge(JSON.parse(JSON.stringify(SS.res || {})), o.data) : (SS.res || {}); }
 const ss_salName = ()=>String(ss_cfgNow().salName || 'saumon').trim().toLowerCase() || 'saumon';
 const ss_crevName = ()=>String(ss_cfgNow().crevName || 'crevette').trim().toLowerCase() || 'crevette';
-function ss_buyCrev(list, nm0){ const nm = nm0 || ss_crevName(), out = []; (list || []).forEach(m=>{ if(m.type !== 'Achat') return; const a = String(m.articleNom || '').trim().toLowerCase(); if(!a || a.indexOf(nm) < 0) return; const q = Math.round(ss_n(m.quantite) * (stk_unitF(m.unite) || 1)); if(q > 0) out.push({ id:String(m._id || (m.date + '_' + a + '_' + q)), q, n:m.articleNom, d:m.date }); }); return out; }
+/* Liste d'ingrédients unique (13/12/2026) : chaque produit de la cuisine est relié à UN ingrédient de la liste de Dépenses.
+   Si le réglage est exactement le nom d'un ingrédient de Dépenses → seul cet ingrédient compte (fini « Crevette gamba » compté comme crevette).
+   Sinon (ancien réglage « mot cherché ») → ancien fonctionnement : le nom de l'achat contient le mot. */
+const ss_lc = (x)=>String(x || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function ss_isIng(nm){ const k = ss_lc(nm); return !!k && (ck_ingsRaw || []).some(i=>i && ss_lc(i.n) === k); }
+function ss_nmMatch(article, nm){ const a = ss_lc(article), k = ss_lc(nm); if(!a || !k) return false; return ss_isIng(nm) ? a === k : a.indexOf(k) >= 0; }
+function ss_buyCrev(list, nm0){ const nm = nm0 || ss_crevName(), out = []; (list || []).forEach(m=>{ if(m.type !== 'Achat') return; const a = String(m.articleNom || '').trim().toLowerCase(); if(!a || !ss_nmMatch(a, nm)) return; const q = Math.round(ss_n(m.quantite) * (stk_unitF(m.unite) || 1)); if(q > 0) out.push({ id:String(m._id || (m.date + '_' + a + '_' + q)), q, n:m.articleNom, d:m.date }); }); return out; }
 const ss_resEvs = (res, a)=>Object.keys((res || {}).ev || {}).map(id=>Object.assign({ id }, res.ev[id])).filter(e=>e && !e.del && (e.a || 'c') === (a || 'c'));
 const ss_outQ = (e)=>e.qv !== undefined && e.qv !== null ? ss_n(e.qv) : ss_n(e.q);
 function ss_resSolde(res, a){ let t = 0; ss_resEvs(res, a).forEach(e=>{ if(e.t === 'in') t += ss_n(e.q); else if(e.t === 'out') t -= ss_outQ(e); }); const dp = a === 's' || a === 'g' || a === 'n' ? {} : ((res || {}).dp || {}); Object.keys(dp).forEach(k=>{ if(dp[k] && dp[k].on) t += ss_n(dp[k].q); }); return Math.round(t); }
@@ -1366,7 +1372,7 @@ function ss_setGamName(v){ ck_write('ss_cfg', { gamName:String(v || '').trim() }
 function ss_gaBuys(){
   const nm = ss_gamName(), bv = ss_mgbNow().v || {}, seen = {}, out = [];
   (SS.buy || []).concat(SS.prevBuys || []).forEach(m=>{
-    if(m.type !== 'Achat' || !m._id || seen[m._id]) return; const a = String(m.articleNom || '').trim().toLowerCase(); if(!a || a.indexOf(nm) < 0 || String(m.date || '') < SS_GA_FROM) return; seen[m._id] = 1;
+    if(m.type !== 'Achat' || !m._id || seen[m._id]) return; const a = String(m.articleNom || '').trim().toLowerCase(); if(!a || !ss_nmMatch(a, nm) || String(m.date || '') < SS_GA_FROM) return; seen[m._id] = 1;
     const q = Math.round(ss_n(m.quantite) * (stk_unitF(m.unite) || 1)); if(!(q > 0)) return; const v = bv[m._id] || {};
     out.push({ id:m._id, x:{ id:'gam', n:'Gamba' }, d:m.date || '', hm:/^\d{1,2}:\d{2}/.test(String(m.heure || '')) ? String(m.heure).slice(0, 5).padStart(5, '0') : '', ts:ss_mgT(m.date, m.heure, '23:59'), q, f:String(m.fournisseur || ''), n:m.articleNom, st:v.ok === true ? 'ok' : v.ok === false ? 'no' : 'wait', v });
   });
@@ -1462,7 +1468,7 @@ const ss_vhName = ()=>ss_nrm(ss_cfgNow().vhName || 'viande hachée') || 'viande 
 function ss_vhBuys(list){
   const nm = ss_vhName(), bv = ss_mgbNow().v || {}, seen = {}, out = [];
   (list || (SS.buy || []).concat(SS.prevBuys || [])).forEach(m=>{
-    if(!m || m.type !== 'Achat' || !m._id || seen[m._id]) return; const a = ss_nrm(m.articleNom); if(!a || a.indexOf(nm) < 0 || String(m.date || '') < SS_VH_FROM) return; seen[m._id] = 1;
+    if(!m || m.type !== 'Achat' || !m._id || seen[m._id]) return; const a = ss_nrm(m.articleNom); if(!a || !ss_nmMatch(a, nm) || String(m.date || '') < SS_VH_FROM) return; seen[m._id] = 1;
     const q = Math.round(ss_n(m.quantite) * (stk_unitF(m.unite) || 1)); if(!(q > 0)) return; const v = bv[m._id] || {};
     out.push({ id:m._id, x:{ id:'vh', n:'Viande hachée' }, d:m.date || '', hm:/^\d{1,2}:\d{2}/.test(String(m.heure || '')) ? String(m.heure).slice(0, 5).padStart(5, '0') : '', ts:ss_mgT(m.date, m.heure, '23:59'), q, f:String(m.fournisseur || ''), n:m.articleNom, st:v.ok === true ? 'ok' : v.ok === false ? 'no' : 'wait', v });
   });
@@ -1514,7 +1520,7 @@ const ss_avName = ()=>String(ss_cfgNow().avoName || 'avocat').trim().toLowerCase
 function ss_avBuys(){
   const nm = ss_avName(), bv = ss_mgbNow().v || {}, seen = {}, out = [];
   (SS.buy || []).concat(SS.prevBuys || []).forEach(m=>{
-    if(m.type !== 'Achat' || !m._id || seen[m._id]) return; const a = String(m.articleNom || '').trim().toLowerCase(); if(!a || a.indexOf(nm) < 0 || String(m.date || '') < SS_AV_FROM) return; seen[m._id] = 1;
+    if(m.type !== 'Achat' || !m._id || seen[m._id]) return; const a = String(m.articleNom || '').trim().toLowerCase(); if(!a || !ss_nmMatch(a, nm) || String(m.date || '') < SS_AV_FROM) return; seen[m._id] = 1;
     const q = Math.round(ss_n(m.quantite) * (stk_unitF(m.unite) || 1)); if(!(q > 0)) return; const v = bv[m._id] || {};
     out.push({ id:m._id, x:{ id:'avo', n:'Avocat' }, d:m.date || '', hm:/^\d{1,2}:\d{2}/.test(String(m.heure || '')) ? String(m.heure).slice(0, 5).padStart(5, '0') : '', ts:ss_mgT(m.date, m.heure, '23:59'), q, f:String(m.fournisseur || ''), n:m.articleNom, st:v.ok === true ? 'ok' : v.ok === false ? 'no' : 'wait', v });
   });
@@ -1761,13 +1767,18 @@ const ss_kv = (a, b, f)=>`<div class="ss-kv ${f ? 'f' : ''}"><span>${a}</span><s
 /* ---------- écarts en dinars (administrateur seulement) ----------
    Une question : « Combien me coûtent les écarts aujourd'hui ? » — écart (déclaré − théorique, en g) × prix d'achat de l'ingrédient
    (js/prix.js : moyenne des achats Dépenses des 30 derniers jours). Les produits en pièces et la farce de nem ne sont pas valorisés. */
-const SS_DA_ING = { wok:'Escalope', hac:'Escalope', crispy:'Escalope', vh:'Viande hachée', gamB:'Crevette gamba', gamD:'Crevette gamba', crevB:'Crevette L2', crevD:'Crevette L2', crevC:'Crevette L2', salF:'Saumon', salN:'Saumon' };
+/* ingrédient de Dépenses de chaque écart : lu dans le réglage « Quel ingrédient de Dépenses correspond… » (liste d'ingrédients unique) */
+function ss_daIng(id){
+  const C = ss_cfgNow(), pou = (typeof ss_escName === 'function' && ss_escName()) || 'Escalope';
+  const m = { wok:pou, hac:pou, crispy:pou, vh:C.vhName || 'Viande hachée', gamB:C.gamName || 'Crevette gamba', gamD:C.gamName || 'Crevette gamba', crevB:C.crevName || 'Crevette L2', crevD:C.crevName || 'Crevette L2', crevC:C.crevName || 'Crevette L2', salF:C.salName || 'Saumon', salN:C.salName || 'Saumon' };
+  return m[id] || null;
+}
 function ss_admDA(R){
   if(!(session && session.isAdmin) || typeof px_load !== 'function') return '';
   if(typeof px_achats === 'undefined' || !px_achats){ px_load(()=>{ if(typeof ss_render === 'function') ss_render(); }); return ''; }
   const L = []; let tot = 0;
   ['Wok', 'Sushi'].forEach(P=>SS_REL[P].forEach(d=>{
-    const ing = SS_DA_ING[d[0]]; if(!ing || d[3] !== 'g') return;
+    const ing = ss_daIng(d[0]); if(!ing || d[3] !== 'g') return;
     let v; try{ v = d[2](R); }catch(e){ return; }
     if(!v || v.de === null || v.de === undefined || isNaN(v.de) || isNaN(v.th)) return;
     const ec = Math.round(Number(v.de) - Number(v.th)); if(!ec) return;
@@ -1957,11 +1968,33 @@ function ss_admAcc(){
   }
   return h + '</div>';
 }
+/* Réglage « Quel ingrédient de Dépenses correspond à chaque produit de la cuisine ? » : choix dans la liste de Dépenses, rien à taper */
+const SS_ING_MAP = [
+  { k:'crevName', lab:'Crevette L2', def:'crevette', set:'ss_setCrevName' },
+  { k:'gamName', lab:'Gamba', def:'gamba', set:'ss_setGamName' },
+  { k:'salName', lab:'Saumon', def:'saumon', set:'ss_setSalName' },
+  { k:'vhName', lab:'Viande hachée', def:'viande hachée', set:'ss_setIngMap' },
+  { k:'avoName', lab:'Avocat', def:'avocat', set:'ss_setIngMap' },
+];
+function ss_setIngMap(k, v){ if(!SS_ING_MAP.some(x=>x.k === k)) return; ck_write('ss_cfg', { [k]:String(v || '').trim() }); SS.dirty = true; }
+function ss_admIngMap(){
+  const ings = (ck_ingsRaw || []).filter(i=>i && i.n && !i.off).map(i=>String(i.n));
+  const row = (x, i)=>{
+    const cur = String(ss_cfgNow()[x.k] || x.def), ok = ss_isIng(cur), sel = ok ? ings.find(n=>ss_lc(n) === ss_lc(cur)) : '';
+    const call = x.set === 'ss_setIngMap' ? `ss_setIngMap('${x.k}', this.value)` : `${x.set}(this.value)`;
+    return `<div class="ss-kv f" style="align-items:center;${i ? 'border-top:1px solid var(--ss-ln2)' : ''}"><span>${esc(x.lab)}</span><select class="ss-inp" style="max-width:55%" onchange="${call}">`
+      + (ok ? '' : `<option value="${esc(cur)}" selected>— à choisir (ancien réglage : « ${esc(cur)} ») —</option>`)
+      + ings.map(n=>`<option value="${esc(n)}" ${n === sel ? 'selected' : ''}>${esc(n)}</option>`).join('') + `</select></div>`
+      + (ok ? '' : `<div class="ss-note" style="margin:2px 0 6px;color:var(--ss-aT)">Tant qu'aucun ingrédient n'est choisi, tous les achats dont le nom contient « ${esc(cur)} » sont comptés.</div>`);
+  };
+  const pou = (typeof ss_escName === 'function' && ss_escName()) || '';
+  return `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Quel ingrédient de Dépenses correspond à chaque produit de la cuisine ?</b></div>`
+    + `<div class="ss-note" style="margin:0 0 8px">Choix dans la liste des ingrédients de Dépenses : aucun nom à taper. Poulet (découpe) : ${pou ? '« ' + esc(pou) + ' »' : 'non défini'} (réglage de la cuisine).</div>`
+    + SS_ING_MAP.map(row).join('') + `</div>`;
+}
 function ss_admReg(){
   let h = ss_admAcc();
-  h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Crevette dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().crevName || 'crevette')}" onblur="ss_setCrevName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont comptés comme crevette.</div></div>`;
-  h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Gamba dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().gamName || 'gamba')}" onblur="ss_setGamName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont à valider par le cuisinier Chaud, en Réception.</div></div>`;
-  h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Saumon dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().salName || 'saumon')}" onblur="ss_setSalName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont comptés comme saumon.</div></div>`;
+  h += ss_admIngMap();
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#8FC8FF"></span><b>Début du service du jour</b></div><span class="ss-lab">Avant cette heure (0 à 10), les saisies comptent pour la veille</span><input class="ss-inp" inputmode="numeric" value="${esc(String(ss_cut()))}" onblur="ss_setCut(this.value)"></div>`;
   h += ss_admGram() + ss_admGramSel() + ss_admMgBoissonAdd() + ss_admMgCfg() + ss_admIvCfg() + ss_admRelFix() + ss_ver();
   return h;
