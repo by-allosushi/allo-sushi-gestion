@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta name="robots" content="noindex, nofollow">
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Allo Sushi — Gestion</title>
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Allo Sushi" />
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=20261212-salaires2">
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+
+<!-- ===================== ECRAN DE CONNEXION ===================== -->
+<div id="login-screen">
+  <div class="login-box">
+    <div class="brand display">ALLO SUSHI</div>
+    <div class="sub" id="login-sub">Connexion à l'espace de gestion</div>
+    <div class="error" id="login-error"></div>
+    <form id="login-form" onsubmit="return false;">
+      <div class="field">
+        <label>Nom d'utilisateur</label>
+        <input type="text" id="login-username" autocomplete="username" placeholder="ex: lila">
+      </div>
+      <div class="field">
+        <label id="login-password-label">Mot de passe</label>
+        <input type="password" id="login-password" autocomplete="current-password" placeholder="••••••••">
+      </div>
+      <div class="field" id="login-confirm-wrap" style="display:none;">
+        <label>Confirmer le nouveau mot de passe</label>
+        <input type="password" id="login-password-confirm" autocomplete="new-password" placeholder="••••••••">
+      </div>
+      <button class="btn" id="login-submit-btn" onclick="handleAuthSubmit()">Se connecter</button>
+    </form>
+    <div class="hint" id="login-hint"></div>
+  </div>
+</div>
+
+<!-- ===================== APPLICATION ===================== -->
+<div id="app-shell" style="display:none;">
+<header class="top">
+  <div>
+    <div class="title display">ALLO SUSHI</div>
+    <div class="date mono" id="today-label"></div>
+    <div class="mono" id="sync-label" style="font-size:10.5px;color:#9CA3AF;margin-top:3px;">Connexion…</div>
+  </div>
+  <div class="user-chip">
+    <div class="who" id="user-who"></div>
+    <button onclick="handleLogout()">Déconnexion</button>
+  </div>
+</header>
+
+<nav class="module-tabs" id="module-tabs"></nav>
+
+<div id="module-home" class="module active">
+  <main style="max-width:760px;margin:0 auto;padding:18px 16px 40px;">
+    <h2 class="section" style="margin-top:4px;">Rubriques</h2>
+    <div class="home-grid" id="home-grid"></div>
+  </main>
+</div>
+
+<div id="module-caisse" class="module">
+  <nav class="tabs" id="caisse-tabs"></nav>
+  <main id="caisse-main"></main>
+</div>
+
+<div id="module-depenses" class="module">
+  <nav class="tabs" id="depenses-tabs"></nav>
+  <main id="depenses-main"></main>
+</div>
+
+<div id="module-pointage" class="module">
+  <nav class="tabs" id="pointage-tabs"></nav>
+  <main id="pointage-main" style="max-width:760px;margin:0 auto;padding:18px 16px 50px;">
+    <div class="ticket" id="pt-head">
+      <div class="section-label">Période affichée <span class="pt-muted" style="text-transform:none;font-weight:400;letter-spacing:0;">— s’applique à tous les onglets</span></div>
+      <div class="grid grid-2">
+        <div class="field"><label>Du</label><input type="date" id="pt-from" onchange="pt_periodInput()"></div>
+        <div class="field"><label>Au</label><input type="date" id="pt-to" onchange="pt_periodInput()"></div>
+      </div>
+      <div class="pt-muted" id="pt-period-status" style="margin-top:8px;"></div>
+      <label class="pt-chk"><input type="checkbox" id="pt-showclosed" onchange="pt_toggleShowClosed(this.checked)"> Afficher aussi les jours clôturés dans les listes <span class="pt-muted" id="pt-closed-hint"></span></label>
+    </div>
+    <div id="pt-body"></div>
+  </main>
+</div>
+
+<div id="module-sopstock" class="module">
+  <main style="max-width:1000px;margin:0 auto;padding:12px 10px 50px;">
+    <div id="ss-root" class="ss"></div>
+  </main>
+</div>
+<div id="module-restopro" class="module">
+  <main style="max-width:760px;margin:0 auto;padding:18px 16px 50px;">
+    <div class="ticket">
+      <div class="section-label">Période</div>
+      <div class="grid grid-2">
+        <div class="field"><label>Du</label><input type="date" id="rp-from" onchange="rp_dateInput()"></div>
+        <div class="field"><label>Au</label><input type="date" id="rp-to" onchange="rp_dateInput()"></div>
+      </div>
+      <div class="filter-row" id="rp-presets" style="margin-top:12px;margin-bottom:0;"></div>
+      <div id="rp-sync"></div>
+    </div>
+    <div id="rp-body"></div>
+  </main>
+</div>
+
+<div id="module-dettes" class="module">
+  <main style="max-width:760px;margin:0 auto;padding:18px 16px 50px;">
+    <div id="dt-body"></div>
+  </main>
+</div>
+<div id="module-users" class="module">
+  <main style="max-width:760px;margin:0 auto;padding:18px 16px 40px;">
+    <h2 class="section" style="margin-top:4px;">Nouvel utilisateur</h2>
+    <div class="ticket">
+      <div class="grid grid-2" style="margin-bottom:10px;">
+        <div class="field">
+          <label>Nom d'utilisateur</label>
+          <input type="text" id="nu-username" placeholder="ex: karim">
+        </div>
+        <div class="field">
+          <label>Mot de passe temporaire</label>
+          <input type="text" id="nu-password" autocomplete="off" placeholder="vide = créé automatiquement">
+        </div>
+      </div>
+      <div class="perm-row">
+        <span>Administrateur (accès total + gestion des utilisateurs)</span>
+        <label class="switch"><input type="checkbox" id="nu-admin" onchange="uu_toggleAdminFields()"><span class="slider"></span></label>
+      </div>
+      <div id="nu-perm-detail">
+        <div class="perm-row"><span>Accès Caisse</span><label class="switch"><input type="checkbox" id="nu-perm-caisse"><span class="slider"></span></label></div>
+        <div class="perm-row"><span>↳ Caisse : accès limité (début de caisse, sorties, retenu)</span><label class="switch"><input type="checkbox" id="nu-perm-caisselim"><span class="slider"></span></label></div>
+        <div class="perm-row"><span>Accès Dépenses</span><label class="switch"><input type="checkbox" id="nu-perm-depenses"><span class="slider"></span></label></div>
+        <div class="perm-row"><span>↳ Dépenses : saisie du solde réel</span><label class="switch"><input type="checkbox" id="nu-perm-solde-reel" checked><span class="slider"></span></label></div>
+        <div class="perm-row"><span>↳ Dépenses : vérification / écart</span><label class="switch"><input type="checkbox" id="nu-perm-verification" checked><span class="slider"></span></label></div>
+        <div class="perm-row"><span>Accès Pointage</span><label class="switch"><input type="checkbox" id="nu-perm-pointage"><span class="slider"></span></label></div>
+        <div class="perm-row"><span>Accès Ma fiche de paie</span><label class="switch"><input type="checkbox" id="nu-perm-paie"><span class="slider"></span></label></div>
+        <div style="padding:2px 0 8px;"><div style="font-size:12px;color:var(--ink-muted);">Employé correspondant (pointage) — nécessaire pour « Ma fiche de paie »</div><select id="nu-emp" class="pa-emp"><option value="">— Aucun employé —</option></select></div>
+      </div>
+      <button class="btn moss" style="margin-top:14px;" onclick="uu_createUser()">➕ Créer l'utilisateur</button>
+    </div>
+
+    <h2 class="section">Utilisateurs existants</h2>
+    <div id="users-list"></div>
+  </main>
+</div>
+
+<div id="module-paie" class="module">
+  <main style="max-width:900px;margin:0 auto;padding:18px 16px 40px;">
+    <div id="pa-body"></div>
+  </main>
+</div>
+
+<footer class="foot">Données synchronisées en temps réel entre tous les appareils connectés à cette app.</footer>
+</div><!-- /app-shell -->
+
+<script>
+const APP_VERSION = '20261212-salaires2';   // à changer à chaque mise en ligne (même valeur dans les ?v= ci-dessous)
+</script>
+<script src="js/env-test.js?v=20261212-salaires2"></script>
+<script src="js/socle.js?v=20261212-salaires2"></script>
+<script src="js/connexion.js?v=20261212-salaires2"></script>
+<script src="js/caisse.js?v=20261212-salaires2"></script>
+<script src="js/pointage-paie.js?v=20261212-salaires2"></script>
+<script src="js/fiche-paie.js?v=20261212-salaires2"></script>
+<script src="js/carnet.js?v=20261212-salaires2"></script>
+<script src="js/restopro.js?v=20261212-salaires2"></script>
+<script src="js/depenses.js?v=20261212-salaires2"></script>
+<script src="js/cuisine-stock.js?v=20261212-salaires2"></script>
+<script>
+/* démarrage : vérifie la connexion puis ouvre l'application */
+initAuth();
+</script>
+</body>
+</html>
