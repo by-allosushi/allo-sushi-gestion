@@ -20,6 +20,12 @@ service cloud.firestore {
     function isAdmin() {
       return active() && get(/databases/$(database)/documents/app_users/$(myUserId())).data.isAdmin == true;
     }
+    // droit Caisse complet ou limité (« saisie du soir »)
+    function caisse() { return hasPerm('caisse') || hasPerm('caisseLim'); }
+    // responsable SOP Stock (niveau « Admin » donné dans SOP Stock › accès)
+    function sopAdmin() {
+      return get(/databases/$(database)/documents/mise_en_place/ss_cfg).data.get('acc', {}).get(myEmp(), {}).get('lv', '') == 'admin';
+    }
 
     // Version de l'adresse de connexion : lue avant la connexion, ne contient que des noms d'utilisateur
     match /auth_index/{userId} {
@@ -35,7 +41,8 @@ service cloud.firestore {
 
     // Utilisateurs et autorisations
     match /app_users/{userId} {
-      allow read: if active();
+      // chacun lit sa propre fiche ; la liste complète : administrateur et responsable SOP Stock (écran des accès)
+      allow read: if active() && (myUserId() == userId || isAdmin() || sopAdmin());
       allow create, delete: if isAdmin();
       // l'utilisateur peut seulement indiquer qu'il a remplacé son mot de passe temporaire
       allow update: if isAdmin()
@@ -43,12 +50,15 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChange', 'mdpChangeLe']));
     }
 
-    // Ventes et stock Resto Pro : application (comptes activés) et programme du PC (compte synchro)
+    // Ventes et stock Resto Pro : écrites par le programme du PC (compte synchro) ;
+    // lues par CA Resto Pro, la Caisse (chiffre du jour) et SOP Stock (ventes du jour)
     match /restopro_jours/{docId} {
-      allow read, write: if active() || isSync();
+      allow read: if isSync() || (active() && (isAdmin() || hasPerm('restopro') || caisse() || hasPerm('sopstock')));
+      allow write: if isSync() || isAdmin();
     }
+    // Demande de mise à jour et état de la synchro : CA Resto Pro et programme du PC
     match /restopro_meta/{docId} {
-      allow read, write: if active() || isSync();
+      allow read, write: if isSync() || (active() && (isAdmin() || hasPerm('restopro')));
     }
 
     // Fiches de paie publiées : l'admin écrit ; chacun ne lit que SA fiche (et ceux qui ont le droit Pointage)
@@ -68,7 +78,7 @@ service cloud.firestore {
 
     // Caisse : comptes ayant le droit Caisse (complet ou limité)
     match /caisse_sessions/{docId} {
-      allow read, write: if active() && (isAdmin() || hasPerm('caisse') || hasPerm('caisseLim'));
+      allow read, write: if active() && (isAdmin() || caisse());
     }
     // Pointage (heures, avances, prêts, clôtures) : droit Pointage, ou Dépenses (le gérant y saisit les avances)
     match /pointage_entries/{docId} {
@@ -80,9 +90,10 @@ service cloud.firestore {
     match /pointage_clotures/{docId} {
       allow read, write: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
     }
-    // Liste des employés : lue aussi par la cuisine (noms) ; modifiée seulement par Pointage / Dépenses
+    // Liste des employés (noms, postes, réglages du pointage — sans salaires) : lue aussi par SOP Stock (noms) ;
+    // modifiée seulement par Pointage / Dépenses
     match /pointage_config/{docId} {
-      allow read: if active();
+      allow read: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses') || hasPerm('sopstock'));
       allow write: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
     }
     // Salaires des employés (taux, mode de paie, transport, primes, congé) : séparés des noms, que la cuisine lit
@@ -111,12 +122,20 @@ service cloud.firestore {
       allow write: if active();
     }
 
-    // Données partagées entre rubriques (mouvements de dépenses, réglages, mise en place, ventes…) : comptes activés
-    match /{col}/{docId} {
-      allow read, write: if active() && !(col in ['app_users', 'roles', 'auth_index', 'paie_fiches', 'paie_vues', 'dettes_perso', 'caisse_sessions', 'pointage_entries', 'pointage_events', 'pointage_clotures', 'pointage_config', 'pointage_salaires', 'depenses_journal', 'depenses_verifications', 'depenses_clotures', 'depenses_pointages', 'depenses_archives', 'diag_lectures']);
+    // Mouvements de dépenses : Dépenses ; la Caisse y envoie ses retraits ; SOP Stock lit les achats du jour
+    match /depenses_mouvements/{docId} {
+      allow read: if active() && (isAdmin() || hasPerm('depenses') || caisse() || hasPerm('sopstock'));
+      allow write: if active() && (isAdmin() || hasPerm('depenses') || caisse());
     }
-    match /{col}/{docId}/{rest=**} {
-      allow read, write: if active() && !(col in ['app_users', 'roles', 'auth_index', 'paie_fiches', 'paie_vues', 'dettes_perso', 'caisse_sessions', 'pointage_entries', 'pointage_events', 'pointage_clotures', 'pointage_config', 'pointage_salaires', 'depenses_journal', 'depenses_verifications', 'depenses_clotures', 'depenses_pointages', 'depenses_archives', 'diag_lectures']);
+    // Réglages de Dépenses (boutons, ingrédients, livreurs) : SOP Stock lit la liste des ingrédients
+    match /depenses_config/{docId} {
+      allow read: if active() && (isAdmin() || hasPerm('depenses') || hasPerm('sopstock'));
+      allow write: if active() && (isAdmin() || hasPerm('depenses'));
     }
+    // SOP Stock cuisine (saisies des cuisiniers, stock, inventaire, réglages) : droit SOP Stock
+    match /mise_en_place/{docId} {
+      allow read, write: if active() && (isAdmin() || hasPerm('sopstock'));
+    }
+    // Toute autre collection : interdite (aucune règle ne l'autorise)
   }
 }
