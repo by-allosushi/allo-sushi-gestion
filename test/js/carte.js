@@ -192,6 +192,12 @@ function cr_start(){
     CR.un.push(cr_cfgCol.doc('reglages').onSnapshot(s=>{ CR.regl = s.exists ? (s.data() || {}) : {}; CR.reglOk = true; cr_render(); }, e=>{ console.warn('Ma carte — réglages :', e); CR.reglOk = true; cr_render(); }));
   }
   if(cr_isAdm() && !CR.rp && !CR.rpLoading && !CR.rpErr) cr_loadRp();   // assistant : une seule lecture à l'ouverture
+  if(cr_isAdm() && !CR.coutStarted){
+    CR.coutStarted = true;
+    if(typeof px_load === 'function') px_load(()=>cr_render());
+    CR.un.push(db.collection('depenses_config').doc('boutons').onSnapshot(s=>{ const d = s.exists ? (s.data() || {}) : {}; CR.ings = (Array.isArray(d.ingredients) ? d.ingredients : []).filter(i=>i && i.n && !i.off); cr_render(); }, e=>console.warn('Ma carte — ingrédients :', e)));
+    CR.un.push(cr_cfgCol.doc('preparations').onSnapshot(s=>{ const d = s.exists ? (s.data() || {}) : {}; CR.preps = Array.isArray(d.liste) ? d.liste : []; cr_render(); }, e=>console.warn('Ma carte — préparations :', e)));
+  }
   cr_render();
 }
 
@@ -473,7 +479,7 @@ function cr_render(){
   const keep = {};
   if(CR.open && CR.keepFor === CR.open) body.querySelectorAll('[id^="crf-"]').forEach(el=>{ keep[el.id] = el.type === 'checkbox' ? el.checked : el.value; });
   body.innerHTML = CR.open ? cr_blockFiche(cr_platById(CR.open))
-    : cr_tabs() + (CR.view === 'verif' && cr_isAdm() ? cr_blockVerif() : cr_blockPlats() + (cr_isAdm() ? cr_blockReprise() : ''));
+    : cr_tabs() + (CR.view === 'verif' && cr_isAdm() ? cr_blockVerif() : CR.view === 'prep' && cr_isAdm() ? cr_blockPreps() : cr_blockPlats() + (cr_isAdm() ? cr_blockReprise() : ''));
   Object.keys(keep).forEach(id=>{ const el = document.getElementById(id); if(el){ if(el.type === 'checkbox') el.checked = keep[id]; else el.value = keep[id]; } });
   CR.keepFor = CR.open;
 }
@@ -491,7 +497,7 @@ function cr_verif(){
       if(pu > 0 && Number(p.prix) > 0 && Math.round(pu) !== Math.round(Number(p.prix))) prix.push({ p, pu, n:r.c.n });
     });
     const vendus = rows.reduce((t, r)=>t + (r.c && !r.c.sansVente ? Number(r.c.q) || 0 : 0), 0);
-    if(vendus > 0 && !p.fiche && sansFicheCats.indexOf(p.cat) < 0 && p.type !== 'boisson') fiches.push({ p, q:vendus });
+    if(vendus > 0 && !cr_recLines(p).length && sansFicheCats.indexOf(p.cat) < 0 && p.type !== 'boisson') fiches.push({ p, q:vendus });
     if(p.surQR !== false){
       const m = [];
       if(!(Number(p.prix) > 0)) m.push('prix');
@@ -504,14 +510,15 @@ function cr_verif(){
   });
   const noms = cr_pending().filter(x=>!x.sansVente);
   fiches.sort((a, b)=>b.q - a.q);
-  return { prix, noms, fiches, qr, n:prix.length + noms.length + fiches.length + qr.length };
+  return { prix, noms, fiches, qr, n:prix.length + noms.length + fiches.length + qr.length + cr_sansPrix().length };
 }
 function cr_setView(v){ CR.view = v; CR.msg = ''; cr_render(); try{ window.scrollTo(0, 0); }catch(e){} }
 function cr_tabs(){
   if(!cr_isAdm()) return '';
   const v = cr_verif(), n = v ? v.n : 0, on = CR.view === 'verif';
-  return `<div class="cr-tabs"><button type="button" class="${on ? '' : 'on'}" onclick="cr_setView('carte')">Ma carte</button>
-    <button type="button" class="${on ? 'on' : ''}${n ? ' warn' : ' fine'}" onclick="cr_setView('verif')">${n || !v ? 'À vérifier' + (v ? ' · ' + n : '') : '✓ Rien à vérifier'}</button></div>`;
+  return `<div class="cr-tabs"><button type="button" class="${on || CR.view === 'prep' ? '' : 'on'}" onclick="cr_setView('carte')">Ma carte</button>
+    <button type="button" class="${on ? 'on' : ''}${n ? ' warn' : ' fine'}" onclick="cr_setView('verif')">${n || !v ? 'À vérifier' + (v ? ' · ' + n : '') : '✓ Rien à vérifier'}</button>
+    <button type="button" class="${CR.view === 'prep' ? 'on' : ''}" onclick="cr_setView('prep')">Préparations</button></div>`;
 }
 /* « Relier » depuis À vérifier : retour à la carte, sur le nom dans l'assistant */
 function cr_gotoCand(k){
@@ -542,12 +549,18 @@ function cr_blockVerif(){
         `<button type="button" class="cv-btn" data-k="${esc(x.k)}" onclick="cr_gotoCand(this.dataset.k)">Relier</button>`); }).join('')
     : ok('Tous les noms vendus sont reliés');
 
-  h += q('3. Quels plats vendus n’ont pas de fiche technique ?');
+  h += q('3. Quels plats vendus n’ont pas de recette (coût inconnu) ?');
   if(v.fiches.length){
     const l = vo.fiches ? v.fiches : v.fiches.slice(0, 5);
-    h += l.map(o=>row(esc(cr_fullName(o.p)), `${fmt(o.q)} ventes · coût inconnu`, `<span class="cv-tag">SOP Stock</span>`)).join('');
+    h += l.map(o=>row(esc(cr_fullName(o.p)), `${fmt(o.q)} ventes · coût inconnu`, `<button type="button" class="cv-btn" data-p="${esc(o.p.id)}" onclick="cr_openPlat(this.dataset.p)">Ouvrir</button>`)).join('');
     if(v.fiches.length > 5) h += more('fiches', v.fiches.length - 5);
-  } else h += ok('Tous les plats vendus ont une fiche technique');
+  } else h += ok('Tous les plats vendus ont une recette');
+  /* ingrédients des recettes sans prix d'achat */
+  const sp = cr_sansPrix();
+  if(sp.length){
+    h += q('5. Quels ingrédients n’ont pas de prix d’achat ?');
+    h += row(`${sp.length} ingrédient${sp.length > 1 ? 's' : ''}`, esc(sp.join(', ')) + ' — à enregistrer dans Dépenses lors du prochain achat');
+  }
 
   h += q('4. Que manque-t-il pour le menu QR ?');
   if(v.qr.length){
@@ -563,10 +576,154 @@ function cr_blockVerif(){
   return h + '</div>';
 }
 
+/* ==================== Lot 5 : coût d'un plat (recette × prix d'achat de Dépenses) — administrateur ====================
+   carte_plats/{id}.recette = { l:[{ ing:<nom Dépenses> | prep:<id préparation>, q:<grammes>, est:true si estimé (à peser) }], majLe, majPar }
+   carte_config/preparations = { liste:[{ id, nom, rend:<grammes obtenus>, l:[{ ing, q }] }] } (riz vinaigré, sauces, farces…)
+   Prix au gramme : achats Dépenses (px_parGramme : moyenne 30 jours, sinon dernier achat 90 jours ; un liquide en ml compte comme des grammes). */
+const cr_recLines = (p)=>(p && p.recette && Array.isArray(p.recette.l)) ? p.recette.l.filter(l=>l && (l.ing || l.prep)) : [];
+const cr_prepById = (id)=>(CR.preps || []).find(x=>x && x.id === id);
+function cr_pxG(nom){
+  if(typeof px_parGramme !== 'function') return null;
+  const g = px_parGramme(nom); if(g) return g;
+  if(typeof px_achats === 'undefined' || !px_achats) return null;   // liquides : 1 ml ≈ 1 g
+  const k = px_norm(nom), M = px_achats.filter(m=>px_norm(m.articleNom) === k && px_unit(m.unite)[0] === 'v');
+  if(!M.length) return null;
+  const d30 = px_day(30), R = M.filter(m=>m.date >= d30), S = R.length ? R : [M.sort((a, b)=>String(a.date).localeCompare(String(b.date)))[M.length - 1]];
+  let q = 0, mt = 0; S.forEach(m=>{ q += Number(m.quantite) * px_unit(m.unite)[1]; mt += Number(m.montant); });
+  return q > 0 ? mt / q : null;
+}
+/* Coût d'une liste de lignes : { total, manque:[noms sans prix], est:true si une ligne est estimée } */
+function cr_cout(lines, depth){
+  const r = { total:0, manque:[], est:false, det:[] };
+  if((depth || 0) > 3) return r;
+  lines.forEach(l=>{
+    const q = Number(l.q) || 0; let pg = null, nom = l.ing || '';
+    if(l.prep){ const pr = cr_prepById(l.prep); nom = pr ? pr.nom : '?'; const c = pr ? cr_prepCout(pr, (depth || 0) + 1) : null;
+      if(c && c.pg !== null){ pg = c.pg; c.manque.forEach(m=>{ if(r.manque.indexOf(m) < 0) r.manque.push(m); }); } else if(pr) cr_prepCout(pr, 1).manque.forEach(m=>{ if(r.manque.indexOf(m) < 0) r.manque.push(m); }); }
+    else pg = cr_pxG(l.ing);
+    if(pg === null){ if(!l.prep && r.manque.indexOf(nom) < 0) r.manque.push(nom); }
+    else r.total += q * pg;
+    if(l.est) r.est = true;
+    r.det.push({ l, nom, q, da:pg === null ? null : q * pg });
+  });
+  return r;
+}
+/* Préparation : coût au gramme = coût des ingrédients / grammes obtenus (null si un prix manque ou rendement inconnu) */
+function cr_prepCout(pr, depth){
+  const c = cr_cout((pr.l || []).filter(l=>l && l.ing), depth), rend = Number(pr.rend) || 0;
+  return { pg:(rend > 0 && !c.manque.length) ? c.total / rend : null, total:c.total, manque:c.manque };
+}
+function cr_sansPrix(){
+  const o = [];
+  if(typeof px_achats === 'undefined' || !px_achats) return o;
+  CR.plats.forEach(p=>cr_cout(cr_recLines(p)).manque.forEach(m=>{ if(o.indexOf(m) < 0) o.push(m); }));
+  return o.sort((a, b)=>a.localeCompare(b, 'fr'));
+}
+const cr_ingNames = ()=>(CR.ings || []).map(i=>String(i.n)).sort((a, b)=>a.localeCompare(b, 'fr'));
+const cr_fcCol = (fc)=>fc <= 30 ? 'var(--moss)' : fc <= 35 ? 'var(--amber)' : 'var(--rust)';
+
+/* éditeur (plat ou préparation) : CR.recEdit = { kind:'plat'|'prep', id, l:[...], nom, rend } */
+function cr_recStart(kind, id){
+  if(kind === 'plat'){ const p = cr_platById(id); CR.recEdit = { kind, id, l:JSON.parse(JSON.stringify(cr_recLines(p))) }; }
+  else { const pr = cr_prepById(id) || { id:'', nom:'', rend:'', l:[] }; CR.recEdit = { kind, id:pr.id, nom:pr.nom, rend:pr.rend, l:JSON.parse(JSON.stringify(pr.l || [])) }; }
+  if(!CR.recEdit.l.length) CR.recEdit.l.push({ ing:'', q:'' });
+  CR.msg = ''; cr_render();
+}
+function cr_recRead(){
+  const E = CR.recEdit; if(!E) return;
+  E.l.forEach((l, i)=>{
+    const sel = document.getElementById('cre-s-' + i), q = document.getElementById('cre-q-' + i);
+    if(sel){ const v = sel.value; if(v.indexOf('prep:') === 0){ l.prep = v.slice(5); delete l.ing; } else { l.ing = v; delete l.prep; } }
+    if(q){ const nv = String(q.value).replace(',', '.'); if(String(l.q) !== nv) delete l.est; l.q = nv; }
+  });
+  const n = document.getElementById('cre-nom'), r = document.getElementById('cre-rend');
+  if(n) E.nom = n.value; if(r) E.rend = r.value;
+}
+function cr_recAdd(){ cr_recRead(); CR.recEdit.l.push({ ing:'', q:'' }); cr_render(); }
+function cr_recDel(i){ cr_recRead(); CR.recEdit.l.splice(Number(i), 1); cr_render(); }
+function cr_recCancel(){ CR.recEdit = null; cr_render(); }
+function cr_recPeser(i){ cr_recRead(); delete CR.recEdit.l[Number(i)].est; cr_render(); }
+async function cr_recSave(){
+  if(!cr_isAdm() || CR.busy || !CR.recEdit) return;
+  cr_recRead();
+  const E = CR.recEdit, l = E.l.filter(x=>(x.ing || x.prep) && Number(x.q) > 0).map(x=>Object.assign({ q:Math.round(Number(x.q) * 10) / 10 }, x.ing ? { ing:x.ing } : { prep:x.prep }, x.est ? { est:true } : {}));
+  const now = new Date().toISOString();
+  CR.busy = true; cr_render();
+  try{
+    if(E.kind === 'plat'){
+      await cr_platsCol.doc(E.id).update({ recette:{ l, majLe:now, majPar:session.username }, majLe:now, majPar:session.username });
+      cr_say('✅ Recette enregistrée.');
+    } else {
+      const nom = cr_clean(E.nom), rend = Math.round(Number(String(E.rend).replace(',', '.')) || 0);
+      if(!nom || !(rend > 0)){ cr_say('Donne un nom à la préparation et ce qu’elle rend (en grammes).', false); CR.busy = false; cr_render(); return; }
+      const liste = (CR.preps || []).map(x=>Object.assign({}, x));
+      const id = E.id || cr_slug(nom, new Set(liste.map(x=>x.id))).replace(/^p_/, 'prep_');
+      const it = { id, nom, rend, l:l.filter(x=>x.ing) };
+      const i = liste.findIndex(x=>x.id === id); if(i >= 0) liste[i] = it; else liste.push(it);
+      await cr_cfgCol.doc('preparations').set({ liste, majLe:now, majPar:session.username }, { merge:true });
+      cr_say(`✅ Préparation « ${nom} » enregistrée.`);
+    }
+    CR.recEdit = null;
+  }catch(e){ cr_say('Enregistrement impossible : ' + cr_errTxt(e), false); }
+  CR.busy = false; cr_render();
+}
+function cr_recEditor(withPreps){
+  const E = CR.recEdit, ings = cr_ingNames(), dis = CR.busy ? 'disabled' : '';
+  const opts = (l)=>`<option value="">— ingrédient —</option>` + ings.map(n=>`<option value="${esc(n)}" ${l.ing === n ? 'selected' : ''}>${esc(n)}</option>`).join('') +
+    (withPreps && (CR.preps || []).length ? `<optgroup label="Préparations">${CR.preps.map(pr=>`<option value="prep:${esc(pr.id)}" ${l.prep === pr.id ? 'selected' : ''}>${esc(pr.nom)}</option>`).join('')}</optgroup>` : '') +
+    (l.ing && ings.indexOf(l.ing) < 0 ? `<option value="${esc(l.ing)}" selected>${esc(l.ing)} (absent de Dépenses)</option>` : '');
+  let h = E.l.map((l, i)=>`<div class="cre-row"><select id="cre-s-${i}">${opts(l)}</select>
+      <input id="cre-q-${i}" inputmode="decimal" value="${esc(l.q)}" placeholder="g"><span class="cre-u">g</span>
+      ${l.est ? `<button type="button" class="cre-est" onclick="cr_recPeser(${i})" title="Touche quand le grammage a été pesé">estimé</button>` : ''}
+      <button type="button" class="btn ghost small" onclick="cr_recDel(${i})" aria-label="Retirer">✕</button></div>`).join('');
+  h += `<div class="crf-btns" style="border:none;margin-top:6px;padding-top:0;"><button type="button" class="btn ghost small" onclick="cr_recAdd()">+ ingrédient</button></div>
+    <div class="stat-label" style="font-size:12px;">Un ingrédient manque ? Ajoute-le d’abord dans Dépenses › Réglages › Ingrédients (même nom que sur les achats).</div>
+    <div class="crf-btns"><button type="button" class="btn moss" onclick="cr_recSave()" ${dis}>Enregistrer la recette</button><button type="button" class="btn ghost" onclick="cr_recCancel()">Annuler</button></div>`;
+  return h;
+}
+
+/* Fiche d'un plat › « 6. Combien me coûte ce plat ? » */
+function cr_blockCout(p){
+  const fmt = (n)=>Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
+  let h = `<div class="crf-q">6. Combien me coûte ce plat ?</div>`;
+  if(CR.recEdit && CR.recEdit.kind === 'plat' && CR.recEdit.id === p.id) return h + cr_recEditor(true);
+  const L = cr_recLines(p);
+  if(!L.length) return h + `<div class="stat-label" style="font-size:13px;">Pas encore de recette : le coût de ce plat est inconnu.</div>
+    <div class="crf-btns" style="border:none;padding-top:0;"><button type="button" class="btn ghost" data-p="${esc(p.id)}" onclick="cr_recStart('plat', this.dataset.p)">Écrire la recette</button></div>`;
+  if(typeof px_achats === 'undefined' || !px_achats) h += `<div class="stat-label" style="font-size:12px;">Lecture des prix d’achat…</div>`;
+  const c = cr_cout(L);
+  h += `<table class="cre-t">` + c.det.map(d=>`<tr><td>${esc(d.nom)}${d.l.prep ? ' <small class="stat-label">préparation</small>' : ''}${d.l.est ? ' <small style="color:var(--amber);">estimé</small>' : ''}</td>
+    <td class="r stat-label">${cr_qty(d.q)} g</td><td class="r">${d.da === null ? '<span style="color:var(--amber);">prix ?</span>' : fmt(d.da) + ' DA'}</td></tr>`).join('') + `</table>`;
+  const prix = Number(p.prix) || 0, fc = prix > 0 ? c.total / prix * 100 : 0;
+  h += `<div class="cre-kpi"><div><small>Coût du plat${c.manque.length ? ' (incomplet)' : ''}</small><b>${fmt(c.total)} DA</b></div>
+    <div><small>Food cost</small><b style="color:${prix > 0 ? cr_fcCol(fc) : 'inherit'};">${prix > 0 ? Math.round(fc) + ' %' : '—'}</b></div></div>
+    <div class="stat-label" style="font-size:13px;margin-top:8px;">Marge brute : ${fmt(prix - c.total)} DA par plat${c.manque.length ? ' · ' + c.manque.length + ' prix manquant' + (c.manque.length > 1 ? 's' : '') : ''}${c.est ? ' · grammages estimés à peser' : ''}</div>
+    <div class="crf-btns" style="border:none;padding-top:0;"><button type="button" class="btn ghost" data-p="${esc(p.id)}" onclick="cr_recStart('plat', this.dataset.p)">Modifier la recette</button></div>`;
+  return h;
+}
+
+/* Onglet « Préparations » : riz vinaigré, sauces, farces… */
+function cr_blockPreps(){
+  const fmt = (n)=>(Math.round((Number(n) || 0) * 100) / 100).toLocaleString('fr-FR');
+  let h = `<div class="ticket cr-card cr-verif"><div class="cv-q" style="padding-top:2px;">Combien me coûte chaque préparation maison ?</div>`;
+  if(CR.msg) h += `<div class="cr-msg ${CR.msgOk ? 'ok' : 'bad'}">${esc(CR.msg)}</div>`;
+  const E = CR.recEdit && CR.recEdit.kind === 'prep' ? CR.recEdit : null;
+  (CR.preps || []).forEach(pr=>{
+    if(E && E.id === pr.id) return;
+    const c = cr_prepCout(pr, 0);
+    h += `<div class="cv-row"><div class="cv-main"><div class="cv-nm">${esc(pr.nom)}</div><div class="cv-sub">${(pr.l || []).map(l=>esc(l.ing) + ' ' + cr_qty(l.q) + ' g').join(' · ')} → rend ${cr_qty(pr.rend)} g · ${c.pg !== null ? fmt(c.pg * 1000) + ' DA le kg' : '<span style="color:var(--amber);">prix ? (' + esc(c.manque.join(', ')) + ')</span>'}</div></div>
+      <button type="button" class="cv-btn" data-id="${esc(pr.id)}" onclick="cr_recStart('prep', this.dataset.id)">Modifier</button></div>`;
+  });
+  if(E) h += `<div class="cv-row" style="display:block;"><input id="cre-nom" placeholder="Nom (ex. Riz vinaigré)" value="${esc(E.nom || '')}">
+      ${cr_recEditor(false).replace('<div class="crf-btns"><button type="button" class="btn moss"', `<div class="cre-row"><span style="flex:1;">Ça rend combien au total ?</span><input id="cre-rend" inputmode="numeric" value="${esc(E.rend || '')}" placeholder="g" style="width:90px;"><span class="cre-u">g</span></div><div class="crf-btns"><button type="button" class="btn moss"`)}</div>`;
+  else h += `<div class="crf-btns" style="border:none;"><button type="button" class="btn ghost" onclick="cr_recStart('prep', '')">+ Nouvelle préparation</button></div>`;
+  return h + '</div>';
+}
+
 /* ==================== Lot 3 : fiche d'un plat ==================== */
 const cr_canEdit = ()=>cr_isAdm() || !!(session && session.permissions && session.permissions.carte);
 const cr_isEpuise = (p)=>!!(p && p.epuise && p.epuiseLe === todayISO());   // « épuisé aujourd'hui » : redevient disponible le lendemain
-function cr_openPlat(id){ CR.open = id; CR.keepFor = ''; CR.confirmArch = false; CR.msg = ''; cr_render(); try{ window.scrollTo(0, 0); }catch(e){} }
+function cr_openPlat(id){ CR.open = id; CR.keepFor = ''; CR.recEdit = null; CR.confirmArch = false; CR.msg = ''; cr_render(); try{ window.scrollTo(0, 0); }catch(e){} }
 function cr_closePlat(){ const id = CR.open; CR.open = ''; cr_render(); try{ const el = document.querySelector('[data-row="' + id + '"]'); if(el) el.scrollIntoView({ block:'center' }); }catch(e){} }
 const cr_val = (id)=>{ const el = document.getElementById(id); return el ? el.value : ''; };
 
@@ -646,6 +803,7 @@ function cr_blockFiche(p){
       ? (seulTxt ? 'Seul : ' + seulTxt : '<span class="stat-label">Jamais vendu seul</span>') + (boxTxt ? `<br><span class="stat-label">Box : ${boxTxt}</span>` : '')
       : '<span class="stat-label">Aucun nom Resto Pro relié.</span>'}</div>
     <div class="stat-label" style="font-size:12px;">Pour changer ces liens : touche « 🔗 » dans la liste des plats.</div>`;
+  if(cr_isAdm()) h += cr_blockCout(p);
   if(ed){
     h += `<div class="crf-btns"><button type="button" class="btn moss" onclick="cr_savePlat()" ${dis}>Enregistrer</button>
       <button type="button" class="btn ghost" onclick="cr_toggleEpuise()" ${dis}>${ep ? 'Remettre disponible' : 'Épuisé aujourd’hui'}</button>
