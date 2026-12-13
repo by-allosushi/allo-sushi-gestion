@@ -610,7 +610,7 @@ function cr_cout(lines, depth){
 }
 /* Préparation : coût au gramme = coût des ingrédients / grammes obtenus (null si un prix manque ou rendement inconnu) */
 function cr_prepCout(pr, depth){
-  const c = cr_cout((pr.l || []).filter(l=>l && l.ing), depth), rend = Number(pr.rend) || 0;
+  const c = cr_cout((pr.l || []).filter(l=>l && (l.ing || (l.prep && l.prep !== pr.id))), depth), rend = Number(pr.rend) || 0;
   return { pg:(rend > 0 && !c.manque.length) ? c.total / rend : null, total:c.total, manque:c.manque };
 }
 function cr_sansPrix(){
@@ -640,13 +640,14 @@ function cr_recRead(){
   if(n) E.nom = n.value; if(r) E.rend = r.value;
 }
 function cr_recAdd(){ cr_recRead(); CR.recEdit.l.push({ ing:'', q:'' }); cr_render(); }
+function cr_recStartAdd(kind, id){ cr_recStart(kind, id); if(CR.recEdit.l.some(l=>l.ing || l.prep)) CR.recEdit.l.push({ ing:'', q:'' }); cr_render(); }
 function cr_recDel(i){ cr_recRead(); CR.recEdit.l.splice(Number(i), 1); cr_render(); }
 function cr_recCancel(){ CR.recEdit = null; cr_render(); }
 function cr_recPeser(i){ cr_recRead(); delete CR.recEdit.l[Number(i)].est; cr_render(); }
 async function cr_recSave(){
   if(!cr_isAdm() || CR.busy || !CR.recEdit) return;
   cr_recRead();
-  const E = CR.recEdit, l = E.l.filter(x=>(x.ing || x.prep) && Number(x.q) > 0).map(x=>Object.assign({ q:Math.round(Number(x.q) * 10) / 10 }, x.ing ? { ing:x.ing } : { prep:x.prep }, x.est ? { est:true } : {}));
+  const E = CR.recEdit, l = E.l.filter(x=>(x.ing || x.prep) && Number(x.q) > 0).map(x=>Object.assign({ q:Math.round(Number(x.q) * 10) / 10 }, x.ing ? { ing:x.ing } : { prep:x.prep }, x.est ? { est:true } : {}, x.sop ? { sop:x.sop } : {}));
   const now = new Date().toISOString();
   CR.busy = true; cr_render();
   try{
@@ -658,7 +659,7 @@ async function cr_recSave(){
       if(!nom || !(rend > 0)){ cr_say('Donne un nom à la préparation et ce qu’elle rend (en grammes).', false); CR.busy = false; cr_render(); return; }
       const liste = (CR.preps || []).map(x=>Object.assign({}, x));
       const id = E.id || cr_slug(nom, new Set(liste.map(x=>x.id))).replace(/^p_/, 'prep_');
-      const it = { id, nom, rend, l:l.filter(x=>x.ing) };
+      const it = { id, nom, rend, l:l.filter(x=>x.ing || (x.prep && x.prep !== id)) };
       const i = liste.findIndex(x=>x.id === id); if(i >= 0) liste[i] = it; else liste.push(it);
       await cr_cfgCol.doc('preparations').set({ liste, majLe:now, majPar:session.username }, { merge:true });
       cr_say(`✅ Préparation « ${nom} » enregistrée.`);
@@ -682,41 +683,52 @@ function cr_recEditor(withPreps){
   return h;
 }
 
+/* Tableau des lignes d'une recette (plat ou préparation) */
+function cr_coutTable(c){
+  const fmt = (n)=>Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
+  return `<table class="cre-t">` + c.det.map(d=>`<tr><td>${esc(d.nom)}${d.l.prep ? ' <small>préparation</small>' : d.l.sop ? ' <small>SOP Stock</small>' : ''}</td>
+    <td class="r g">${d.l.est ? '≈ ' : ''}${cr_qty(d.q)} g</td><td class="r">${d.da === null ? '<span style="color:var(--amber);">prix ?</span>' : fmt(d.da) + ' DA'}</td></tr>`).join('') + `</table>`;
+}
 /* Fiche d'un plat › « 6. Combien me coûte ce plat ? » */
 function cr_blockCout(p){
   const fmt = (n)=>Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
-  let h = `<div class="crf-q">6. Combien me coûte ce plat ?</div>`;
-  if(CR.recEdit && CR.recEdit.kind === 'plat' && CR.recEdit.id === p.id) return h + cr_recEditor(true);
-  const L = cr_recLines(p);
-  if(!L.length) return h + `<div class="stat-label" style="font-size:13px;">Pas encore de recette : le coût de ce plat est inconnu.</div>
-    <div class="crf-btns" style="border:none;padding-top:0;"><button type="button" class="btn ghost" data-p="${esc(p.id)}" onclick="cr_recStart('plat', this.dataset.p)">Écrire la recette</button></div>`;
-  if(typeof px_achats === 'undefined' || !px_achats) h += `<div class="stat-label" style="font-size:12px;">Lecture des prix d’achat…</div>`;
-  const c = cr_cout(L);
-  h += `<table class="cre-t">` + c.det.map(d=>`<tr><td>${esc(d.nom)}${d.l.prep ? ' <small class="stat-label">préparation</small>' : ''}${d.l.est ? ' <small style="color:var(--amber);">estimé</small>' : ''}</td>
-    <td class="r stat-label">${cr_qty(d.q)} g</td><td class="r">${d.da === null ? '<span style="color:var(--amber);">prix ?</span>' : fmt(d.da) + ' DA'}</td></tr>`).join('') + `</table>`;
-  const prix = Number(p.prix) || 0, fc = prix > 0 ? c.total / prix * 100 : 0;
-  h += `<div class="cre-kpi"><div><small>Coût du plat${c.manque.length ? ' (incomplet)' : ''}</small><b>${fmt(c.total)} DA</b></div>
-    <div><small>Food cost${c.manque.length ? ' (au moins)' : ''}</small><b style="color:${prix > 0 && !c.manque.length ? cr_fcCol(fc) : 'var(--ink-muted)'};">${prix > 0 ? (c.manque.length ? '≥ ' : '') + Math.round(fc) + ' %' : '—'}</b></div></div>
-    <div class="stat-label" style="font-size:13px;margin-top:8px;">Marge brute : ${fmt(prix - c.total)} DA par plat${c.manque.length ? ' · ' + c.manque.length + ' prix manquant' + (c.manque.length > 1 ? 's' : '') : ''}${c.est ? ' · grammages estimés à peser' : ''}</div>
-    <div class="crf-btns" style="border:none;padding-top:0;"><button type="button" class="btn ghost" data-p="${esc(p.id)}" onclick="cr_recStart('plat', this.dataset.p)">Modifier la recette</button></div>`;
-  return h;
+  const cat = cr_catList().find(c=>c.id === p.cat) || {}, prix = Number(p.prix) || 0;
+  let h = `<div class="cre-box"><div class="cre-head">${esc(p.nom)}${Number(cat.pieces) > 0 ? ' · ' + cr_qty(cat.pieces) + ' pièces' : ''}${prix > 0 ? ' · vendu ' + fmt(prix) + ' DA' : ''}</div>
+    <div class="cre-q">6. Combien me coûte ce plat ?</div>`;
+  if(CR.recEdit && CR.recEdit.kind === 'plat' && CR.recEdit.id === p.id) return h + cr_recEditor(true) + '</div>';
+  const L = cr_recLines(p), btns = `<div class="cre-btns"><button type="button" class="cre-b wide" data-p="${esc(p.id)}" onclick="cr_recStart('plat', this.dataset.p)">${L.length ? 'Modifier la recette' : 'Écrire la recette'}</button>
+    <button type="button" class="cre-b" data-p="${esc(p.id)}" onclick="cr_recStartAdd('plat', this.dataset.p)">+ ingrédient</button></div>`;
+  if(!L.length) return h + `<div class="cre-note">Pas encore de recette : le coût de ce plat est inconnu.</div>` + btns + '</div>';
+  const c = cr_cout(L), fc = prix > 0 ? c.total / prix * 100 : 0, inc = c.manque.length > 0;
+  h += cr_coutTable(c);
+  h += `<div class="cre-kpi"><div><small>Coût du plat</small><b>${inc ? '≥ ' : ''}${fmt(c.total)} DA</b></div>
+    <div><small>Food cost</small><b style="color:${prix > 0 && !inc ? cr_fcCol(fc) : 'var(--ink-muted)'};">${prix > 0 ? (inc ? '≥ ' : '') + Math.round(fc) + ' %' : '—'}</b></div></div>
+    <div class="cre-note">Marge brute : ${inc ? '≤ ' : ''}${fmt(prix - c.total)} DA par plat${inc ? ' · ' + c.manque.length + ' prix manquant' + (c.manque.length > 1 ? 's' : '') : ''}${c.est ? ' · ≈ grammage estimé, à peser' : ''}</div>`;
+  if(typeof px_achats === 'undefined' || !px_achats) h += `<div class="cre-note">Lecture des prix d’achat…</div>`;
+  return h + btns + '</div>';
 }
 
 /* Onglet « Préparations » : riz vinaigré, sauces, farces… */
 function cr_blockPreps(){
-  const fmt = (n)=>(Math.round((Number(n) || 0) * 100) / 100).toLocaleString('fr-FR');
-  let h = `<div class="ticket cr-card cr-verif"><div class="cv-q" style="padding-top:2px;">Combien me coûte chaque préparation maison ?</div>`;
+  const fmt = (n)=>Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
+  let h = `<div class="ticket cr-card cr-verif"><div class="cv-q" style="padding-top:2px;">Combien me coûte chaque sous-préparation ?</div>`;
   if(CR.msg) h += `<div class="cr-msg ${CR.msgOk ? 'ok' : 'bad'}">${esc(CR.msg)}</div>`;
-  const E = CR.recEdit && CR.recEdit.kind === 'prep' ? CR.recEdit : null;
-  (CR.preps || []).forEach(pr=>{
+  const E = CR.recEdit && CR.recEdit.kind === 'prep' ? CR.recEdit : null, vo = CR.vOpen || {};
+  const usage = (id)=>CR.plats.filter(p=>cr_recLines(p).some(l=>l.prep === id)).length + (CR.preps || []).filter(x=>(x.l || []).some(l=>l.prep === id)).length;
+  (CR.preps || []).slice().sort((a, b)=>String(a.nom).localeCompare(String(b.nom), 'fr')).forEach(pr=>{
     if(E && E.id === pr.id) return;
-    const c = cr_prepCout(pr, 0);
-    h += `<div class="cv-row"><div class="cv-main"><div class="cv-nm">${esc(pr.nom)}</div><div class="cv-sub">${(pr.l || []).map(l=>esc(l.ing) + ' ' + cr_qty(l.q) + ' g').join(' · ')} → rend ${cr_qty(pr.rend)} g · ${c.pg !== null ? fmt(c.pg * 1000) + ' DA le kg' : '<span style="color:var(--amber);">prix ? (' + esc(c.manque.join(', ')) + ')</span>'}</div></div>
-      <button type="button" class="cv-btn" data-id="${esc(pr.id)}" onclick="cr_recStart('prep', this.dataset.id)">Modifier</button></div>`;
+    const c = cr_prepCout(pr, 0), det = cr_cout((pr.l || []).filter(l=>l && (l.ing || l.prep)), 0), open = !!vo['prep_' + pr.id], u = usage(pr.id);
+    const est = (pr.l || []).some(l=>l.est);
+    h += `<div class="cv-row cv-tap" data-k="${esc('prep_' + pr.id)}" onclick="cr_toggleVerif(this.dataset.k)"><div class="cv-main"><div class="cv-nm">${esc(pr.nom)}</div>
+      <div class="cv-sub">${cr_qty(pr.rend)} g obtenus · utilisée dans ${u} recette${u > 1 ? 's' : ''}${est ? ' · ≈ estimée' : ''}</div></div>
+      <span class="cv-tag" style="text-align:right;">${c.pg !== null ? '<b style="color:var(--ink);font-size:15px;">' + fmt(c.pg * 1000) + ' DA</b><br>le kg' : '<span style="color:var(--amber);">prix ?</span>'}</span></div>`;
+    if(open) h += `<div class="cre-box" style="margin:0 0 12px;">` + cr_coutTable(det) +
+      `<div class="cre-note">Total ${det.manque.length ? '≥ ' : ''}${fmt(det.total)} DA pour ${cr_qty(pr.rend)} g${det.manque.length ? ' · prix manquants : ' + esc(det.manque.join(', ')) : ''}</div>
+      <div class="cre-btns"><button type="button" class="cre-b wide" data-id="${esc(pr.id)}" onclick="cr_recStart('prep', this.dataset.id)">Modifier la fiche</button></div></div>`;
   });
-  if(E) h += `<div class="cv-row" style="display:block;"><input id="cre-nom" placeholder="Nom (ex. Riz vinaigré)" value="${esc(E.nom || '')}">
-      ${cr_recEditor(false).replace('<div class="crf-btns"><button type="button" class="btn moss"', `<div class="cre-row"><span style="flex:1;">Ça rend combien au total ?</span><input id="cre-rend" inputmode="numeric" value="${esc(E.rend || '')}" placeholder="g" style="width:90px;"><span class="cre-u">g</span></div><div class="crf-btns"><button type="button" class="btn moss"`)}</div>`;
-  else h += `<div class="crf-btns" style="border:none;"><button type="button" class="btn ghost" onclick="cr_recStart('prep', '')">+ Nouvelle préparation</button></div>`;
+  if(E) h += `<div class="cre-box"><input id="cre-nom" placeholder="Nom (ex. Sauce nem)" value="${esc(E.nom || '')}">
+      ${cr_recEditor(true).replace('<div class="crf-btns"><button type="button" class="btn moss"', `<div class="cre-row"><span style="flex:1;">Ça donne combien au total ?</span><input id="cre-rend" inputmode="numeric" value="${esc(E.rend || '')}" placeholder="g" style="width:90px;"><span class="cre-u">g</span></div><div class="crf-btns"><button type="button" class="btn moss"`)}</div>`;
+  else h += `<div class="cre-btns"><button type="button" class="cre-b wide" onclick="cr_recStart('prep', '')">+ Nouvelle sous-préparation</button></div>`;
   return h + '</div>';
 }
 
