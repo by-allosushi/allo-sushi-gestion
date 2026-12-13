@@ -247,7 +247,7 @@ function cr_compute(days, from, to){
     if(day.lignes) daysDetail++;
     (day.tickets || []).forEach(t=>{
       const when = day.id + ' ' + String(t.h || ''), tkL = [];
-      if(day.id >= d30) CR.tk.push({ d:day.id, l:tkL });
+      if(day.id >= d30) CR.tk.push({ d:day.id, l:tkL, emp:String(t.emp || '') === '1' });   // emp = 1 : ticket « à emporter » dans Resto Pro
       (Array.isArray(t.l) ? t.l : []).forEach(l=>{
         if(l.p && String(l.p) !== String(l.i)) return;          // commentaire attaché à un article, pas un plat
         const k = cr_key(l.n); if(!k || CR.drinks[k]) return;   // boissons retirées
@@ -662,8 +662,7 @@ async function cr_recSave(){
   CR.busy = true; cr_render();
   try{
     if(E.kind === 'kit'){
-      const part = Math.max(0, Math.min(100, Math.round(Number(String(E.part).replace(',', '.')) || 0)));
-      await cr_cfgCol.doc('kit').set({ l, partEmporter:part, majLe:now, majPar:session.username });
+      await cr_cfgCol.doc('kit').set({ l, majLe:now, majPar:session.username });
       cr_say('✅ Kit commande enregistré.');
     } else if(E.kind === 'plat'){
       await cr_platsCol.doc(E.id).update({ recette:{ l, majLe:now, majPar:session.username }, majLe:now, majPar:session.username });
@@ -724,8 +723,8 @@ function cr_blockCout(p){
 }
 
 /* ==================== Kit commande : ce qui part avec chaque commande (sauces, gingembre, wasabi, baguettes, sac) ====================
-   carte_config/kit = { l:[{ ing|prep, q, cond }], partEmporter:<% des commandes à emporter ou en livraison> }
-   Resto Pro ne dit pas si une commande est en salle, à emporter ou en livraison : la condition « emporter » est comptée × partEmporter %. */
+   carte_config/kit = { l:[{ ing|prep, q, cond }] }
+   « à emporter / livraison » = ticket marqué « à emporter » dans Resto Pro (champ emp = 1 envoyé par le PC). */
 const CR_KIT_COND = { toujours:'chaque commande', sushi:'si sushi', nem:'si nems', gyoza:'si gyoza', multi:'si plusieurs plats', cru:'si poisson cru', emporter:'à emporter / livraison' };
 const CR_KIT_TAG = { toujours:'', sushi:'si sushi', nem:'si nems', gyoza:'si gyoza', multi:'si plusieurs plats', cru:'si poisson cru', emporter:'emporter / livraison' };
 function cr_platsDuNom(k){ return CR.plats.filter(p=>cr_rpOf(p).some(x=>cr_key(x) === k)); }
@@ -745,16 +744,16 @@ function cr_tkFlags(t){
 /* Coût du kit sur les 30 derniers jours : { total, nb, moy, min, max, det, manque } */
 function cr_kitCout(){
   const K = CR.kit || {}, L = (Array.isArray(K.l) ? K.l : []).filter(l=>l && (l.ing || l.prep));
-  const c = cr_cout(L), part = (Number(K.partEmporter) || 0) / 100;
+  const c = cr_cout(L);
   const r = { total:0, nb:0, min:null, max:null, det:c.det, manque:c.manque, L };
   if(!CR.tk) return r;
   CR.tk.forEach(t=>{
     const f = cr_tkFlags(t); if(!f.n) return;
     let v = 0;
     c.det.forEach(d=>{ const cd = d.l.cond || 'toujours'; if(d.da === null) return;
-      const ok = cd === 'toujours' || cd === 'emporter' || (cd === 'multi' ? f.n >= 2 : f[cd]);
-      if(ok) v += d.da * (cd === 'emporter' ? part : 1); });
-    r.total += v; r.nb++; r.min = r.min === null ? v : Math.min(r.min, v); r.max = r.max === null ? v : Math.max(r.max, v);
+      const ok = cd === 'toujours' || (cd === 'emporter' ? t.emp : cd === 'multi' ? f.n >= 2 : f[cd]);
+      if(ok) v += d.da; });
+    r.total += v; r.nb++; if(t.emp) r.nbEmp = (r.nbEmp || 0) + 1; r.min = r.min === null ? v : Math.min(r.min, v); r.max = r.max === null ? v : Math.max(r.max, v);
   });
   r.moy = r.nb ? r.total / r.nb : 0;
   return r;
@@ -764,9 +763,7 @@ function cr_blockKit(){
   let h = `<div class="cre-box" style="margin-top:0;"><div class="cre-q" style="padding-top:0;">Combien me coûte ce qui part avec chaque commande ?</div>`;
   if(CR.recEdit && CR.recEdit.kind === 'kit'){
     const E = CR.recEdit;
-    return h + cr_recEditor(true).replace('<div class="crf-btns"><button type="button" class="btn moss"',
-      `<div class="cre-row"><span style="flex:1;">Part des commandes à emporter ou en livraison</span><input id="cre-part" inputmode="numeric" value="${esc(E.part)}" style="width:70px;"><span class="cre-u">%</span></div>
-      <div class="cre-note" style="margin-top:0;">Resto Pro ne le dit pas : mets ton estimation, on aura le vrai chiffre avec la caisse de l’application.</div><div class="crf-btns"><button type="button" class="btn moss"`) + '</div>';
+    return h + cr_recEditor(true) + '</div>';
   }
   const r = cr_kitCout(), K = CR.kit || {};
   if(!r.L.length) return h + `<div class="cre-note">Pas encore de kit : les sauces et accompagnements ne sont pas comptés.</div>
@@ -776,7 +773,7 @@ function cr_blockKit(){
       <td class="r">${d.da === null ? '<span style="color:var(--amber);">prix ?</span>' : fmt(d.da) + ' DA'}</td></tr>`; }).join('') + `</table>`;
   const inc = r.manque.length ? '≥ ' : '';
   h += `<div class="cre-kpi"><div><small>Par commande (moyenne)</small><b>${inc}${fmt(r.moy)} DA</b></div><div><small>30 derniers jours</small><b>${inc}${fmt(r.total)} DA</b></div></div>
-    <div class="cre-note">${fmt(r.nb)} commandes dans Resto Pro · de ${fmt(r.min)} à ${fmt(r.max)} DA selon la commande · à emporter / livraison : ${Number(K.partEmporter) || 0} %${r.manque.length ? ' · ' + r.manque.length + ' prix manquant' + (r.manque.length > 1 ? 's' : '') : ''}</div>
+    <div class="cre-note">${fmt(r.nb)} commandes dans Resto Pro · dont ${fmt(r.nbEmp || 0)} à emporter · de ${fmt(r.min)} à ${fmt(r.max)} DA selon la commande${r.manque.length ? ' · ' + r.manque.length + ' prix manquant' + (r.manque.length > 1 ? 's' : '') : ''}</div>
     <div class="cre-btns"><button type="button" class="cre-b wide" onclick="cr_recStart('kit', 'kit')">Modifier le kit</button><button type="button" class="cre-b" onclick="cr_recStartAdd('kit', 'kit')">+ ingrédient</button></div></div>`;
   return h;
 }
