@@ -61,6 +61,28 @@ function cr_catList(){
   return l.slice().sort((a, b)=>(Number(a.ordre) || 0) - (Number(b.ordre) || 0) || String(a.nom).localeCompare(String(b.nom), 'fr'));
 }
 const cr_catName = (id)=>{ const c = cr_catList().find(x=>x.id === id); return c ? c.nom : ''; };
+/* Découpe un nom Resto Pro en morceaux : « 2 Nem Chicken / 3 Gyoza Chiken » → [{q:2,n:'Nem Chicken'},{q:3,n:'Gyoza Chiken'}]
+   « 3 x Nigiri Sake (box salmon) » → [{q:3, n:'Nigiri Sake', box:'Box Salmon'}].
+   Un morceau est « dans une box » si le nom a plusieurs morceaux (formule) ou une parenthèse « (box …) » / « (formule …) ». */
+function cr_parts(nom){
+  const t = cr_clean(nom);
+  let box = '';
+  const base = t.replace(/\(([^)]*)\)/g, (m, x)=>{ if(/box|formule|menu|plateau/i.test(x)) box = cr_clean(x).replace(/(^|\s)\S/g, c=>c.toUpperCase()); return ' '; });
+  const bits = base.split('/').map(cr_clean).filter(Boolean);
+  const parts = bits.map(b=>{ const m = b.match(/^(\d+(?:[.,]\d+)?)\s*(?:x\s+)?(.+)$/i); return m ? { q:Number(m[1].replace(',', '.')), n:cr_clean(m[2]) } : { q:null, n:b }; });
+  const multi = parts.length > 1;
+  parts.forEach(x=>{ x.box = box || (multi ? 'Formule' : ''); x.role = x.box ? 'box' : 'seul'; });
+  return parts.length ? parts : [{ q:null, n:t, box:'', role:'seul' }];
+}
+/* Détail d'un lien (plat ↔ nom Resto Pro) : enregistré dans p.rpDet, sinon deviné d'après le nom */
+function cr_linkInfo(p, k){
+  const d = (p && Array.isArray(p.rpDet)) ? p.rpDet.find(x=>x && x.k === k) : null;
+  if(d) return { role:d.role === 'box' ? 'box' : 'seul', pcs:Number(d.pcs) > 0 ? Number(d.pcs) : null, box:d.box || (d.role === 'box' ? 'Box' : '') };
+  const c = cr_findCand(cr_key(k)), parts = cr_parts(c ? c.n : k);
+  let part = parts[0];
+  if(parts.length > 1 && p){ let bs = -1; const pw = cr_words(cr_fullName(p)); parts.forEach(x=>{ const sc = cr_simWords(cr_words(x.n), pw); if(sc > bs){ bs = sc; part = x; } }); }
+  return { role:part.role, pcs:part.q, box:part.box };
+}
 const cr_rpOf = (p)=>(p && Array.isArray(p.rp)) ? p.rp.filter(k=>cr_key(k)) : [];
 
 /* Nom complet d'un plat : « Uramaki Philadelphia » (catégorie + nom), sauf si le nom contient déjà
@@ -125,16 +147,22 @@ function cr_bestMatch(nomRp){
   return best;
 }
 /* Proposition mémorisée (recalculée quand la carte change) */
-function cr_bm(x){
-  if(CR.bm[x.k] === undefined) CR.bm[x.k] = cr_bestMatch(x.n);
-  return CR.bm[x.k];
+function cr_bm(x, i){
+  const id = x.k + '#' + (i || 0);
+  if(CR.bm[id] === undefined){ const pt = cr_parts(x.n)[i || 0]; CR.bm[id] = pt ? cr_bestMatch(pt.n) : ''; }
+  return CR.bm[id];
 }
 /* Plat choisi dans « Relier à… » : choix de l'administrateur, sinon la proposition */
-function cr_selLink(x){
-  const v = CR.linkSel[x.k];
+function cr_selLink(x, i){
+  const v = CR.linkSel[x.k + '#' + (i || 0)];
   if(v !== undefined) return CR.plats.some(p=>p.id === v) ? v : '';
-  return cr_bm(x);
+  return cr_bm(x, i);
 }
+/* Liens prévus pour un nom Resto Pro : un par morceau → [{ i, part, id }] ; complet si chaque morceau a un plat */
+function cr_plan(x){
+  return cr_parts(x.n).map((part, i)=>({ i, part, id:cr_selLink(x, i) }));
+}
+const cr_planOk = (pl)=>pl.length && pl.every(o=>o.id && cr_platById(o.id));
 /* Identifiant stable d'un plat à partir de son nom (ex. « California saumon » → p_california_saumon) */
 function cr_slug(nom, taken){
   let s = String(nom || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
@@ -299,22 +327,28 @@ function cr_say(txt, ok){ CR.msg = txt; CR.msgOk = ok !== false; }
 
 /* ---------- actions de l'assistant ---------- */
 function cr_setCat(k, v){ CR.catSel[k] = v; cr_render(); }
-function cr_setLink(k, v){ CR.linkSel[k] = v; CR.confirmAll = false; cr_render(); }
+function cr_setLink(id, v){ CR.linkSel[id] = v; CR.confirmAll = false; cr_render(); }
+/* Changements à écrire sur un plat pour y relier des noms Resto Pro : liste [{k, part}] */
+function cr_linkUpd(p, items, now){
+  const det = (Array.isArray(p.rpDet) ? p.rpDet : []).filter(d=>d && !items.some(o=>o.k === d.k));
+  items.forEach(o=>det.push({ k:o.k, role:o.part.role, pcs:Number(o.part.q) > 0 ? Number(o.part.q) : null, box:o.part.box || '' }));
+  const upd = { rp:firebase.firestore.FieldValue.arrayUnion(...items.map(o=>o.k)), rpDet:det, majLe:now, majPar:session.username };
+  const fk = items.find(o=>o.part.role === 'seul' && cr_hasFiche(o.k));
+  if(!p.fiche && fk) upd.fiche = fk.k;   // le plat reprend la fiche technique SOP Stock du nom vendu seul
+  return upd;
+}
 const cr_platById = (id)=>CR.plats.find(p=>p.id === id);
 
 /* « Relier » : ajoute le nom Resto Pro (clé) à la liste rp du plat choisi */
 async function cr_link(k){
   if(!cr_isAdm() || CR.busy) return;
   const x = cr_findCand(k); if(!x) return;
-  const p = cr_platById(cr_selLink(x));
-  if(!p){ cr_say(`Choisis d’abord le plat auquel relier « ${x.n} ».`, false); cr_render(); return; }
+  const pl = cr_plan(x);
+  if(!cr_planOk(pl)){ cr_say(`Choisis d’abord le plat de ${pl.length > 1 ? 'chaque morceau de' : ''} « ${x.n} ».`, false); cr_render(); return; }
   CR.busy = true; CR.msg = ''; cr_render();
   try{
-    const upd = { rp:firebase.firestore.FieldValue.arrayUnion(k), majLe:new Date().toISOString(), majPar:session.username };
-    if(!p.fiche && cr_hasFiche(k)) upd.fiche = k;   // le plat reprend la fiche technique SOP Stock du nom Resto Pro
-    await cr_platsCol.doc(p.id).update(upd);
-    delete CR.linkSel[k];
-    cr_say(`🔗 « ${x.n} » relié à « ${cr_fullName(p)} ».`);
+    await cr_writeLinks([{ x, pl }]);
+    cr_say(`🔗 « ${x.n} » relié à ${pl.map(o=>'« ' + cr_fullName(cr_platById(o.id)) + ' »').join(' + ')}.`);
   }catch(e){ cr_say('Liaison impossible : ' + cr_errTxt(e), false); }
   CR.busy = false; cr_render();
 }
@@ -326,10 +360,24 @@ async function cr_unlink(platId, i){
   const v = cr_rpOf(p)[Number(i)]; if(v === undefined) return;
   CR.busy = true; CR.msg = ''; cr_render();
   try{
-    await cr_platsCol.doc(p.id).update({ rp:firebase.firestore.FieldValue.arrayRemove(v), majLe:new Date().toISOString(), majPar:session.username });
+    const det = (Array.isArray(p.rpDet) ? p.rpDet : []).filter(d=>d && d.k !== v);
+    await cr_platsCol.doc(p.id).update({ rp:firebase.firestore.FieldValue.arrayRemove(v), rpDet:det, majLe:new Date().toISOString(), majPar:session.username });
     const c = cr_findCand(cr_key(v));
     cr_say(`« ${c ? c.n : v} » n’est plus relié à « ${cr_fullName(p)} » (il revient dans les propositions).`);
   }catch(e){ cr_say('Impossible de retirer ce nom : ' + cr_errTxt(e), false); }
+  CR.busy = false; cr_render();
+}
+/* « vendu seul » ⇄ « dans une box » pour un lien déjà fait */
+async function cr_toggleRole(platId, i){
+  if(!cr_isAdm() || CR.busy) return;
+  const p = cr_platById(platId); if(!p) return;
+  const k = cr_rpOf(p)[Number(i)]; if(k === undefined) return;
+  const inf = cr_linkInfo(p, k), role = inf.role === 'box' ? 'seul' : 'box';
+  const det = (Array.isArray(p.rpDet) ? p.rpDet : []).filter(d=>d && d.k !== k);
+  det.push({ k, role, pcs:inf.pcs, box:role === 'box' ? (inf.box || 'Box') : '' });
+  CR.busy = true; CR.msg = ''; cr_render();
+  try{ await cr_platsCol.doc(p.id).update({ rpDet:det, majLe:new Date().toISOString(), majPar:session.username }); }
+  catch(e){ cr_say('Changement impossible : ' + cr_errTxt(e), false); }
   CR.busy = false; cr_render();
 }
 function cr_toggleRp(platId){ CR.openRp[platId] = !CR.openRp[platId]; cr_render(); }
@@ -373,7 +421,20 @@ async function cr_remettre(k){
 function cr_toggleEcartes(){ CR.showEcartes = !CR.showEcartes; cr_render(); }
 
 /* « Relier toutes les correspondances proposées » : confirmation dans la page (pas de fenêtre confirm qui bloque) */
-const cr_toLinkAll = ()=>cr_pending().map(x=>({ x, id:cr_selLink(x) })).filter(o=>o.id && cr_platById(o.id));
+const cr_toLinkAll = ()=>cr_pending().map(x=>({ x, pl:cr_plan(x) })).filter(o=>cr_planOk(o.pl));
+/* Écrit les liens (un seul changement par plat), par lots Firestore */
+async function cr_writeLinks(todo){
+  const parPlat = {};
+  todo.forEach(o=>o.pl.forEach(l=>{ (parPlat[l.id] = parPlat[l.id] || []).push({ k:o.x.k, part:l.part }); }));
+  const ids = Object.keys(parPlat), now = new Date().toISOString();
+  for(let i = 0; i < ids.length; i += 400){   // un lot Firestore = 500 écritures maximum
+    const b = db.batch();
+    ids.slice(i, i + 400).forEach(id=>b.update(cr_platsCol.doc(id), cr_linkUpd(cr_platById(id), parPlat[id], now)));
+    await b.commit();
+  }
+  todo.forEach(o=>o.pl.forEach(l=>{ delete CR.linkSel[o.x.k + '#' + l.i]; }));
+  return ids.length;
+}
 function cr_askAll(){ CR.confirmAll = true; CR.msg = ''; cr_render(); }
 function cr_cancelAll(){ CR.confirmAll = false; cr_render(); }
 async function cr_linkAll(){
@@ -383,20 +444,8 @@ async function cr_linkAll(){
   if(!todo.length){ cr_render(); return; }
   CR.busy = true; CR.msg = ''; cr_render();
   try{
-    const parPlat = {};   // un seul changement par plat (plusieurs noms Resto Pro peuvent aller au même plat)
-    todo.forEach(o=>{ (parPlat[o.id] = parPlat[o.id] || []).push(o.x.k); });
-    const ids = Object.keys(parPlat), now = new Date().toISOString();
-    for(let i = 0; i < ids.length; i += 400){   // un lot Firestore = 500 écritures maximum
-      const b = db.batch();
-      ids.slice(i, i + 400).forEach(id=>{
-        const upd = { rp:firebase.firestore.FieldValue.arrayUnion(...parPlat[id]), majLe:now, majPar:session.username }, pl = cr_platById(id);
-        const fk = parPlat[id].find(k=>cr_hasFiche(k)); if(pl && !pl.fiche && fk) upd.fiche = fk;   // reprend la fiche technique SOP Stock
-        b.update(cr_platsCol.doc(id), upd);
-      });
-      await b.commit();
-    }
-    todo.forEach(o=>{ delete CR.linkSel[o.x.k]; });
-    cr_say(`🔗 ${todo.length} nom${todo.length > 1 ? 's' : ''} Resto Pro relié${todo.length > 1 ? 's' : ''} à ${ids.length} plat${ids.length > 1 ? 's' : ''} de ta carte.`);
+    const nb = await cr_writeLinks(todo);
+    cr_say(`🔗 ${todo.length} nom${todo.length > 1 ? 's' : ''} Resto Pro relié${todo.length > 1 ? 's' : ''} à ${nb} plat${nb > 1 ? 's' : ''} de ta carte.`);
   }catch(e){ cr_say('Liaison impossible : ' + cr_errTxt(e), false); }
   CR.busy = false; cr_render();
 }
@@ -460,10 +509,22 @@ function cr_rowPlat(p){
   if(open){
     h += `<div class="cr-rpl">`;
     if(!rp.length) h += `<div class="stat-label" style="font-size:13px;">Aucun nom Resto Pro relié : ce plat n’est pas encore compté dans les ventes.${cr_isAdm() ? ' Utilise l’assistant plus bas pour le relier.' : ''}</div>`;
-    rp.forEach((k, i)=>{
-      const c = cr_findCand(cr_key(k));
-      h += `<div class="cr-rpi"><span class="cr-nm">${esc(c ? c.n : k)}${c && !c.sansVente ? ` <small class="stat-label">· vendu ${cr_qty(c.q)} ×</small>` : ''}</span>${cr_isAdm()
-        ? `<button type="button" class="btn ghost small" data-p="${esc(p.id)}" data-i="${i}" onclick="cr_unlink(this.dataset.p, this.dataset.i)" ${dis}>retirer</button>` : ''}</div>`;
+    const rows = rp.map((k, i)=>({ k, i, c:cr_findCand(cr_key(k)), inf:cr_linkInfo(p, k) }));
+    [['seul', 'Vendu seul'], ['box', 'Dans une box ou une formule']].forEach(([role, titre])=>{
+      const l = rows.filter(r=>r.inf.role === role); if(!l.length) return;
+      h += `<div class="cr-rpt">${titre}</div>`;
+      l.forEach(r=>{
+        const pcs = r.inf.pcs ? cr_qty(r.inf.pcs) + ' pcs · ' : '';
+        let info = r.c && !r.c.sansVente ? ` <small class="stat-label">· vendu ${cr_qty(r.c.q)} ×</small>` : '';
+        if(role === 'seul' && r.c && r.c.pu > 0 && Number(p.prix) > 0){
+          const ok = Math.round(r.c.pu) === Math.round(Number(p.prix));
+          info += ok ? ' <small style="color:var(--moss);">✔ prix vérifié</small>' : ` <small style="color:var(--rust);font-weight:700;">⚠ Resto Pro ${cr_money(r.c.pu)}</small>`;
+        }
+        const nm = role === 'box' ? pcs + (r.inf.box || 'Box') : pcs + (r.c ? r.c.n : r.k);
+        h += `<div class="cr-rpi"><span class="cr-nm">${esc(nm)}${info}${role === 'box' ? `<small class="stat-label" style="display:block;">${esc(r.c ? r.c.n : r.k)}</small>` : ''}</span>${cr_isAdm()
+          ? `<button type="button" class="btn ghost small" data-p="${esc(p.id)}" data-i="${r.i}" onclick="cr_toggleRole(this.dataset.p, this.dataset.i)" ${dis} title="Changer : vendu seul ⇄ dans une box">${role === 'box' ? '→ seul' : '→ box'}</button>
+             <button type="button" class="btn ghost small" data-p="${esc(p.id)}" data-i="${r.i}" onclick="cr_unlink(this.dataset.p, this.dataset.i)" ${dis}>retirer</button>` : ''}</div>`;
+      });
     });
     h += `</div>`;
   }
@@ -512,7 +573,8 @@ function cr_blockReprise(){
       g.l.map(p=>`<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(cr_fullName(p) || p.id)}</option>`).join('') + '</optgroup>').join('');
     const catOpts = (sel)=>`<option value="">— Catégorie ? —</option>` + cats.map(c=>`<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.nom)}</option>`).join('');
     todo.forEach(x=>{
-      const sel = cr_selLink(x), p = sel ? cr_platById(sel) : null, fi = cr_hasFiche(x.k), auto = CR.linkSel[x.k] === undefined && !!sel;
+      const pl = cr_plan(x), multi = pl.length > 1, sel = pl[0].id, p = (!multi && pl[0].part.role === 'seul' && sel) ? cr_platById(sel) : null, fi = cr_hasFiche(x.k);
+      const auto = pl.some(o=>CR.linkSel[x.k + '#' + o.i] === undefined && o.id), ok = cr_planOk(pl);
       const vu = x.pu > 0 ? cr_money(x.pu) : '<span style="color:var(--amber);">prix inconnu</span>';
       const vendu = x.sansVente ? '<span style="color:var(--amber);">fiche sans vente</span>' : 'vendu ' + cr_qty(x.q) + ' × · dernier le ' + cr_date(x.last);
       let cmp = '';
@@ -523,10 +585,9 @@ function cr_blockReprise(){
       h += `<div class="cr-cand">
         <div class="cr-nm" style="font-weight:700;">${esc(x.n)}</div>
         <div class="cr-meta">Resto Pro : ${vu}${cmp} · ${vendu} · <span style="color:${fi ? 'var(--moss)' : 'var(--ink-muted)'};">${fi ? '✔ fiche' : '✖ fiche'}</span>${auto ? ' · <span style="color:var(--moss);">plat proposé</span>' : ''}</div>
-        <div class="cr-act">
-          <select data-k="${esc(x.k)}" onchange="cr_setLink(this.dataset.k, this.value)">${linkOpts(sel)}</select>
-          <button type="button" class="btn moss small" data-k="${esc(x.k)}" onclick="cr_link(this.dataset.k)" ${dis || (p ? '' : 'disabled')}>Relier</button>
-        </div>
+        ${pl.map(o=>`<div class="cr-act cr-part">${(multi || o.part.box) ? `<span class="cr-pc">${o.part.q ? cr_qty(o.part.q) + ' × ' : ''}${esc(o.part.n)}${o.part.box ? ' <small class="stat-label">· ' + esc(o.part.box) + '</small>' : ''}</span>` : ''}
+          <select data-id="${esc(x.k + '#' + o.i)}" onchange="cr_setLink(this.dataset.id, this.value)">${linkOpts(o.id)}</select></div>`).join('')}
+        <div class="cr-act"><button type="button" class="btn moss small" data-k="${esc(x.k)}" onclick="cr_link(this.dataset.k)" ${dis || (ok ? '' : 'disabled')}>Relier${multi ? ' les ' + pl.length + ' plats' : ''}</button></div>
         <div class="cr-act cr-act2">
           <select class="cr-mini" data-k="${esc(x.k)}" onchange="cr_setCat(this.dataset.k, this.value)" title="Catégorie du nouveau plat">${catOpts(cr_selCat(x.k, x.n))}</select>
           <button type="button" class="btn ghost small" data-k="${esc(x.k)}" onclick="cr_add(this.dataset.k)" ${dis}>Nouveau plat</button>

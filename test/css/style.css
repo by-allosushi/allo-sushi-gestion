@@ -765,5 +765,8 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     #module-carte .cr-lk.on{border-color:var(--ink);color:var(--ink);}
     #module-carte .cr-rpl{padding:4px 0 10px 12px;border-left:3px solid var(--line);margin:0 0 6px 4px;}
     #module-carte .cr-rpi{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px;}
+    #module-carte .cr-rpt{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-muted);margin:8px 0 2px;}
+    #module-carte .cr-part{margin-bottom:6px;}
+    #module-carte .cr-pc{flex:1 1 100%;font-size:13px;font-weight:600;}
     #module-carte .cr-act2{margin-top:8px;}
     #module-carte .cr-act select.cr-mini{flex:0 1 150px;font-size:13px;}
