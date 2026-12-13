@@ -759,3 +759,11 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     #module-carte .cr-msg.bad{background:var(--rust-bg);color:var(--rust);}
     #module-carte .cr-confirm{border:1px solid var(--amber);background:var(--amber-bg);border-radius:10px;padding:10px 12px;margin:4px 0 10px;font-size:14px;}
     #module-carte .cr-empty{text-align:center;padding:22px 10px;}
+    #module-carte .cr-grp{font-family:'Manrope',sans-serif;font-size:16px;font-weight:800;margin:22px 0 2px;padding-bottom:4px;border-bottom:2px solid var(--ink);}
+    #module-carte .cr-lk{border:1px solid var(--line);background:transparent;color:var(--ink-muted);border-radius:999px;padding:2px 8px;font-size:12px;white-space:nowrap;cursor:pointer;font-family:'Inter',sans-serif;}
+    #module-carte .cr-lk.zero{border-color:var(--rust);color:var(--rust);background:var(--rust-bg);font-weight:700;}
+    #module-carte .cr-lk.on{border-color:var(--ink);color:var(--ink);}
+    #module-carte .cr-rpl{padding:4px 0 10px 12px;border-left:3px solid var(--line);margin:0 0 6px 4px;}
+    #module-carte .cr-rpi{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px;}
+    #module-carte .cr-act2{margin-top:8px;}
+    #module-carte .cr-act select.cr-mini{flex:0 1 150px;font-size:13px;}
