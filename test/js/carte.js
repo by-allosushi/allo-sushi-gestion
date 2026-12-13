@@ -6,11 +6,13 @@
          prixAnciens:[{prix, jusqu}], rp:[clés fi_key des noms Resto Pro liés], fiche (clé ss_cfg.fiches ou ''),
          poste (wok|sushi|boisson|aucun), canaux:['salle','emporter','livraison'], options:[{n, sup}],
          actif, epuise, surQR, photo, majLe, majPar }
-   - carte_config/categories  : { liste:[{ id, nom, nom_ar, ordre, surQR }] }
+         pieces (nombre ou null)
+   - carte_config/categories  : { liste:[{ id, nom, nom_ar, ordre, surQR, groupe (famille affichée au client), pieces }] }
    - carte_config/reglages    : { ecartes:{ <clé Resto Pro>:{ n, le, par } } } (noms écartés par l'assistant de reprise)
    Lot 1 : liste des plats par catégorie (« Quels plats je vends ? »).
-   Lot 2 : assistant de reprise (administrateur) : propose les plats vendus dans Resto Pro (60 derniers jours)
-           et les fiches techniques de SOP Stock qui ne sont pas encore dans la carte.
+   Lot 2 : assistant de reprise (administrateur) : propose les noms vendus dans Resto Pro (60 derniers jours)
+           et les fiches techniques de SOP Stock qui ne sont pas encore reliés à un plat de la carte ;
+           pour chacun, propose le plat le plus ressemblant (cr_bestMatch) : « Relier », « Nouveau plat » ou « Écarter ».
    Préfixe des fonctions et variables : cr_ (aucune autre rubrique ne l'utilise). */
 const cr_platsCol = db.collection('carte_plats');
 const cr_cfgCol = db.collection('carte_config');
@@ -27,13 +29,18 @@ const CR_CATS_DEFAUT = [
   { id:'boissons',    nom:'Boissons',      nom_ar:'', ordre:70, surQR:true },
   { id:'supplements', nom:'Suppléments',   nom_ar:'', ordre:80, surQR:true }
 ];
+/* Groupes (familles affichées au client), dans l'ordre ; une catégorie sans groupe connu va dans « Autres » */
+const CR_GROUPES = ['Sushi', 'Allo Crunch', 'Entrées et à partager', 'Plats chauds et bowls', 'Formules', 'Desserts', 'Boissons'];
+/* Catégories dont le nom ne s'ajoute pas devant le nom du plat (le nom seul est déjà clair) */
+const CR_CATS_NOM_SEUL = ['formules', 'allo_crunch', 'boissons', 'sushi_boxes', 'bowl'];
 
 /* État de la rubrique (tout est en mémoire, rien dans le téléphone) */
 const CR = {
   started:false, un:[],
   plats:[], platsOk:false, cats:null, catsOk:false, regl:{}, reglOk:false, err:'',
   // assistant de reprise
-  rp:null, rpLoading:false, rpErr:'', rpAt:'', fiches:{}, drinks:{}, catSel:{}, confirm:'', busy:false, msg:'', msgOk:true, showEcartes:false
+  rp:null, rpLoading:false, rpErr:'', rpAt:'', fiches:{}, drinks:{}, catSel:{}, linkSel:{}, bm:{}, confirmAll:false, busy:false, msg:'', msgOk:true, showEcartes:false,
+  openRp:{}   // plats dont la liste des noms Resto Pro reliés est dépliée
 };
 
 /* ---------- petits outils ---------- */
@@ -54,6 +61,80 @@ function cr_catList(){
   return l.slice().sort((a, b)=>(Number(a.ordre) || 0) - (Number(b.ordre) || 0) || String(a.nom).localeCompare(String(b.nom), 'fr'));
 }
 const cr_catName = (id)=>{ const c = cr_catList().find(x=>x.id === id); return c ? c.nom : ''; };
+const cr_rpOf = (p)=>(p && Array.isArray(p.rp)) ? p.rp.filter(k=>cr_key(k)) : [];
+
+/* Nom complet d'un plat : « Uramaki Philadelphia » (catégorie + nom), sauf si le nom contient déjà
+   le nom de la catégorie ou si la catégorie se lit sans son nom (formules, Allo Crunch, boissons…) */
+function cr_fullName(p){
+  const nom = cr_clean(p && p.nom), cat = (p && p.cat) || '';
+  if(!cat || CR_CATS_NOM_SEUL.indexOf(cat) >= 0) return nom;
+  const cn = cr_clean(cr_catName(cat));
+  if(!cn) return nom;
+  const a = cr_words(nom).join(' '), b = cr_words(cn).join(' ');
+  if(!b || (' ' + a + ' ').indexOf(' ' + b + ' ') >= 0) return nom;
+  return cn + ' ' + nom;
+}
+
+/* ---------- correspondance nom Resto Pro → plat de la carte ---------- */
+/* Petit dictionnaire français → anglais (les plats de la carte sont souvent en anglais) */
+const CR_SYN = [['poisson blanc', 'white fish'], ['poulet', 'chicken'], ['crevettes', 'shrimp'], ['crevette', 'shrimp'], ['saumon', 'salmon'],
+  ['boeuf', 'beef'], ['surimi', 'kanikama'], ['thon', 'tuna'], ['legumes', 'vegetable'], ['legume', 'vegetable']];
+const CR_MOTS_VIDES = new Set(['x', 'pc', 'pcs', 'pce', 'pces', 'piece', 'pieces', 'p', 'de', 'du', 'des', 'la', 'le', 'les', 'l', 'au', 'aux', 'a', 'et', 'avec', 'the', 'with', 'and', 'of', 'en']);
+/* Mots normalisés : accents retirés, minuscules, nombres et « x / pcs » retirés, synonymes traduits, « s » final ignoré */
+function cr_words(n){
+  let s = ' ' + String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+  CR_SYN.forEach(([fr, en])=>{ s = s.split(' ' + fr + ' ').join(' ' + en + ' '); });
+  return s.split(' ').filter(w=>w && !/^\d+$/.test(w) && !/^\d+(x|p|pc|pcs|pces)$/.test(w) && !CR_MOTS_VIDES.has(w))
+    .map(w=>(w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) ? w.slice(0, -1) : w);
+}
+/* Deux mots se ressemblent : identiques, ou une seule faute de frappe sur un mot de 5 lettres ou plus */
+function cr_wordEq(a, b){
+  if(a === b) return true;
+  if(a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while(i < a.length && j < b.length){
+    if(a[i] === b[j]){ i++; j++; continue; }
+    if(++d > 1) return false;
+    if(a.length > b.length) i++; else if(b.length > a.length) j++; else { i++; j++; }
+  }
+  return d + (a.length - i) + (b.length - j) <= 1;
+}
+/* Score de ressemblance entre deux listes de mots (0 à 1) : mots communs ×2 / (total des mots) */
+function cr_simWords(a, b){
+  if(!a.length || !b.length) return 0;
+  const used = new Array(b.length).fill(false); let c = 0;
+  a.forEach(w=>{ const j = b.findIndex((x, i)=>!used[i] && cr_wordEq(w, x)); if(j >= 0){ used[j] = true; c++; } });
+  return 2 * c / (a.length + b.length);
+}
+const CR_SEUIL = 0.5;   // en dessous : pas de proposition
+/* Meilleur plat de la carte pour un nom Resto Pro : id du plat, ou '' si rien d'assez ressemblant (ou deux plats à égalité) */
+function cr_bestMatch(nomRp){
+  const w = cr_words(nomRp);
+  if(!w.length) return '';
+  const ws = ' ' + w.join(' ') + ' ';
+  let best = '', bs = 0, second = 0;
+  CR.plats.forEach(p=>{
+    if(!p || !p.id) return;
+    let sc = Math.max(cr_simWords(w, cr_words(cr_fullName(p))), cr_simWords(w, cr_words(p.nom)));
+    const cw = cr_words(cr_catName(p.cat)).join(' ');
+    if(sc > 0 && cw && ws.indexOf(' ' + cw + ' ') >= 0) sc += 0.1;   // le nom de la catégorie apparaît dans le nom Resto Pro
+    if(sc > bs){ second = bs; bs = sc; best = p.id; }
+    else if(sc > second) second = sc;
+  });
+  if(bs < CR_SEUIL || bs - second < 0.001) return '';
+  return best;
+}
+/* Proposition mémorisée (recalculée quand la carte change) */
+function cr_bm(x){
+  if(CR.bm[x.k] === undefined) CR.bm[x.k] = cr_bestMatch(x.n);
+  return CR.bm[x.k];
+}
+/* Plat choisi dans « Relier à… » : choix de l'administrateur, sinon la proposition */
+function cr_selLink(x){
+  const v = CR.linkSel[x.k];
+  if(v !== undefined) return CR.plats.some(p=>p.id === v) ? v : '';
+  return cr_bm(x);
+}
 /* Identifiant stable d'un plat à partir de son nom (ex. « California saumon » → p_california_saumon) */
 function cr_slug(nom, taken){
   let s = String(nom || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
@@ -68,9 +149,9 @@ function cr_start(){
   if(!CR.started){
     CR.started = true;
     CR.un.push(cr_platsCol.onSnapshot(s=>{
-      CR.plats = s.docs.map(d=>Object.assign({}, d.data() || {}, { id:d.id })); CR.platsOk = true; CR.err = ''; cr_render();
+      CR.plats = s.docs.map(d=>Object.assign({}, d.data() || {}, { id:d.id })); CR.platsOk = true; CR.err = ''; CR.bm = {}; cr_render();
     }, e=>{ CR.err = cr_errTxt(e); CR.platsOk = true; cr_render(); }));
-    CR.un.push(cr_cfgCol.doc('categories').onSnapshot(s=>{ CR.cats = s.exists ? (s.data() || {}) : null; CR.catsOk = true; cr_render(); }, e=>{ console.warn('Ma carte — catégories :', e); CR.catsOk = true; cr_render(); }));
+    CR.un.push(cr_cfgCol.doc('categories').onSnapshot(s=>{ CR.cats = s.exists ? (s.data() || {}) : null; CR.catsOk = true; CR.bm = {}; cr_render(); }, e=>{ console.warn('Ma carte — catégories :', e); CR.catsOk = true; cr_render(); }));
     CR.un.push(cr_cfgCol.doc('reglages').onSnapshot(s=>{ CR.regl = s.exists ? (s.data() || {}) : {}; CR.reglOk = true; cr_render(); }, e=>{ console.warn('Ma carte — réglages :', e); CR.reglOk = true; cr_render(); }));
   }
   if(cr_isAdm() && !CR.rp && !CR.rpLoading && !CR.rpErr) cr_loadRp();   // assistant : une seule lecture à l'ouverture
@@ -152,6 +233,10 @@ const cr_ecartes = ()=>(CR.regl && CR.regl.ecartes && typeof CR.regl.ecartes ===
 function cr_guessCat(n){
   const s = String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(), ids = new Set(cr_catList().map(c=>c.id));
   const pick = (id)=>ids.has(id) ? id : '';
+  /* d'abord : le nom d'une catégorie de la carte apparaît dans le nom (ex. « 4 x Uramaki Philadelphia » → Uramaki) */
+  const ws = ' ' + cr_words(n).join(' ') + ' ';
+  const hit = cr_catList().find(c=>{ const cw = cr_words(c.nom).join(' '); return cw && ws.indexOf(' ' + cw + ' ') >= 0; });
+  if(hit) return hit.id;
   if(/suppl|\bsupp\b|\bextra\b|sauce/.test(s)) return pick('supplements');
   if(/menu|formule|box|plateau|combo/.test(s)) return pick('formules');
   if(/dessert|tiramisu|mochi|fondant|cheesecake|glace|crepe|brownie|cookie/.test(s)) return pick('desserts');
@@ -201,7 +286,7 @@ function cr_newPlat(x, catId, taken, ordre){
     id, nom:x.n, nom_ar:'', desc:'', desc_ar:'', cat:catId, ordre,
     type:cr_guessType(catId), prix:Math.round(Number(x.pu) || 0), prixAnciens:[],
     rp:[x.k], fiche:CR.fiches[x.k] ? x.k : '', poste:cr_guessPoste(catId),
-    canaux:CR_CANAUX.slice(), options:[], actif:true, epuise:false, surQR:true, photo:'',
+    canaux:CR_CANAUX.slice(), options:[], actif:true, epuise:false, surQR:true, photo:'', pieces:null,
     majLe:new Date().toISOString(), majPar:session.username
   } };
 }
@@ -210,7 +295,41 @@ const cr_findCand = (k)=>(CR.rp && CR.rp.list || []).find(x=>x.k === k);
 function cr_say(txt, ok){ CR.msg = txt; CR.msgOk = ok !== false; }
 
 /* ---------- actions de l'assistant ---------- */
-function cr_setCat(k, v){ CR.catSel[k] = v; CR.confirm = ''; cr_render(); }
+function cr_setCat(k, v){ CR.catSel[k] = v; cr_render(); }
+function cr_setLink(k, v){ CR.linkSel[k] = v; CR.confirmAll = false; cr_render(); }
+const cr_platById = (id)=>CR.plats.find(p=>p.id === id);
+
+/* « Relier » : ajoute le nom Resto Pro (clé) à la liste rp du plat choisi */
+async function cr_link(k){
+  if(!cr_isAdm() || CR.busy) return;
+  const x = cr_findCand(k); if(!x) return;
+  const p = cr_platById(cr_selLink(x));
+  if(!p){ cr_say(`Choisis d’abord le plat auquel relier « ${x.n} ».`, false); cr_render(); return; }
+  CR.busy = true; CR.msg = ''; cr_render();
+  try{
+    const upd = { rp:firebase.firestore.FieldValue.arrayUnion(k), majLe:new Date().toISOString(), majPar:session.username };
+    if(!p.fiche && cr_hasFiche(k)) upd.fiche = k;   // le plat reprend la fiche technique SOP Stock du nom Resto Pro
+    await cr_platsCol.doc(p.id).update(upd);
+    delete CR.linkSel[k];
+    cr_say(`🔗 « ${x.n} » relié à « ${cr_fullName(p)} ».`);
+  }catch(e){ cr_say('Liaison impossible : ' + cr_errTxt(e), false); }
+  CR.busy = false; cr_render();
+}
+
+/* « Délier » : retire un nom Resto Pro d'un plat (valeur exacte enregistrée) */
+async function cr_unlink(platId, i){
+  if(!cr_isAdm() || CR.busy) return;
+  const p = cr_platById(platId); if(!p) return;
+  const v = cr_rpOf(p)[Number(i)]; if(v === undefined) return;
+  CR.busy = true; CR.msg = ''; cr_render();
+  try{
+    await cr_platsCol.doc(p.id).update({ rp:firebase.firestore.FieldValue.arrayRemove(v), majLe:new Date().toISOString(), majPar:session.username });
+    const c = cr_findCand(cr_key(v));
+    cr_say(`« ${c ? c.n : v} » n’est plus relié à « ${cr_fullName(p)} » (il revient dans les propositions).`);
+  }catch(e){ cr_say('Impossible de retirer ce nom : ' + cr_errTxt(e), false); }
+  CR.busy = false; cr_render();
+}
+function cr_toggleRp(platId){ CR.openRp[platId] = !CR.openRp[platId]; cr_render(); }
 
 async function cr_add(k){
   if(!cr_isAdm() || CR.busy) return;
@@ -250,26 +369,32 @@ async function cr_remettre(k){
 }
 function cr_toggleEcartes(){ CR.showEcartes = !CR.showEcartes; cr_render(); }
 
-/* « Tout ajouter » : demande de confirmation dans la page (pas de fenêtre confirm qui bloque) */
-function cr_askAll(catId){ CR.confirm = catId; CR.msg = ''; cr_render(); }
-function cr_cancelAll(){ CR.confirm = ''; cr_render(); }
-async function cr_addAll(catId){
-  if(!cr_isAdm() || CR.busy || !catId) return;
-  const todo = cr_pending().filter(x=>cr_selCat(x.k, x.n) === catId);
-  CR.confirm = '';
+/* « Relier toutes les correspondances proposées » : confirmation dans la page (pas de fenêtre confirm qui bloque) */
+const cr_toLinkAll = ()=>cr_pending().map(x=>({ x, id:cr_selLink(x) })).filter(o=>o.id && cr_platById(o.id));
+function cr_askAll(){ CR.confirmAll = true; CR.msg = ''; cr_render(); }
+function cr_cancelAll(){ CR.confirmAll = false; cr_render(); }
+async function cr_linkAll(){
+  if(!cr_isAdm() || CR.busy) return;
+  const todo = cr_toLinkAll();
+  CR.confirmAll = false;
   if(!todo.length){ cr_render(); return; }
   CR.busy = true; CR.msg = ''; cr_render();
   try{
-    await cr_ensureCats();
-    const taken = new Set(CR.plats.map(p=>p.id));
-    let ordre = cr_nextOrdre(catId);
-    for(let i = 0; i < todo.length; i += 400){   // un lot Firestore = 500 écritures maximum
+    const parPlat = {};   // un seul changement par plat (plusieurs noms Resto Pro peuvent aller au même plat)
+    todo.forEach(o=>{ (parPlat[o.id] = parPlat[o.id] || []).push(o.x.k); });
+    const ids = Object.keys(parPlat), now = new Date().toISOString();
+    for(let i = 0; i < ids.length; i += 400){   // un lot Firestore = 500 écritures maximum
       const b = db.batch();
-      todo.slice(i, i + 400).forEach(x=>{ const p = cr_newPlat(x, catId, taken, ordre); ordre += 10; b.set(cr_platsCol.doc(p.id), p.data); });
+      ids.slice(i, i + 400).forEach(id=>{
+        const upd = { rp:firebase.firestore.FieldValue.arrayUnion(...parPlat[id]), majLe:now, majPar:session.username }, pl = cr_platById(id);
+        const fk = parPlat[id].find(k=>cr_hasFiche(k)); if(pl && !pl.fiche && fk) upd.fiche = fk;   // reprend la fiche technique SOP Stock
+        b.update(cr_platsCol.doc(id), upd);
+      });
       await b.commit();
     }
-    cr_say(`✅ ${todo.length} plat${todo.length > 1 ? 's' : ''} ajouté${todo.length > 1 ? 's' : ''} dans ${cr_catName(catId)}.`);
-  }catch(e){ cr_say('Ajout impossible : ' + cr_errTxt(e), false); }
+    todo.forEach(o=>{ delete CR.linkSel[o.x.k]; });
+    cr_say(`🔗 ${todo.length} nom${todo.length > 1 ? 's' : ''} Resto Pro relié${todo.length > 1 ? 's' : ''} à ${ids.length} plat${ids.length > 1 ? 's' : ''} de ta carte.`);
+  }catch(e){ cr_say('Liaison impossible : ' + cr_errTxt(e), false); }
   CR.busy = false; cr_render();
 }
 
@@ -301,27 +426,51 @@ function cr_blockPlats(){
     return h;
   }
   const cats = cr_catList(), known = new Set(cats.map(c=>c.id));
-  const groups = cats.map(c=>({ c, l:CR.plats.filter(p=>p.cat === c.id) }));
+  const nbFiche = CR.plats.filter(p=>p.fiche).length, nbSans = CR.plats.filter(p=>!cr_rpOf(p).length).length;
+  h += `<div class="stat-label" style="font-size:13px;margin-bottom:6px;"><b>${CR.plats.length}</b> plat${CR.plats.length > 1 ? 's' : ''} · ${nbFiche} avec fiche technique · ${nbSans ? '<span style="color:var(--rust);">' + nbSans + ' sans nom Resto Pro</span>' : 'tous reliés à Resto Pro'}</div>`;
+  /* groupes (familles) dans l'ordre, puis « Autres » ; si aucune catégorie n'a de groupe, pas de titre de groupe */
+  const withGrp = cats.some(c=>c.groupe);
+  const grpOf = (c)=>CR_GROUPES.indexOf(c.groupe) >= 0 ? c.groupe : 'Autres';
+  const familles = CR_GROUPES.concat(['Autres']).map(g=>({ g, cats:cats.filter(c=>grpOf(c) === g).map(c=>({ c, l:CR.plats.filter(p=>p.cat === c.id) })) }));
   const orphans = CR.plats.filter(p=>!known.has(p.cat));
-  if(orphans.length) groups.push({ c:{ id:'', nom:'Sans catégorie' }, l:orphans });
-  const nbFiche = CR.plats.filter(p=>p.fiche).length;
-  h += `<div class="stat-label" style="font-size:13px;margin-bottom:6px;"><b>${CR.plats.length}</b> plat${CR.plats.length > 1 ? 's' : ''} · ${nbFiche} avec fiche technique</div>`;
-  groups.filter(g=>g.l.length).forEach(g=>{
-    h += `<div class="cr-cat">${esc(g.c.nom)} <span class="cr-n">${g.l.length}</span></div>`;
-    g.l.slice().sort((a, b)=>(Number(a.ordre) || 0) - (Number(b.ordre) || 0) || String(a.nom).localeCompare(String(b.nom), 'fr')).forEach(p=>{
-      const off = p.actif === false;
-      h += `<div class="cr-row${off ? ' off' : ''}"><span class="cr-nm">${esc(p.nom || p.id)}${off ? ' <span class="chip" style="background:var(--rust-bg);color:var(--rust);">masqué</span>' : ''}${p.epuise ? ' <span class="chip" style="background:var(--amber-bg);color:var(--amber);">épuisé</span>' : ''}</span>
-        <span class="cr-px mono">${Number(p.prix) > 0 ? cr_money(p.prix) : '<span style="color:var(--amber);">prix ?</span>'}</span>
-        <span class="cr-fi" style="color:${p.fiche ? 'var(--moss)' : 'var(--ink-muted)'};">${p.fiche ? '✔ fiche' : '✖ fiche'}</span></div>`;
+  if(orphans.length) familles[familles.length - 1].cats.push({ c:{ id:'', nom:'Sans catégorie' }, l:orphans });
+  familles.forEach(f=>{
+    const fc = f.cats.filter(x=>x.l.length);
+    if(!fc.length) return;
+    if(withGrp) h += `<div class="cr-grp">${esc(f.g)}</div>`;
+    fc.forEach(x=>{
+      const pc = Number(x.c.pieces) > 0 ? ' · ' + cr_qty(x.c.pieces) + ' pièce' + (Number(x.c.pieces) > 1 ? 's' : '') : '';
+      h += `<div class="cr-cat">${esc(x.c.nom + pc)} <span class="cr-n">${x.l.length}</span></div>`;
+      x.l.slice().sort((a, b)=>(Number(a.ordre) || 0) - (Number(b.ordre) || 0) || String(a.nom).localeCompare(String(b.nom), 'fr')).forEach(p=>{ h += cr_rowPlat(p); });
     });
   });
   return h + '</div>';
 }
 
-/* Bloc 2 — « Quels plats Resto Pro ne sont pas encore dans ma carte ? » (administrateur) */
+/* Une ligne de plat : nom, prix, 🔗 n (noms Resto Pro reliés, touchable pour voir/retirer), fiche */
+function cr_rowPlat(p){
+  const off = p.actif === false, rp = cr_rpOf(p), open = !!CR.openRp[p.id], dis = CR.busy ? 'disabled' : '';
+  let h = `<div class="cr-row${off ? ' off' : ''}"><span class="cr-nm">${esc(p.nom || p.id)}${off ? ' <span class="chip" style="background:var(--rust-bg);color:var(--rust);">masqué</span>' : ''}${p.epuise ? ' <span class="chip" style="background:var(--amber-bg);color:var(--amber);">épuisé</span>' : ''}</span>
+    <span class="cr-px mono">${Number(p.prix) > 0 ? cr_money(p.prix) : '<span style="color:var(--amber);">prix ?</span>'}</span>
+    <button type="button" class="cr-lk${rp.length ? '' : ' zero'}${open ? ' on' : ''}" data-p="${esc(p.id)}" onclick="cr_toggleRp(this.dataset.p)" title="Noms Resto Pro reliés à ce plat">🔗 ${rp.length}</button>
+    <span class="cr-fi" style="color:${p.fiche ? 'var(--moss)' : 'var(--ink-muted)'};">${p.fiche ? '✔ fiche' : '✖ fiche'}</span></div>`;
+  if(open){
+    h += `<div class="cr-rpl">`;
+    if(!rp.length) h += `<div class="stat-label" style="font-size:13px;">Aucun nom Resto Pro relié : ce plat n’est pas encore compté dans les ventes.${cr_isAdm() ? ' Utilise l’assistant plus bas pour le relier.' : ''}</div>`;
+    rp.forEach((k, i)=>{
+      const c = cr_findCand(cr_key(k));
+      h += `<div class="cr-rpi"><span class="cr-nm">${esc(c ? c.n : k)}${c && !c.sansVente ? ` <small class="stat-label">· vendu ${cr_qty(c.q)} ×</small>` : ''}</span>${cr_isAdm()
+        ? `<button type="button" class="btn ghost small" data-p="${esc(p.id)}" data-i="${i}" onclick="cr_unlink(this.dataset.p, this.dataset.i)" ${dis}>retirer</button>` : ''}</div>`;
+    });
+    h += `</div>`;
+  }
+  return h;
+}
+
+/* Bloc 2 — « Quels noms Resto Pro ne sont pas encore reliés à un plat de ma carte ? » (administrateur) */
 function cr_blockReprise(){
   const dis = CR.busy ? 'disabled' : '';
-  let h = `<div class="ticket cr-card" id="cr-reprise"><div class="cr-q">Quels plats Resto Pro ne sont pas encore dans ma carte ?</div>`;
+  let h = `<div class="ticket cr-card" id="cr-reprise"><div class="cr-q">Quels noms Resto Pro ne sont pas encore reliés à un plat de ma carte ?</div>`;
   h += `<div class="row-between" style="gap:8px;margin-bottom:8px;"><span class="stat-label" style="font-size:12px;">${CR.rpAt && CR.rp
       ? 'Ventes des ' + CR_JOURS + ' derniers jours (' + cr_date(CR.rp.from) + ' → ' + cr_date(CR.rp.to) + ') + fiches techniques SOP Stock. Boissons non comprises.'
       : 'Ventes des ' + CR_JOURS + ' derniers jours + fiches techniques SOP Stock.'}</span>
@@ -334,39 +483,52 @@ function cr_blockReprise(){
 
   const todo = cr_pending(), linked = cr_linked(), ec = cr_ecartes();
   const nbIn = CR.rp.list.filter(x=>linked.has(x.k)).length, ecKeys = Object.keys(ec);
-  h += `<div class="cr-sum"><b>${todo.length}</b> nom${todo.length > 1 ? 's' : ''} à classer · ${nbIn} déjà dans ma carte · ${ecKeys.length} écarté${ecKeys.length > 1 ? 's' : ''}</div>`;
+  h += `<div class="cr-sum"><b>${todo.length}</b> nom${todo.length > 1 ? 's' : ''} à relier · ${nbIn} déjà relié${nbIn > 1 ? 's' : ''} · ${ecKeys.length} écarté${ecKeys.length > 1 ? 's' : ''}</div>`;
   if(!CR.rp.daysDetail) h += `<div class="cr-msg bad">Aucun détail de ticket trouvé sur la période : le PC du restaurant n’a peut-être pas encore envoyé les ventes.</div>`;
 
   if(!todo.length){
-    h += `<div class="cr-empty" style="padding:16px 10px;"><div style="font-size:26px;">✅</div><div style="font-weight:700;margin-top:4px;">Tout est classé.</div>
-      <div class="stat-label" style="font-size:13px;">Tous les plats vendus dans Resto Pro sont dans ta carte (ou écartés).</div></div>`;
+    h += `<div class="cr-empty" style="padding:16px 10px;"><div style="font-size:26px;">✅</div><div style="font-weight:700;margin-top:4px;">Tout est relié.</div>
+      <div class="stat-label" style="font-size:13px;">Tous les noms vendus dans Resto Pro sont reliés à un plat de ta carte (ou écartés).</div></div>`;
   } else {
-    /* lignes regroupées selon la catégorie choisie (ou proposée) ; « À classer » en dernier */
-    const cats = cr_catList(), opts = (sel)=>`<option value="">— Catégorie ? —</option>` + cats.map(c=>`<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.nom)}</option>`).join('');
-    const groups = cats.map(c=>({ id:c.id, nom:c.nom, l:[] })).concat([{ id:'', nom:'À classer (choisis une catégorie)', l:[] }]);
-    todo.forEach(x=>{ const sel = cr_selCat(x.k, x.n); (groups.find(g=>g.id === sel) || groups[groups.length - 1]).l.push(x); });
-    groups.filter(g=>g.l.length).forEach(g=>{
-      h += `<div class="cr-cat">${esc(g.nom)} <span class="cr-n">${g.l.length}</span></div>`;
-      if(g.id && g.l.length > 1){
-        h += CR.confirm === g.id
-          ? `<div class="cr-confirm">Ajouter ces <b>${g.l.length}</b> plats dans « ${esc(g.nom)} » ?
-              <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;"><button type="button" class="btn moss small" data-c="${esc(g.id)}" onclick="cr_addAll(this.dataset.c)" ${dis}>Oui, tout ajouter</button>
-              <button type="button" class="btn ghost small" onclick="cr_cancelAll()">Annuler</button></div></div>`
-          : `<div style="margin:2px 0 8px;"><button type="button" class="btn ghost small" data-c="${esc(g.id)}" onclick="cr_askAll(this.dataset.c)" ${dis}>➕ Tout ajouter (${g.l.length}) dans « ${esc(g.nom)} »</button></div>`;
+    /* bouton global : relier chaque nom au plat choisi dans son menu « Relier à… » */
+    const all = cr_toLinkAll();
+    if(all.length){
+      h += CR.confirmAll
+        ? `<div class="cr-confirm">Relier ces <b>${all.length}</b> nom${all.length > 1 ? 's' : ''} Resto Pro au plat affiché dans leur menu « Relier à… » ?
+            <div class="stat-label" style="font-size:12px;margin-top:4px;">Vérifie d’abord les propositions ci-dessous : tu pourras toujours retirer un lien (touche « 🔗 » dans la liste des plats).</div>
+            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;"><button type="button" class="btn moss small" onclick="cr_linkAll()" ${dis}>Oui, tout relier</button>
+            <button type="button" class="btn ghost small" onclick="cr_cancelAll()">Annuler</button></div></div>`
+        : `<div style="margin:2px 0 8px;"><button type="button" class="btn ghost small" onclick="cr_askAll()" ${dis}>🔗 Relier toutes les correspondances proposées (${all.length})</button></div>`;
+    }
+    /* menu « Relier à… » : tous les plats, groupés par catégorie */
+    const cats = cr_catList(), known = new Set(cats.map(c=>c.id));
+    const sortP = (l)=>l.slice().sort((a, b)=>(Number(a.ordre) || 0) - (Number(b.ordre) || 0) || String(a.nom).localeCompare(String(b.nom), 'fr'));
+    const platGroups = cats.map(c=>({ nom:c.nom, l:sortP(CR.plats.filter(p=>p.cat === c.id)) }))
+      .concat([{ nom:'Sans catégorie', l:sortP(CR.plats.filter(p=>!known.has(p.cat))) }]).filter(g=>g.l.length);
+    const linkOpts = (sel)=>`<option value="">${CR.plats.length ? '— Relier à… —' : '— Carte vide —'}</option>` + platGroups.map(g=>`<optgroup label="${esc(g.nom)}">` +
+      g.l.map(p=>`<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(cr_fullName(p) || p.id)}</option>`).join('') + '</optgroup>').join('');
+    const catOpts = (sel)=>`<option value="">— Catégorie ? —</option>` + cats.map(c=>`<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.nom)}</option>`).join('');
+    todo.forEach(x=>{
+      const sel = cr_selLink(x), p = sel ? cr_platById(sel) : null, fi = cr_hasFiche(x.k), auto = CR.linkSel[x.k] === undefined && !!sel;
+      const vu = x.pu > 0 ? cr_money(x.pu) : '<span style="color:var(--amber);">prix inconnu</span>';
+      const vendu = x.sansVente ? '<span style="color:var(--amber);">fiche sans vente</span>' : 'vendu ' + cr_qty(x.q) + ' × · dernier le ' + cr_date(x.last);
+      let cmp = '';
+      if(p){
+        const diff = x.pu > 0 && Number(p.prix) > 0 && Math.round(x.pu) !== Math.round(Number(p.prix));
+        cmp = ` · carte : <span style="${diff ? 'color:var(--rust);font-weight:700;' : ''}">${Number(p.prix) > 0 ? cr_money(p.prix) : 'prix ?'}</span>${diff ? ' <span style="color:var(--rust);">(prix différent)</span>' : ''}`;
       }
-      g.l.forEach(x=>{
-        const sel = cr_selCat(x.k, x.n), fi = cr_hasFiche(x.k);
-        const vu = x.pu > 0 ? cr_money(x.pu) : '<span style="color:var(--amber);">prix à saisir</span>';
-        const vendu = x.sansVente ? '<span style="color:var(--amber);">fiche sans vente</span>' : 'vendu ' + cr_qty(x.q) + ' × · dernier le ' + cr_date(x.last);
-        h += `<div class="cr-cand">
-          <div class="cr-nm" style="font-weight:700;">${esc(x.n)}</div>
-          <div class="cr-meta">${vu} · ${vendu} · <span style="color:${fi ? 'var(--moss)' : 'var(--ink-muted)'};">${fi ? '✔ fiche' : '✖ fiche'}</span></div>
-          <div class="cr-act">
-            <select data-k="${esc(x.k)}" onchange="cr_setCat(this.dataset.k, this.value)">${opts(sel)}</select>
-            <button type="button" class="btn moss small" data-k="${esc(x.k)}" onclick="cr_add(this.dataset.k)" ${dis}>Ajouter à ma carte</button>
-            <button type="button" class="btn ghost small" data-k="${esc(x.k)}" onclick="cr_ecarter(this.dataset.k)" ${dis}>Écarter</button>
-          </div></div>`;
-      });
+      h += `<div class="cr-cand">
+        <div class="cr-nm" style="font-weight:700;">${esc(x.n)}</div>
+        <div class="cr-meta">Resto Pro : ${vu}${cmp} · ${vendu} · <span style="color:${fi ? 'var(--moss)' : 'var(--ink-muted)'};">${fi ? '✔ fiche' : '✖ fiche'}</span>${auto ? ' · <span style="color:var(--moss);">plat proposé</span>' : ''}</div>
+        <div class="cr-act">
+          <select data-k="${esc(x.k)}" onchange="cr_setLink(this.dataset.k, this.value)">${linkOpts(sel)}</select>
+          <button type="button" class="btn moss small" data-k="${esc(x.k)}" onclick="cr_link(this.dataset.k)" ${dis || (p ? '' : 'disabled')}>Relier</button>
+        </div>
+        <div class="cr-act cr-act2">
+          <select class="cr-mini" data-k="${esc(x.k)}" onchange="cr_setCat(this.dataset.k, this.value)" title="Catégorie du nouveau plat">${catOpts(cr_selCat(x.k, x.n))}</select>
+          <button type="button" class="btn ghost small" data-k="${esc(x.k)}" onclick="cr_add(this.dataset.k)" ${dis}>Nouveau plat</button>
+          <button type="button" class="btn ghost small" data-k="${esc(x.k)}" onclick="cr_ecarter(this.dataset.k)" ${dis}>Écarter</button>
+        </div></div>`;
     });
   }
 
