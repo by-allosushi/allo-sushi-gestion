@@ -770,6 +770,12 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     #module-carte .cr-pc{flex:1 1 100%;font-size:13px;font-weight:600;}
     #module-carte .cr-open{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;}
     #module-carte .crf-q{font-size:13px;color:var(--ink-muted);margin:14px 0 5px;font-weight:600;}
+    #module-carte .cr-tabs{display:flex;gap:8px;margin-bottom:10px;}
+    #module-carte .cr-tabs button{flex:1;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;font-size:14px;cursor:pointer;}
+    #module-carte .cr-tabs button.on{border-color:var(--ink);}
+    #module-carte .cr-tabs button.warn{color:var(--amber);}
+    #module-carte .cr-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}
+    #module-carte .cr-cand.flash{outline:2px solid var(--amber);outline-offset:4px;border-radius:6px;}
     #module-carte .cr-card textarea{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;color:var(--ink);background:var(--surface);resize:vertical;}
     #module-carte .cr-card input[type=checkbox]{width:auto;}
     #module-carte .cr-card input:not([type=checkbox]),#module-carte .cr-card textarea{width:100%;margin-bottom:6px;font-family:'Inter',sans-serif;}

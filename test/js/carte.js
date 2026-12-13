@@ -83,6 +83,12 @@ function cr_linkInfo(p, k){
   if(parts.length > 1 && p){ let bs = -1; const pw = cr_words(cr_fullName(p)); parts.forEach(x=>{ const sc = cr_simWords(cr_words(x.n), pw); if(sc > bs){ bs = sc; part = x; } }); }
   return { role:part.role, pcs:part.q, box:part.box };
 }
+/* Dernier prix Resto Pro seulement s'il date des 7 derniers jours (un prix corrigé depuis ne reste pas signalé) */
+function cr_puRecent(c){
+  if(!c || !(c.pu > 0)) return 0;
+  const d = new Date(); d.setDate(d.getDate() - 6);
+  return String(c.puAt || '').slice(0, 10) >= toLocalISO(d) ? c.pu : 0;
+}
 const cr_rpOf = (p)=>(p && Array.isArray(p.rp)) ? p.rp.filter(k=>cr_key(k)) : [];
 
 /* Nom complet d'un plat : « Uramaki Philadelphia » (catégorie + nom), sauf si le nom contient déjà
@@ -241,6 +247,7 @@ function cr_compute(days, from, to){
         const o = map[k] || (map[k] = { k, n:cr_clean(l.n), q:0, pu:0, puAt:'', last:'' });
         o.q += q;
         if(day.id > o.last) o.last = day.id;
+        if(!o.first || day.id < o.first) o.first = day.id;
         if(pu > 0 && when >= o.puAt){ o.pu = pu; o.puAt = when; o.n = cr_clean(l.n); }
       });
     });
@@ -465,9 +472,85 @@ function cr_render(){
   /* fiche ouverte : on garde ce qui est en train d'être tapé si l'écran se redessine (mise à jour reçue de la base) */
   const keep = {};
   if(CR.open && CR.keepFor === CR.open) body.querySelectorAll('[id^="crf-"]').forEach(el=>{ keep[el.id] = el.type === 'checkbox' ? el.checked : el.value; });
-  body.innerHTML = CR.open ? cr_blockFiche(cr_platById(CR.open)) : cr_blockPlats() + (cr_isAdm() ? cr_blockReprise() : '');
+  body.innerHTML = CR.open ? cr_blockFiche(cr_platById(CR.open))
+    : cr_tabs() + (CR.view === 'verif' && cr_isAdm() ? cr_blockVerif() : cr_blockPlats() + (cr_isAdm() ? cr_blockReprise() : ''));
   Object.keys(keep).forEach(id=>{ const el = document.getElementById(id); if(el){ if(el.type === 'checkbox') el.checked = keep[id]; else el.value = keep[id]; } });
   CR.keepFor = CR.open;
+}
+
+/* ==================== Lot 4 : « À vérifier » (administrateur) ==================== */
+/* Liste des points à vérifier : { prix:[], noms:[], fiches:[], qr:[] } (null tant que les ventes ne sont pas lues) */
+function cr_verif(){
+  if(!CR.rp || !CR.platsOk || !CR.reglOk) return null;
+  const prix = [], fiches = [], qr = [];
+  const sansFicheCats = ['formules', 'sushi_boxes', 'boissons'];   // coût = plats qu'elles contiennent, ou prix d'achat (boissons)
+  CR.plats.forEach(p=>{
+    const rows = cr_rpOf(p).map(k=>({ k, c:cr_findCand(cr_key(k)), inf:cr_linkInfo(p, k) }));
+    rows.filter(r=>r.inf.role === 'seul').forEach(r=>{
+      const pu = cr_puRecent(r.c);
+      if(pu > 0 && Number(p.prix) > 0 && Math.round(pu) !== Math.round(Number(p.prix))) prix.push({ p, pu, n:r.c.n });
+    });
+    const vendus = rows.reduce((t, r)=>t + (r.c && !r.c.sansVente ? Number(r.c.q) || 0 : 0), 0);
+    if(vendus > 0 && !p.fiche && sansFicheCats.indexOf(p.cat) < 0 && p.type !== 'boisson') fiches.push({ p, q:vendus });
+    if(p.surQR !== false){
+      const m = [];
+      if(!(Number(p.prix) > 0)) m.push('prix');
+      if(!p.nom_ar) m.push('nom arabe');
+      if(!p.desc) m.push('description');
+      if(!p.desc_ar) m.push('description arabe');
+      if(!cr_catList().some(c=>c.id === p.cat)) m.push('catégorie');
+      if(m.length) qr.push({ p, m });
+    }
+  });
+  const noms = cr_pending().filter(x=>!x.sansVente);
+  fiches.sort((a, b)=>b.q - a.q);
+  return { prix, noms, fiches, qr, n:prix.length + noms.length + fiches.length + qr.length };
+}
+function cr_setView(v){ CR.view = v; CR.msg = ''; cr_render(); try{ window.scrollTo(0, 0); }catch(e){} }
+function cr_tabs(){
+  if(!cr_isAdm()) return '';
+  const v = cr_verif(), n = v ? v.n : 0, on = CR.view === 'verif';
+  return `<div class="cr-tabs"><button type="button" class="${on ? '' : 'on'}" onclick="cr_setView('carte')">Ma carte</button>
+    <button type="button" class="${on ? 'on' : ''}${n ? ' warn' : ''}" onclick="cr_setView('verif')">À vérifier${v ? ' · ' + n : ''}</button></div>`;
+}
+/* « Relier » depuis À vérifier : retour à la carte, sur le nom dans l'assistant */
+function cr_gotoCand(k){
+  CR.view = 'carte'; cr_render();
+  try{ const el = document.querySelector('[data-cand="' + (window.CSS && CSS.escape ? CSS.escape(k) : k) + '"]'); if(el){ el.scrollIntoView({ block:'center' }); el.classList.add('flash'); } }catch(e){}
+}
+function cr_blockVerif(){
+  let h = `<div class="ticket cr-card">`;
+  const v = cr_verif();
+  if(CR.rpErr) return h + `<div class="cr-msg bad">Impossible de lire les ventes : ${esc(CR.rpErr)}</div></div>`;
+  if(!v) return h + `<div class="stat-label" style="font-size:13px;">Lecture des ventes Resto Pro…</div></div>`;
+  if(!v.n) return h + `<div class="cr-empty"><div style="font-size:30px;">✅</div><div style="font-weight:700;margin-top:6px;">Rien à vérifier.</div>
+    <div class="stat-label" style="font-size:13px;">Prix, noms Resto Pro, fiches techniques et menu QR sont en ordre.</div></div></div>`;
+  const ok = (t)=>`<div class="stat-label" style="font-size:13px;color:var(--moss);padding:4px 0;">✔ ${t}</div>`;
+  const row = (nm, sub, btn)=>`<div class="cr-row"><span class="cr-nm">${nm}<small class="stat-label" style="display:block;">${sub}</small></span>${btn || ''}</div>`;
+  const open = (p)=>`<button type="button" class="btn ghost small" data-p="${esc(p.id)}" onclick="cr_openPlat(this.dataset.p)">Ouvrir</button>`;
+
+  h += `<div class="cr-q">1. Quels prix sont différents de Resto Pro ?</div>`;
+  h += v.prix.length ? v.prix.map(o=>row(esc(cr_fullName(o.p)), `carte ${cr_money(o.p.prix)} · Resto Pro ${cr_money(o.pu)} (7 derniers jours)`, open(o.p))).join('') : ok('Tous les prix sont pareils.');
+
+  h += `<div class="cr-q" style="margin-top:18px;">2. Quels nouveaux noms sont vendus sans être reliés ?</div>`;
+  h += v.noms.length ? v.noms.map(x=>{ const pl = cr_plan(x), prop = pl.filter(o=>o.id).map(o=>cr_fullName(cr_platById(o.id)));
+      return row(esc(x.n), `vendu ${cr_qty(x.q)} × depuis le ${cr_date(x.first)} · proposé : ${prop.length ? esc(prop.join(' + ')) : 'aucun'}`,
+        `<button type="button" class="btn ghost small" data-k="${esc(x.k)}" onclick="cr_gotoCand(this.dataset.k)">Relier</button>`); }).join('')
+    : ok('Tous les noms vendus sont reliés.');
+
+  h += `<div class="cr-q" style="margin-top:18px;">3. Quels plats vendus n’ont pas de fiche technique ?</div>`;
+  h += v.fiches.length ? `<div class="stat-label" style="font-size:12px;margin-bottom:4px;">Sans fiche, leur coût est inconnu. Les plus vendus d’abord. Les fiches se font dans SOP Stock.</div>` +
+      v.fiches.map(o=>row(esc(cr_fullName(o.p)), `${cr_qty(o.q)} ventes en ${CR_JOURS} jours · coût inconnu`)).join('')
+    : ok('Tous les plats vendus ont une fiche technique.');
+
+  h += `<div class="cr-q" style="margin-top:18px;">4. Que manque-t-il pour le menu QR ?</div>`;
+  if(v.qr.length){
+    const parM = {};
+    v.qr.forEach(o=>o.m.forEach(m=>{ (parM[m] = parM[m] || []).push(o.p); }));
+    h += Object.keys(parM).map(m=>`<div class="cr-row" style="display:block;"><b>${parM[m].length} plat${parM[m].length > 1 ? 's' : ''} sans ${m}</b>
+      <div class="cr-chips">${parM[m].map(p=>`<button type="button" class="btn ghost small" data-p="${esc(p.id)}" onclick="cr_openPlat(this.dataset.p)">${esc(cr_fullName(p))}</button>`).join('')}</div></div>`).join('');
+  } else h += ok('Tout est prêt pour le menu QR.');
+  return h + '</div>';
 }
 
 /* ==================== Lot 3 : fiche d'un plat ==================== */
@@ -527,11 +610,11 @@ function cr_blockFiche(p){
   h += q('1. Comment s’appelle ce plat ?') +
     `<input id="crf-nom" value="${esc(p.nom || '')}" ${ro}><input id="crf-nomar" dir="rtl" lang="ar" placeholder="الاسم بالعربية" value="${esc(p.nom_ar || '')}" ${ro}>`;
   /* prix + contrôle Resto Pro (noms reliés « vendu seul ») */
-  const seuls = cr_rpOf(p).filter(k=>cr_linkInfo(p, k).role === 'seul').map(k=>cr_findCand(cr_key(k))).filter(c=>c && c.pu > 0);
+  const seuls = cr_rpOf(p).filter(k=>cr_linkInfo(p, k).role === 'seul').map(k=>cr_findCand(cr_key(k))).filter(c=>cr_puRecent(c) > 0);
   let chk = '';
   if(seuls.length){
-    const diff = seuls.filter(c=>Math.round(c.pu) !== Math.round(Number(p.prix) || 0));
-    chk = diff.length ? `<span style="color:var(--rust);font-weight:700;">⚠ Resto Pro : ${diff.map(c=>cr_money(c.pu)).join(', ')}</span>` : `<span style="color:var(--moss);">✔ pareil dans Resto Pro</span>`;
+    const diff = seuls.filter(c=>Math.round(cr_puRecent(c)) !== Math.round(Number(p.prix) || 0));
+    chk = diff.length ? `<span style="color:var(--rust);font-weight:700;">⚠ Resto Pro : ${diff.map(c=>cr_money(cr_puRecent(c))).join(', ')}</span>` : `<span style="color:var(--moss);">✔ pareil dans Resto Pro</span>`;
   } else if(cr_isAdm() && CR.rp) chk = '<span class="stat-label">pas vendu seul dans Resto Pro</span>';
   h += q('2. Combien il coûte au client ?') +
     `<div class="crf-px"><input id="crf-prix" inputmode="numeric" value="${Math.round(Number(p.prix) || 0)}" ${ro}><span>DA</span><span class="crf-chk">${chk}</span></div>`;
@@ -616,9 +699,9 @@ function cr_rowPlat(p){
       l.forEach(r=>{
         const pcs = r.inf.pcs ? cr_qty(r.inf.pcs) + ' pcs · ' : '';
         let info = r.c && !r.c.sansVente ? ` <small class="stat-label">· vendu ${cr_qty(r.c.q)} ×</small>` : '';
-        if(role === 'seul' && r.c && r.c.pu > 0 && Number(p.prix) > 0){
-          const ok = Math.round(r.c.pu) === Math.round(Number(p.prix));
-          info += ok ? ' <small style="color:var(--moss);">✔ prix vérifié</small>' : ` <small style="color:var(--rust);font-weight:700;">⚠ Resto Pro ${cr_money(r.c.pu)}</small>`;
+        if(role === 'seul' && cr_puRecent(r.c) > 0 && Number(p.prix) > 0){
+          const ok = Math.round(cr_puRecent(r.c)) === Math.round(Number(p.prix));
+          info += ok ? ' <small style="color:var(--moss);">✔ prix vérifié</small>' : ` <small style="color:var(--rust);font-weight:700;">⚠ Resto Pro ${cr_money(cr_puRecent(r.c))}</small>`;
         }
         const nm = role === 'box' ? pcs + (r.inf.box || 'Box') : pcs + (r.c ? r.c.n : r.k);
         h += `<div class="cr-rpi"><span class="cr-nm">${esc(nm)}${info}${role === 'box' ? `<small class="stat-label" style="display:block;">${esc(r.c ? r.c.n : r.k)}</small>` : ''}</span>${cr_isAdm()
@@ -682,7 +765,7 @@ function cr_blockReprise(){
         const diff = x.pu > 0 && Number(p.prix) > 0 && Math.round(x.pu) !== Math.round(Number(p.prix));
         cmp = ` · carte : <span style="${diff ? 'color:var(--rust);font-weight:700;' : ''}">${Number(p.prix) > 0 ? cr_money(p.prix) : 'prix ?'}</span>${diff ? ' <span style="color:var(--rust);">(prix différent)</span>' : ''}`;
       }
-      h += `<div class="cr-cand">
+      h += `<div class="cr-cand" data-cand="${esc(x.k)}">
         <div class="cr-nm" style="font-weight:700;">${esc(x.n)}</div>
         <div class="cr-meta">Resto Pro : ${vu}${cmp} · ${vendu} · <span style="color:${fi ? 'var(--moss)' : 'var(--ink-muted)'};">${fi ? '✔ fiche' : '✖ fiche'}</span>${auto ? ' · <span style="color:var(--moss);">plat proposé</span>' : ''}</div>
         ${pl.map(o=>`<div class="cr-act cr-part">${(multi || o.part.box) ? `<span class="cr-pc">${o.part.q ? cr_qty(o.part.q) + ' × ' : ''}${esc(o.part.n)}${o.part.box ? ' <small class="stat-label">· ' + esc(o.part.box) + '</small>' : ''}</span>` : ''}
