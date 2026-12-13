@@ -696,7 +696,7 @@ function cr_blockCout(p){
     <td class="r stat-label">${cr_qty(d.q)} g</td><td class="r">${d.da === null ? '<span style="color:var(--amber);">prix ?</span>' : fmt(d.da) + ' DA'}</td></tr>`).join('') + `</table>`;
   const prix = Number(p.prix) || 0, fc = prix > 0 ? c.total / prix * 100 : 0;
   h += `<div class="cre-kpi"><div><small>Coût du plat${c.manque.length ? ' (incomplet)' : ''}</small><b>${fmt(c.total)} DA</b></div>
-    <div><small>Food cost</small><b style="color:${prix > 0 ? cr_fcCol(fc) : 'inherit'};">${prix > 0 ? Math.round(fc) + ' %' : '—'}</b></div></div>
+    <div><small>Food cost${c.manque.length ? ' (au moins)' : ''}</small><b style="color:${prix > 0 && !c.manque.length ? cr_fcCol(fc) : 'var(--ink-muted)'};">${prix > 0 ? (c.manque.length ? '≥ ' : '') + Math.round(fc) + ' %' : '—'}</b></div></div>
     <div class="stat-label" style="font-size:13px;margin-top:8px;">Marge brute : ${fmt(prix - c.total)} DA par plat${c.manque.length ? ' · ' + c.manque.length + ' prix manquant' + (c.manque.length > 1 ? 's' : '') : ''}${c.est ? ' · grammages estimés à peser' : ''}</div>
     <div class="crf-btns" style="border:none;padding-top:0;"><button type="button" class="btn ghost" data-p="${esc(p.id)}" onclick="cr_recStart('plat', this.dataset.p)">Modifier la recette</button></div>`;
   return h;
