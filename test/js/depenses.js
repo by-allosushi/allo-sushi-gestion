@@ -38,6 +38,11 @@ function dp_typeMeta(id){
   if(id==='Appoint') id = 'AppointCaisse'; // compatibilité avec d'anciens mouvements déjà enregistrés
   return DP_TYPES.find(t=>t.id===id) || DP_TYPES[0];
 }
+/* « Payé par » (achats saisis par l'administrateur) : 'caisse' (défaut) | 'moi' (le gérant, de sa poche) | 'virement'.
+   Un achat hors caisse compte pour les prix et le stock, mais ne change PAS le solde de la caisse Dépenses. */
+const DP_PAYE = { caisse:'Caisse Dépenses', moi:'Moi', virement:'Virement' };
+function dp_horsCaisse(m){ return !!(m && m.type === 'Achat' && m.payePar && m.payePar !== 'caisse'); }
+function dp_sign(m){ return dp_horsCaisse(m) ? 0 : dp_typeMeta(m.type).sign; }
 
 /* ---------------- Calcul de période (jour / semaine / mois / personnalisé) ---------------- */
 function dp_startOfWeek(dateStr){
@@ -209,7 +214,7 @@ function dp_closureFor(dateOrStart, end){
 }
 
 function dp_computeSolde(mouvements){
-  return mouvements.reduce((s,m)=> s + dp_typeMeta(m.type).sign * (Number(m.montant)||0), 0);
+  return mouvements.reduce((s,m)=> s + dp_sign(m) * (Number(m.montant)||0), 0);
 }
 
 function dp_canSee(key){
@@ -225,7 +230,7 @@ function dp_canSeeVerificationHistory(){
 }
 const DP_SNAP_FIELDS = {
   type:'Type', date:'Date', montant:'Montant', articleNom:'Article', quantite:'Quantité', unite:'Unité',
-  fournisseur:'Fournisseur', libelle:'Motif', estAvanceSalaire:'Avance salaire', employeNom:'Employé'
+  fournisseur:'Fournisseur', libelle:'Motif', estAvanceSalaire:'Avance salaire', employeNom:'Employé', payePar:'Payé par'
 };
 function dp_snap(m){
   const o = {};
@@ -256,7 +261,7 @@ function dp_fmtSnapVal(k,v){
   if(k==='quantite') return dp_fmtNum(v);
   return (v===undefined||v===null||v==='') ? '—' : String(v);
 }
-function dp_achatDetail(m){ return esc(m.articleNom||'') + (Number(m.quantite) > 0 ? ' · ' + dp_fmtNum(m.quantite) + (m.unite ? ' ' + esc(m.unite) : '') : '') + (m.note ? ' · ' + esc(m.note) : ''); }
+function dp_achatDetail(m){ return esc(m.articleNom||'') + (Number(m.quantite) > 0 ? ' · ' + dp_fmtNum(m.quantite) + (m.unite ? ' ' + esc(m.unite) : '') : '') + (m.note ? ' · ' + esc(m.note) : '') + (dp_horsCaisse(m) ? ` · <span style="color:var(--ink-muted);">${m.payePar === 'moi' ? 'payé par moi' : 'payé par virement'} (hors caisse)</span>` : ''); }
 function dp_snapDetail(o){
   if(!o) return '';
   return o.type==='Achat' ? dp_achatDetail(o) : (esc(o.libelle||'') + (o.estAvanceSalaire?` · 👤 Avance : ${esc(o.employeNom)}`:''));
@@ -673,7 +678,7 @@ async function dp_archRun(manual, skipConfirm){
       const lot = dels.slice(i, i + 300), batch = db.batch(), mois = {};
       lot.forEach(m=>{
         batch.delete(dp_mouvCol.doc(m.id));
-        const sg = dp_typeMeta(m.type).sign, v = Number(m.montant) || 0; run += sg * v;
+        const sg = dp_typeMeta(m.type).sign, v = Number(m.montant) || 0; run += dp_sign(m) * v;
         const k = String(m.date).slice(0, 7), o = mois[k] = mois[k] || { dep:0, rec:0, av:0, n:0 };
         o.n++; if(sg > 0) o.rec += v; else if(m.estAvanceSalaire) o.av += v; else o.dep += v;
       });
@@ -927,6 +932,7 @@ function dp_exportMouvementsExcel(){
 }
 
 function dp_signedAmt(m){
+  if(dp_horsCaisse(m)) return dp_fmtMoney(Math.abs(Number(m.montant)||0));
   const v = dp_typeMeta(m.type).sign * (Number(m.montant)||0);
   return (v >= 0 ? '+' : '−') + dp_fmtMoney(Math.abs(Number(m.montant)||0));
 }
@@ -1135,7 +1141,7 @@ async function dp_purgeApply(){
     const purges = ((old && old.purges) || []).concat([{ le:now, par:currentUser, du:chk.du, au:chk.au, nb:chk.nb, net:chk.net }]);
     for(let i = 0; i < chk.dels.length; i += 400){
       const batch = db.batch();
-      chk.dels.slice(i, i + 400).forEach(m=>{ batch.delete(dp_mouvCol.doc(m.id)); run += dp_typeMeta(m.type).sign * (Number(m.montant)||0); });
+      chk.dels.slice(i, i + 400).forEach(m=>{ batch.delete(dp_mouvCol.doc(m.id)); run += dp_sign(m) * (Number(m.montant)||0); });
       run = Math.round(run * 100) / 100;
       // Chaque lot supprime ET met le report à jour : le solde théorique reste juste à tout moment.
       batch.set(dp_mouvCol.doc(DP_REPORT_ID), {
@@ -1214,7 +1220,7 @@ function dp_renderMouvementsTab(){
             <div class="sub">${fmtDateShort(m.date)}<br>🕐 ${dp_fmtTime(m.creeLe)}</div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
-            <div class="mono" style="font-weight:600;color:${meta.color};">${meta.sign>0?'+':'−'}${dp_fmtMoney(m.montant)}</div>
+            <div class="mono" style="font-weight:600;color:${meta.color};">${dp_signedAmt(m)}</div>
             <button class="x-btn" onclick="dp_removeFromDraft('${m.id}')">✕</button>
           </div>
         </div>`;
@@ -1306,7 +1312,7 @@ let dp_sortieBtn = null;     // id du bouton de sortie choisi
 let dp_cfgPanel = null;      // liste en cours de réglage : 'concepts' | 'ingredients' | 'livreurs' | 'boutons'
 let dp_fv = {}, dp_skipGrab = false;   // valeurs saisies, conservées quand l'écran est redessiné
 let dp_ptEmp = {};           // employés de la rubrique Pointage (documents pointage_config/employes)
-const DP_FIELDS = ['dp-concept','dp-montant','dp-ing','dp-unite','dp-qty','dp-pu','dp-tot','dp-livreur','dp-note','dp-employe','dp-heure','dp-rep-0','dp-rep-1','dp-rep-d'];
+const DP_FIELDS = ['dp-paye','dp-concept','dp-montant','dp-ing','dp-unite','dp-qty','dp-pu','dp-tot','dp-livreur','dp-note','dp-employe','dp-heure','dp-rep-0','dp-rep-1','dp-rep-d'];
 function dp_grabForm(){ DP_FIELDS.forEach(id=>{ const el = document.getElementById(id); if(el) dp_fv[id] = el.value; }); }
 function dp_fvReset(){ dp_fv = {}; dp_skipGrab = true; }
 function dp_cfgFix(){
@@ -1474,6 +1480,7 @@ function dp_openEditMouv(id){
   if(m.type === 'Achat'){
     dp_formKind = 'sortie'; dp_sortieBtn = (dp_cfg.boutons.find(b=>b.m === 'liste' && b.n === m.bouton) || dp_cfg.boutons.find(b=>b.m === 'achat') || {}).id;
     const q = Number(m.quantite) || 0, tot = Number(m.montant) || 0;
+    fv['dp-paye'] = m.payePar || 'caisse';
     Object.assign(fv, { 'dp-ing':m.articleNom || '', 'dp-unite':m.unite || '', 'dp-qty':q ? String(q) : '', 'dp-tot':String(tot), 'dp-pu':q ? String(Math.round(tot / q * 100) / 100) : '', 'dp-note':m.note || '', 'dp-rep-0':(m.rep && m.rep[((dp_cfg.ingredients.find(i=>i.n === m.articleNom) || {}).kit || [])[0] && dp_cfg.ingredients.find(i=>i.n === m.articleNom).kit[0].id] !== undefined) ? String(m.rep[dp_cfg.ingredients.find(i=>i.n === m.articleNom).kit[0].id]) : '', 'dp-rep-1':(m.rep && ((dp_cfg.ingredients.find(i=>i.n === m.articleNom) || {}).kit || [])[1] && m.rep[dp_cfg.ingredients.find(i=>i.n === m.articleNom).kit[1].id] !== undefined) ? String(m.rep[dp_cfg.ingredients.find(i=>i.n === m.articleNom).kit[1].id]) : '', 'dp-rep-d':(m.dechet !== undefined && m.dechet !== null) ? String(m.dechet) : '', 'dp-heure':m.heure || (m.creeLe ? (()=>{ const d = new Date(m.creeLe); return isNaN(d) ? '' : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); })() : '') });
   } else if(m.estAvanceSalaire){
     dp_formKind = 'avance'; Object.assign(fv, { 'dp-employe':m.employeNom || '', 'dp-montant':String(m.montant) });
@@ -1526,6 +1533,15 @@ function dp_selHtml(id, opts, cur, attrs){
   return `<select id="${id}" class="ft-in" ${attrs || ''}><option value="">— Choisir —</option>${list.map(o=>`<option value="${esc(o)}" ${o === cur ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
 }
 function dp_gear(kind){ return (session && session.isAdmin) ? `<button type="button" class="btn ghost small" style="flex-shrink:0;" title="Régler la liste" onclick="dp_cfgOpen('${kind}')">⚙️</button>` : ''; }
+/* Choix « Payé par » : affiché seulement à l'administrateur, dans les formulaires d'achat */
+function dp_payeHtml(){
+  if(!(session && session.isAdmin)) return '';
+  const cur = dp_fv['dp-paye'] || 'caisse';
+  const b = (k)=>`<button type="button" onclick="dp_setPaye('${k}')" style="flex:1;padding:9px 4px;border-radius:8px;font-size:13px;cursor:pointer;border:1px solid ${cur === k ? 'var(--forest)' : 'var(--line)'};background:${cur === k ? 'rgba(59,130,246,.15)' : 'var(--surface)'};color:${cur === k ? 'var(--forest-light)' : 'var(--ink)'};font-weight:${cur === k ? '600' : '400'}">${DP_PAYE[k]}</button>`;
+  return `<div class="field" style="margin-top:10px;"><label>Payé par</label><input type="hidden" id="dp-paye" value="${esc(cur)}"><div style="display:flex;gap:6px;">${b('caisse')}${b('moi')}${b('virement')}</div>`
+    + (cur !== 'caisse' ? `<div style="font-size:12px;color:var(--ink-muted);margin-top:5px;">Ne change pas le solde de la caisse Dépenses.</div>` : '') + `</div>`;
+}
+function dp_setPaye(k){ if(!DP_PAYE[k]) return; dp_grabForm(); dp_fv['dp-paye'] = k; dp_skipGrab = true; dp_render(); }
 function dp_renderMouvForm(){
   const E = dp_editPrefill || {}, isEditing = !!dp_editingMouvId, isAdmin = session && session.isAdmin, fv = dp_fv, V = id=>esc(fv[id] || '');
   const fld = (label, inner, style)=>`<div class="field" style="${style || ''}"><label>${label}</label>${inner}</div>`;
@@ -1554,7 +1570,7 @@ function dp_renderMouvForm(){
           ${fld('Prix unitaire (DA)', `<input type="text" inputmode="decimal" id="dp-pu" placeholder="0" value="${V('dp-pu')}" oninput="dp_achPu()" />`)}
           ${fld('Total (DA)', `<input type="text" inputmode="decimal" id="dp-tot" placeholder="0" value="${V('dp-tot')}" oninput="dp_achTot()" />`)}
           ${fld('Heure d’achat', `<input type="time" id="dp-heure" value="${esc(fv['dp-heure'] || dp_nowHM())}" />`)}
-        </div><div id="dp-rep-box">${dp_repHtml(fv['dp-ing'] || ingOpts[0])}</div><div id="dp-ach-hint" style="font-size:12px;color:var(--amber);margin-top:6px;"></div>`;
+        </div>${dp_payeHtml()}<div id="dp-rep-box">${dp_repHtml(fv['dp-ing'] || ingOpts[0])}</div><div id="dp-ach-hint" style="font-size:12px;color:var(--amber);margin-top:6px;"></div>`;
     } else if(cur.m === 'liste'){
       const ch = dp_champs(cur), kid = 'items:' + cur.id, unites = DP_UNITES.slice(); if(fv['dp-unite'] && !unites.includes(fv['dp-unite'])) unites.push(fv['dp-unite']);
       const unit0 = fv['dp-unite'] || dp_unitOf(cur, fv['dp-ing']) || 'unité', withPu = ch.qte && ch.pu;
@@ -1567,6 +1583,7 @@ function dp_renderMouvForm(){
           ${fld(withPu ? 'Total (DA)' : 'Prix total (DA)', `<input type="text" inputmode="decimal" id="dp-tot" placeholder="0" value="${V('dp-tot')}" ${withPu ? 'oninput="dp_achTot()"' : ''} />`)}
         </div>
         ${ch.note ? fld('Note (optionnel)', `<input type="text" id="dp-note" value="${V('dp-note')}" />`, 'margin-top:10px;') : ''}
+        ${dp_payeHtml()}
         <div id="dp-ach-hint" style="font-size:12px;color:var(--amber);margin-top:6px;"></div>`;
     } else if(cur.m === 'livraison'){
       inner = `<div style="display:flex;align-items:flex-end;gap:8px;">${fld('Livreur / Taxi', dp_selHtml('dp-livreur', dp_vis('livreurs').map(l=>l.n), fv['dp-livreur']), 'flex:1;margin:0;')}${dp_gear('livreurs')}</div>
@@ -1636,6 +1653,7 @@ async function dp_submitMouv(){
         }
       }
       base = { type:'Achat', articleNom:ing, quantite:qty, unite, fournisseur:E.fournisseur || '', montant:Math.round(tot * 100) / 100, bouton:btn.n, heure:V('dp-heure') || dp_nowHM(), rep:Object.keys(repo).length ? repo : null, dechet:dech, perteP:perteP };
+      if(session && session.isAdmin) base.payePar = DP_PAYE[V('dp-paye')] ? V('dp-paye') : 'caisse';
     } else if(btn.m === 'liste'){
       const ch = dp_champs(btn), ing = V('dp-ing'), unite = ch.unite ? V('dp-unite') : '', qty = ch.qte ? dp_parseNum(V('dp-qty')) : 0;
       const tot = dp_parseNum(V('dp-tot')) || (ch.qte && ch.pu ? qty * dp_parseNum(V('dp-pu')) : 0), note = ch.note ? V('dp-note') : '';
@@ -1643,6 +1661,7 @@ async function dp_submitMouv(){
       if(ch.qte && !(qty > 0)){ alert('Merci de renseigner une quantité.'); return; }
       if(!(tot > 0)){ alert('Merci de renseigner le prix' + (ch.qte && ch.pu ? ' unitaire ou le total.' : ' total.')); return; }
       base = { type:'Achat', articleNom:ing, quantite:qty, unite, fournisseur:E.fournisseur || '', montant:Math.round(tot * 100) / 100, bouton:btn.n, note };
+      if(session && session.isAdmin) base.payePar = DP_PAYE[V('dp-paye')] ? V('dp-paye') : 'caisse';
     } else if(btn.m === 'livraison'){
       const nom = V('dp-livreur'), montant = montantOf(), note = V('dp-note');
       if(!nom){ alert('Choisis le livreur ou le taxi dans la liste.'); return; }
