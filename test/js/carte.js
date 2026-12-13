@@ -461,7 +461,107 @@ function cr_pending(){
 function cr_render(){
   const body = document.getElementById('cr-body');
   if(!body || typeof activeModule === 'undefined' || activeModule !== 'carte') return;
-  body.innerHTML = cr_blockPlats() + (cr_isAdm() ? cr_blockReprise() : '');
+  if(CR.open && !cr_platById(CR.open)) CR.open = '';
+  /* fiche ouverte : on garde ce qui est en train d'être tapé si l'écran se redessine (mise à jour reçue de la base) */
+  const keep = {};
+  if(CR.open && CR.keepFor === CR.open) body.querySelectorAll('[id^="crf-"]').forEach(el=>{ keep[el.id] = el.type === 'checkbox' ? el.checked : el.value; });
+  body.innerHTML = CR.open ? cr_blockFiche(cr_platById(CR.open)) : cr_blockPlats() + (cr_isAdm() ? cr_blockReprise() : '');
+  Object.keys(keep).forEach(id=>{ const el = document.getElementById(id); if(el){ if(el.type === 'checkbox') el.checked = keep[id]; else el.value = keep[id]; } });
+  CR.keepFor = CR.open;
+}
+
+/* ==================== Lot 3 : fiche d'un plat ==================== */
+const cr_canEdit = ()=>cr_isAdm() || !!(session && session.permissions && session.permissions.carte);
+const cr_isEpuise = (p)=>!!(p && p.epuise && p.epuiseLe === todayISO());   // « épuisé aujourd'hui » : redevient disponible le lendemain
+function cr_openPlat(id){ CR.open = id; CR.keepFor = ''; CR.confirmArch = false; CR.msg = ''; cr_render(); try{ window.scrollTo(0, 0); }catch(e){} }
+function cr_closePlat(){ const id = CR.open; CR.open = ''; cr_render(); try{ const el = document.querySelector('[data-row="' + id + '"]'); if(el) el.scrollIntoView({ block:'center' }); }catch(e){} }
+const cr_val = (id)=>{ const el = document.getElementById(id); return el ? el.value : ''; };
+
+/* Enregistrer : nom, arabe, prix (l'ancien prix part dans l'historique), descriptions, catégorie, canaux, menu QR */
+async function cr_savePlat(){
+  const p = cr_platById(CR.open); if(!p || !cr_canEdit() || CR.busy) return;
+  const nom = cr_clean(cr_val('crf-nom')), prix = Math.round(Number(String(cr_val('crf-prix')).replace(/\s/g, '').replace(',', '.')));
+  if(!nom){ cr_say('Le nom du plat ne peut pas être vide.', false); cr_render(); return; }
+  if(!(prix >= 0) || isNaN(prix)){ cr_say('Le prix doit être un nombre (en DA).', false); cr_render(); return; }
+  const canaux = CR_CANAUX.filter(c=>{ const el = document.getElementById('crf-c-' + c); return el && el.checked; });
+  const upd = { nom, nom_ar:cr_clean(cr_val('crf-nomar')), desc:cr_clean(cr_val('crf-desc')), desc_ar:cr_clean(cr_val('crf-descar')),
+    cat:cr_val('crf-cat') || p.cat, canaux, surQR:!!(document.getElementById('crf-qr') || {}).checked, majLe:new Date().toISOString(), majPar:session.username };
+  const old = Math.round(Number(p.prix) || 0);
+  if(prix !== old){
+    upd.prix = prix;
+    if(old > 0) upd.prixAnciens = (Array.isArray(p.prixAnciens) ? p.prixAnciens : []).concat([{ prix:old, jusqu:todayISO(), par:session.username }]);
+  }
+  CR.busy = true; cr_render();
+  try{ await cr_platsCol.doc(p.id).update(upd); cr_say(prix !== old ? `✅ Enregistré. Nouveau prix : ${cr_money(prix)} (ancien : ${cr_money(old)}).` : '✅ Enregistré.'); }
+  catch(e){ cr_say('Enregistrement impossible : ' + cr_errTxt(e), false); }
+  CR.busy = false; cr_render();
+}
+async function cr_toggleEpuise(){
+  const p = cr_platById(CR.open); if(!p || !cr_canEdit() || CR.busy) return;
+  const on = !cr_isEpuise(p);
+  CR.busy = true; cr_render();
+  try{ await cr_platsCol.doc(p.id).update({ epuise:on, epuiseLe:on ? todayISO() : '', majLe:new Date().toISOString(), majPar:session.username });
+    cr_say(on ? '⛔ Épuisé pour aujourd’hui : il redevient disponible demain matin tout seul.' : '✅ De nouveau disponible.'); }
+  catch(e){ cr_say('Changement impossible : ' + cr_errTxt(e), false); }
+  CR.busy = false; cr_render();
+}
+function cr_askArch(v){ CR.confirmArch = !!v; cr_render(); }
+async function cr_archPlat(){
+  const p = cr_platById(CR.open); if(!p || !cr_canEdit() || CR.busy) return;
+  CR.busy = true; cr_render();
+  try{ await cr_platsCol.doc(p.id).update({ actif:false, surQR:false, archiveLe:new Date().toISOString(), archivePar:session.username, majLe:new Date().toISOString(), majPar:session.username });
+    CR.open = ''; cr_say(`« ${p.nom} » est retiré de la carte (rangé, pas effacé : ses ventes passées sont gardées).`); }
+  catch(e){ cr_say('Impossible de retirer ce plat : ' + cr_errTxt(e), false); }
+  CR.busy = false; CR.confirmArch = false; cr_render();
+}
+
+function cr_blockFiche(p){
+  const ed = cr_canEdit(), dis = (CR.busy || !ed) ? 'disabled' : '', ro = ed ? '' : 'readonly';
+  const cat = cr_catList().find(c=>c.id === p.cat) || {}, ep = cr_isEpuise(p);
+  const q = (t)=>`<div class="crf-q">${t}</div>`;
+  let h = `<div class="ticket cr-card">
+    <div class="row-between" style="gap:8px;margin-bottom:6px;"><button type="button" class="btn ghost small" onclick="cr_closePlat()">← Ma carte</button>
+      <span class="chip" style="${ep ? 'background:var(--rust-bg);color:var(--rust);' : 'background:var(--moss-bg);color:var(--moss);'}">${ep ? 'Épuisé aujourd’hui' : 'Disponible'}</span></div>
+    <div class="stat-label" style="font-size:13px;">${esc(cat.nom || 'Sans catégorie')}${Number(cat.pieces) > 0 ? ' · ' + cr_qty(cat.pieces) + ' pièces' : ''}</div>`;
+  if(CR.msg) h += `<div class="cr-msg ${CR.msgOk ? 'ok' : 'bad'}">${esc(CR.msg)}</div>`;
+  h += q('1. Comment s’appelle ce plat ?') +
+    `<input id="crf-nom" value="${esc(p.nom || '')}" ${ro}><input id="crf-nomar" dir="rtl" lang="ar" placeholder="الاسم بالعربية" value="${esc(p.nom_ar || '')}" ${ro}>`;
+  /* prix + contrôle Resto Pro (noms reliés « vendu seul ») */
+  const seuls = cr_rpOf(p).filter(k=>cr_linkInfo(p, k).role === 'seul').map(k=>cr_findCand(cr_key(k))).filter(c=>c && c.pu > 0);
+  let chk = '';
+  if(seuls.length){
+    const diff = seuls.filter(c=>Math.round(c.pu) !== Math.round(Number(p.prix) || 0));
+    chk = diff.length ? `<span style="color:var(--rust);font-weight:700;">⚠ Resto Pro : ${diff.map(c=>cr_money(c.pu)).join(', ')}</span>` : `<span style="color:var(--moss);">✔ pareil dans Resto Pro</span>`;
+  } else if(cr_isAdm() && CR.rp) chk = '<span class="stat-label">pas vendu seul dans Resto Pro</span>';
+  h += q('2. Combien il coûte au client ?') +
+    `<div class="crf-px"><input id="crf-prix" inputmode="numeric" value="${Math.round(Number(p.prix) || 0)}" ${ro}><span>DA</span><span class="crf-chk">${chk}</span></div>`;
+  const anc = (Array.isArray(p.prixAnciens) ? p.prixAnciens : []).slice().reverse();
+  if(anc.length) h += `<div class="stat-label" style="font-size:12px;margin-top:4px;">${anc.map(a=>'Avant : ' + cr_money(a.prix) + ' jusqu’au ' + cr_date(a.jusqu)).join('<br>')}</div>`;
+  h += q('3. Qu’est-ce que le client lit sur le menu ?') +
+    `<textarea id="crf-desc" rows="2" placeholder="Description en français" ${ro}>${esc(p.desc || '')}</textarea>
+     <textarea id="crf-descar" rows="2" dir="rtl" lang="ar" placeholder="الوصف بالعربية" ${ro}>${esc(p.desc_ar || '')}</textarea>`;
+  const can = Array.isArray(p.canaux) ? p.canaux : CR_CANAUX, lab = { salle:'Salle', emporter:'À emporter', livraison:'Livraison' };
+  h += q('4. Où il est vendu ?') + `<div class="crf-ch">` +
+    CR_CANAUX.map(c=>`<label><input type="checkbox" id="crf-c-${c}" ${can.indexOf(c) >= 0 ? 'checked' : ''} ${dis}> ${lab[c]}</label>`).join('') +
+    `<label><input type="checkbox" id="crf-qr" ${p.surQR !== false ? 'checked' : ''} ${dis}> Menu QR</label></div>
+    <div style="margin-top:8px;"><select id="crf-cat" ${dis}>${cr_catList().map(c=>`<option value="${esc(c.id)}" ${c.id === p.cat ? 'selected' : ''}>${esc((c.groupe ? c.groupe + ' › ' : '') + c.nom)}</option>`).join('')}</select></div>`;
+  /* 5. liens Resto Pro (lecture) */
+  const rows = cr_rpOf(p).map(k=>({ c:cr_findCand(cr_key(k)), k, inf:cr_linkInfo(p, k) }));
+  const seulTxt = rows.filter(r=>r.inf.role === 'seul').map(r=>esc(r.c ? r.c.n : r.k)).join(', ');
+  const boxTxt = rows.filter(r=>r.inf.role === 'box').map(r=>esc((r.inf.box || 'Box') + (r.inf.pcs ? ' ' + cr_qty(r.inf.pcs) + ' pcs' : ''))).join(' · ');
+  h += q('5. Comment Resto Pro l’appelle ?') + `<div style="font-size:14px;line-height:1.6;">${rows.length
+      ? (seulTxt ? 'Seul : ' + seulTxt : '<span class="stat-label">Jamais vendu seul</span>') + (boxTxt ? `<br><span class="stat-label">Box : ${boxTxt}</span>` : '')
+      : '<span class="stat-label">Aucun nom Resto Pro relié.</span>'}</div>
+    <div class="stat-label" style="font-size:12px;">Pour changer ces liens : touche « 🔗 » dans la liste des plats.</div>`;
+  if(ed){
+    h += `<div class="crf-btns"><button type="button" class="btn moss" onclick="cr_savePlat()" ${dis}>Enregistrer</button>
+      <button type="button" class="btn ghost" onclick="cr_toggleEpuise()" ${dis}>${ep ? 'Remettre disponible' : 'Épuisé aujourd’hui'}</button>
+      <button type="button" class="btn ghost" onclick="cr_askArch(1)" ${dis} title="Retirer de la carte">🗄</button></div>`;
+    if(CR.confirmArch) h += `<div class="cr-confirm">Retirer « ${esc(p.nom)} » de la carte ? Il ne sera plus affiché ni sur le menu QR. Rien n’est effacé : ses ventes passées sont gardées.
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;"><button type="button" class="btn small" style="background:var(--rust);color:#fff;" onclick="cr_archPlat()" ${dis}>Oui, retirer</button>
+      <button type="button" class="btn ghost small" onclick="cr_askArch(0)">Annuler</button></div></div>`;
+  }
+  return h + '</div>';
 }
 
 /* Bloc 1 — « Quels plats je vends ? » */
@@ -502,7 +602,7 @@ function cr_blockPlats(){
 /* Une ligne de plat : nom, prix, 🔗 n (noms Resto Pro reliés, touchable pour voir/retirer), fiche */
 function cr_rowPlat(p){
   const off = p.actif === false, rp = cr_rpOf(p), open = !!CR.openRp[p.id], dis = CR.busy ? 'disabled' : '';
-  let h = `<div class="cr-row${off ? ' off' : ''}"><span class="cr-nm">${esc(p.nom || p.id)}${off ? ' <span class="chip" style="background:var(--rust-bg);color:var(--rust);">masqué</span>' : ''}${p.epuise ? ' <span class="chip" style="background:var(--amber-bg);color:var(--amber);">épuisé</span>' : ''}</span>
+  let h = `<div class="cr-row${off ? ' off' : ''}" data-row="${esc(p.id)}"><span class="cr-nm cr-open" data-p="${esc(p.id)}" onclick="cr_openPlat(this.dataset.p)" title="Ouvrir la fiche du plat">${esc(p.nom || p.id)}${p.nom_ar ? ` <small class="stat-label" dir="rtl">${esc(p.nom_ar)}</small>` : ''}${off ? ' <span class="chip" style="background:var(--rust-bg);color:var(--rust);">masqué</span>' : ''}${cr_isEpuise(p) ? ' <span class="chip" style="background:var(--amber-bg);color:var(--amber);">épuisé</span>' : ''}</span>
     <span class="cr-px mono">${Number(p.prix) > 0 ? cr_money(p.prix) : '<span style="color:var(--amber);">prix ?</span>'}</span>
     <button type="button" class="cr-lk${rp.length ? '' : ' zero'}${open ? ' on' : ''}" data-p="${esc(p.id)}" onclick="cr_toggleRp(this.dataset.p)" title="Noms Resto Pro reliés à ce plat">🔗 ${rp.length}</button>
     <span class="cr-fi" style="color:${p.fiche ? 'var(--moss)' : 'var(--ink-muted)'};">${p.fiche ? '✔ fiche' : '✖ fiche'}</span></div>`;

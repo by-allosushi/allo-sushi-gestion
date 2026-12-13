@@ -768,5 +768,14 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     #module-carte .cr-rpt{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-muted);margin:8px 0 2px;}
     #module-carte .cr-part{margin-bottom:6px;}
     #module-carte .cr-pc{flex:1 1 100%;font-size:13px;font-weight:600;}
+    #module-carte .cr-open{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;}
+    #module-carte .crf-q{font-size:13px;color:var(--ink-muted);margin:14px 0 5px;font-weight:600;}
+    #module-carte .cr-card input:not([type=checkbox]),#module-carte .cr-card textarea{width:100%;margin-bottom:6px;font-family:'Inter',sans-serif;}
+    #module-carte .crf-px{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+    #module-carte .crf-px input{width:110px !important;margin:0 !important;}
+    #module-carte .crf-chk{margin-left:auto;font-size:13px;}
+    #module-carte .crf-ch{display:flex;flex-wrap:wrap;gap:12px;font-size:14px;}
+    #module-carte .crf-btns{display:flex;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap;}
+    #module-carte .crf-btns .moss{flex:1;}
     #module-carte .cr-act2{margin-top:8px;}
     #module-carte .cr-act select.cr-mini{flex:0 1 150px;font-size:13px;}
