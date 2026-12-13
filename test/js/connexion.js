@@ -11,6 +11,7 @@ const MODULE_DEFS = [
   { key:'sopstock', label:'SOP Stock cuisine', ic:'📦', desc:'Stock du poulet : découpe, Wok, Sushi, écarts' },
   { key:'restopro', label:'CA Resto Pro', ic:'📈', desc:'Chiffre d’affaires & remises' },
   { key:'paie',     label:'Ma fiche de paie', ic:'💵', desc:'Ma paie de la semaine' },
+  { key:'carte',    label:'Ma carte', ic:'🍣', desc:'Plats, prix et menu QR' },
 ];
 let session = null; // { username, isAdmin, permissions:{caisse,pointage} }
 let usersCache = [];
@@ -435,7 +436,8 @@ async function au_purgeLegacy(){
 }
 
 /* ---- Sauvegarde complète (fichier JSON téléchargé sur l'appareil) ---- */
-const BK_COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'pointage_salaires', 'restopro_jours', 'restopro_meta'];
+const BK_COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'pointage_salaires', 'restopro_jours', 'restopro_meta', 'carte_plats', 'carte_config', 'carte_publique'];
+const BK_OPT = ['carte_plats', 'carte_config', 'carte_publique'];   // collections récentes : une erreur de lecture n'arrête pas la sauvegarde
 async function bk_download(btn){
   const label = btn ? btn.textContent : '';
   const out = { type:'sauvegarde-allo-sushi', creeLe:au_nowISO(), projet:firebaseConfig.projectId, collections:{} };
@@ -444,8 +446,18 @@ async function bk_download(btn){
     for(let i = 0; i < BK_COLS.length; i++){
       const c = BK_COLS[i];
       if(btn) btn.textContent = `💾 ${i + 1}/${BK_COLS.length}…`;
-      const snap = await db.collection(c).get({ source:'server' });
       out.collections[c] = {};
+      if(c === 'carte_publique'){   // menu public : un seul document « menu » (la liste de la collection est interdite par les règles)
+        try{ const m = await db.collection(c).doc('menu').get({ source:'server' }); if(m.exists) out.collections[c].menu = m.data(); counts.push(`${c} : ${m.exists ? 1 : 0}`); }
+        catch(e){ counts.push(`${c} : non lu (${(e && e.code) || 'erreur'})`); }
+        continue;
+      }
+      let snap;
+      try{ snap = await db.collection(c).get({ source:'server' }); }
+      catch(e){   // rubrique « Ma carte » : tant que ses règles ne sont pas publiées, la sauvegarde continue sans elle
+        if(BK_OPT.includes(c)){ counts.push(`${c} : non lu (${(e && e.code) || 'erreur'})`); continue; }
+        throw e;
+      }
       snap.docs.forEach(d=>{ out.collections[c][d.id] = d.data(); });
       counts.push(`${c} : ${snap.size}`);
     }
@@ -586,6 +598,7 @@ function showModule(name){
   if(name==='depenses'){ if(typeof dp_start==='function') dp_start(); if(typeof dp_render==='function') dp_render(); }
   if(name==='pointage'){ if(typeof pt_start==='function') pt_start(); if(typeof pt_render==='function') pt_render(); }
   if(name==='restopro'){ if(typeof rp_start==='function') rp_start(); }
+  if(name==='carte'){ if(typeof cr_start==='function') cr_start(); }
   if(name==='dettes'){ if(typeof dt_start==='function') dt_start(); if(typeof dt_render==='function') dt_render(); }
   if(name==='paie'){ if(pa_live()){ if(typeof pt_start==='function') pt_start(); } else pa_fetch(); if(typeof pa_render==='function') pa_render(); }
 }

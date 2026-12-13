@@ -738,3 +738,24 @@ input[type="checkbox"],input[type="radio"]{width:22px !important;min-width:22px;
     #module-restopro .rp-row > span:first-child{position:relative;}
     #module-restopro .rp-bar{display:block;height:3px;border-radius:2px;background:var(--forest);margin-top:5px;opacity:.7;max-width:100%;}
     #module-restopro .movement-row{gap:10px;}
+
+    /* ===== Ma carte (js/carte.js) : une question par bloc, gros textes, mobile d'abord ===== */
+    #module-carte .cr-card{margin-bottom:16px;}
+    #module-carte .cr-q{font-family:'Manrope',sans-serif;font-size:19px;font-weight:800;line-height:1.25;margin-bottom:12px;}
+    #module-carte .cr-cat{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-muted);margin:16px 0 6px;display:flex;align-items:center;gap:8px;}
+    #module-carte .cr-n{background:var(--line);color:var(--ink);border-radius:999px;padding:1px 8px;font-size:11px;}
+    #module-carte .cr-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:15px;}
+    #module-carte .cr-row.off{opacity:.55;}
+    #module-carte .cr-nm{flex:1;min-width:0;overflow-wrap:anywhere;}
+    #module-carte .cr-px{white-space:nowrap;font-weight:600;}
+    #module-carte .cr-fi{white-space:nowrap;font-size:12px;min-width:56px;text-align:right;}
+    #module-carte .cr-cand{padding:12px 0;border-top:1px solid var(--line);font-size:15px;}
+    #module-carte .cr-meta{font-size:13px;color:var(--ink-muted);margin:3px 0 8px;}
+    #module-carte .cr-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+    #module-carte .cr-act select{flex:1 1 170px;width:auto;font-family:'Inter',sans-serif;}
+    #module-carte .cr-sum{font-size:14px;margin:4px 0 6px;}
+    #module-carte .cr-msg{font-size:13px;border-radius:8px;padding:9px 11px;margin:8px 0;}
+    #module-carte .cr-msg.ok{background:var(--moss-bg);color:var(--moss);}
+    #module-carte .cr-msg.bad{background:var(--rust-bg);color:var(--rust);}
+    #module-carte .cr-confirm{border:1px solid var(--amber);background:var(--amber-bg);border-radius:10px;padding:10px 12px;margin:4px 0 10px;font-size:14px;}
+    #module-carte .cr-empty{text-align:center;padding:22px 10px;}
