@@ -511,45 +511,55 @@ function cr_tabs(){
   if(!cr_isAdm()) return '';
   const v = cr_verif(), n = v ? v.n : 0, on = CR.view === 'verif';
   return `<div class="cr-tabs"><button type="button" class="${on ? '' : 'on'}" onclick="cr_setView('carte')">Ma carte</button>
-    <button type="button" class="${on ? 'on' : ''}${n ? ' warn' : ''}" onclick="cr_setView('verif')">À vérifier${v ? ' · ' + n : ''}</button></div>`;
+    <button type="button" class="${on ? 'on' : ''}${n ? ' warn' : ' fine'}" onclick="cr_setView('verif')">${n || !v ? 'À vérifier' + (v ? ' · ' + n : '') : '✓ Rien à vérifier'}</button></div>`;
 }
 /* « Relier » depuis À vérifier : retour à la carte, sur le nom dans l'assistant */
 function cr_gotoCand(k){
   CR.view = 'carte'; cr_render();
   try{ const el = document.querySelector('[data-cand="' + (window.CSS && CSS.escape ? CSS.escape(k) : k) + '"]'); if(el){ el.scrollIntoView({ block:'center' }); el.classList.add('flash'); } }catch(e){}
 }
+function cr_toggleVerif(k){ CR.vOpen = CR.vOpen || {}; CR.vOpen[k] = !CR.vOpen[k]; cr_render(); }
 function cr_blockVerif(){
-  let h = `<div class="ticket cr-card">`;
-  const v = cr_verif();
+  let h = `<div class="ticket cr-card cr-verif">`;
+  const v = cr_verif(), vo = CR.vOpen || {};
   if(CR.rpErr) return h + `<div class="cr-msg bad">Impossible de lire les ventes : ${esc(CR.rpErr)}</div></div>`;
-  if(!v) return h + `<div class="stat-label" style="font-size:13px;">Lecture des ventes Resto Pro…</div></div>`;
+  if(!v) return h + `<div class="cv-sub">Lecture des ventes Resto Pro…</div></div>`;
   if(!v.n) return h + `<div class="cr-empty"><div style="font-size:30px;">✅</div><div style="font-weight:700;margin-top:6px;">Rien à vérifier.</div>
-    <div class="stat-label" style="font-size:13px;">Prix, noms Resto Pro, fiches techniques et menu QR sont en ordre.</div></div></div>`;
-  const ok = (t)=>`<div class="stat-label" style="font-size:13px;color:var(--moss);padding:4px 0;">✔ ${t}</div>`;
-  const row = (nm, sub, btn)=>`<div class="cr-row"><span class="cr-nm">${nm}<small class="stat-label" style="display:block;">${sub}</small></span>${btn || ''}</div>`;
-  const open = (p)=>`<button type="button" class="btn ghost small" data-p="${esc(p.id)}" onclick="cr_openPlat(this.dataset.p)">Ouvrir</button>`;
+    <div class="cv-sub">Prix, noms Resto Pro, fiches techniques et menu QR sont en ordre.</div></div></div>`;
+  const q = (t)=>`<div class="cv-q">${t}</div>`;
+  const ok = (t)=>`<div class="cv-ok">✓ ${t}</div>`;
+  const row = (nm, sub, right)=>`<div class="cv-row"><div class="cv-main"><div class="cv-nm">${nm}</div><div class="cv-sub">${sub}</div></div>${right || ''}</div>`;
+  const more = (k, n)=>`<button type="button" class="cv-more" onclick="cr_toggleVerif('${k}')">${vo[k] ? 'Voir moins' : 'Voir les ' + n + ' autres'}</button>`;
+  const fmt = (n)=>Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
 
-  h += `<div class="cr-q">1. Quels prix sont différents de Resto Pro ?</div>`;
-  h += v.prix.length ? v.prix.map(o=>row(esc(cr_fullName(o.p)), `carte ${cr_money(o.p.prix)} · Resto Pro ${cr_money(o.pu)} (7 derniers jours)`, open(o.p))).join('') : ok('Tous les prix sont pareils.');
+  h += q('1. Quels prix sont différents de Resto Pro ?');
+  h += v.prix.length ? v.prix.map(o=>row(esc(o.p.nom), `carte ${fmt(o.p.prix)} · Resto Pro ${fmt(o.pu)}`,
+      `<button type="button" class="cv-btn" data-p="${esc(o.p.id)}" onclick="cr_openPlat(this.dataset.p)">Ouvrir</button>`)).join('') : ok('Tous les prix sont pareils');
 
-  h += `<div class="cr-q" style="margin-top:18px;">2. Quels nouveaux noms sont vendus sans être reliés ?</div>`;
-  h += v.noms.length ? v.noms.map(x=>{ const pl = cr_plan(x), prop = pl.filter(o=>o.id).map(o=>cr_fullName(cr_platById(o.id)));
-      return row(esc(x.n), `vendu ${cr_qty(x.q)} × depuis le ${cr_date(x.first)} · proposé : ${prop.length ? esc(prop.join(' + ')) : 'aucun'}`,
-        `<button type="button" class="btn ghost small" data-k="${esc(x.k)}" onclick="cr_gotoCand(this.dataset.k)">Relier</button>`); }).join('')
-    : ok('Tous les noms vendus sont reliés.');
+  h += q('2. Quels nouveaux noms sont vendus sans être reliés ?');
+  h += v.noms.length ? v.noms.map(x=>{ const prop = cr_plan(x).filter(o=>o.id).map(o=>cr_platById(o.id).nom);
+      return row(esc(x.n), `vendu ${cr_qty(x.q)} fois depuis le ${cr_date(x.first)} · proposé : ${prop.length ? esc(prop.join(' + ')) : 'aucun'}`,
+        `<button type="button" class="cv-btn" data-k="${esc(x.k)}" onclick="cr_gotoCand(this.dataset.k)">Relier</button>`); }).join('')
+    : ok('Tous les noms vendus sont reliés');
 
-  h += `<div class="cr-q" style="margin-top:18px;">3. Quels plats vendus n’ont pas de fiche technique ?</div>`;
-  h += v.fiches.length ? `<div class="stat-label" style="font-size:12px;margin-bottom:4px;">Sans fiche, leur coût est inconnu. Les plus vendus d’abord. Les fiches se font dans SOP Stock.</div>` +
-      v.fiches.map(o=>row(esc(cr_fullName(o.p)), `${cr_qty(o.q)} ventes en ${CR_JOURS} jours · coût inconnu`)).join('')
-    : ok('Tous les plats vendus ont une fiche technique.');
+  h += q('3. Quels plats vendus n’ont pas de fiche technique ?');
+  if(v.fiches.length){
+    const l = vo.fiches ? v.fiches : v.fiches.slice(0, 5);
+    h += l.map(o=>row(esc(cr_fullName(o.p)), `${fmt(o.q)} ventes · coût inconnu`, `<span class="cv-tag">SOP Stock</span>`)).join('');
+    if(v.fiches.length > 5) h += more('fiches', v.fiches.length - 5);
+  } else h += ok('Tous les plats vendus ont une fiche technique');
 
-  h += `<div class="cr-q" style="margin-top:18px;">4. Que manque-t-il pour le menu QR ?</div>`;
+  h += q('4. Que manque-t-il pour le menu QR ?');
   if(v.qr.length){
     const parM = {};
     v.qr.forEach(o=>o.m.forEach(m=>{ (parM[m] = parM[m] || []).push(o.p); }));
-    h += Object.keys(parM).map(m=>`<div class="cr-row" style="display:block;"><b>${parM[m].length} plat${parM[m].length > 1 ? 's' : ''} sans ${m}</b>
-      <div class="cr-chips">${parM[m].map(p=>`<button type="button" class="btn ghost small" data-p="${esc(p.id)}" onclick="cr_openPlat(this.dataset.p)">${esc(cr_fullName(p))}</button>`).join('')}</div></div>`).join('');
-  } else h += ok('Tout est prêt pour le menu QR.');
+    Object.keys(parM).forEach(m=>{
+      const l = parM[m], cats = [];
+      l.forEach(p=>{ const c = cr_catName(p.cat); if(cats.indexOf(c) < 0) cats.push(c); });
+      h += `<div class="cv-row cv-tap" onclick="cr_toggleVerif('qr_${m}')"><div class="cv-main"><div class="cv-nm">${l.length} plat${l.length > 1 ? 's' : ''} sans ${m}</div><div class="cv-sub">${esc(cats.join(', '))}</div></div><span class="cv-tag">${vo['qr_' + m] ? '▾' : '▸'}</span></div>`;
+      if(vo['qr_' + m]) h += `<div class="cr-chips" style="margin:-4px 0 10px;">${l.map(p=>`<button type="button" class="btn ghost small" data-p="${esc(p.id)}" onclick="cr_openPlat(this.dataset.p)">${esc(cr_fullName(p))}</button>`).join('')}</div>`;
+    });
+  } else h += ok('Tout est prêt pour le menu QR');
   return h + '</div>';
 }
 
