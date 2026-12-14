@@ -140,7 +140,7 @@ async function av_sync(){
       wanted['avc_' + m.id] = { id:'avc_' + m.id, mouvId:m.id, code, date:m.date, amount };
     });
     const existing = {}; pt_entries.forEach(e=>{ if(e.source === 'depenses' && e.kind === 'avance') existing[e.id] = e; });
-    const batch = db.batch(); let ops = 0;
+    const batch = db.batch(), dels = []; let ops = 0;
     Object.keys(wanted).forEach(id=>{
       const w = wanted[id], ex = existing[id];
       if(!ex){
@@ -157,9 +157,10 @@ async function av_sync(){
       const ex = existing[id]; if(pt_dayClosed(ex.date, ex.code)) return;
       if(ex.archivee) return;   // avance dont le mouvement a été archivé dans Dépenses : on la garde
       { const rp = dp_mouvements.find(m=>m.id === DP_REPORT_ID); if(rp && ex.date && ex.date <= (rp.date || '')) return; }   // période déjà reportée (archivage ou suppression de période)
-      batch.delete(pt_entriesCol.doc(id)); ops++;
+      dels.push(pt_entriesCol.doc(id));
     });
     if(ops) await batch.commit();
+    for(const r of dels) await sup_del(r);   // suppression notée dans l'historique des suppressions
   } finally { av_busy = false; }
 }
 const dp_watchMouv = ()=>dp_mouvCol.onSnapshot((snap)=>{
@@ -762,7 +763,7 @@ async function dp_archAvEdit(id){
 }
 async function dp_archAvDel(id){
   if(!confirm('Supprimer cette avance archivée ? Elle sera retirée de la paie du Pointage (le solde de Dépenses ne change pas).')) return;
-  try{ await pt_entriesCol.doc(id).delete(); dp_archAv.list = (dp_archAv.list || []).filter(x=>x.id !== id); dp_render(); }catch(err){ alert('Erreur : ' + (err.message || err)); }
+  try{ await sup_del(pt_entriesCol.doc(id)); dp_archAv.list = (dp_archAv.list || []).filter(x=>x.id !== id); dp_render(); }catch(err){ alert('Erreur : ' + (err.message || err)); }
 }
 async function dp_deleteMouvement(id){
   const m = dp_mouvements.find(x=>x.id===id);
@@ -774,7 +775,7 @@ async function dp_deleteMouvement(id){
     if(closure){ alert(`Cette période (${fmtDateShort(closure.dateDebut)} → ${fmtDateShort(closure.dateFin)}) est clôturée. Réouvrez-la dans l'onglet Clôtures pour modifier.`); return; }
   }
   if(!confirm('Supprimer ce mouvement ?')) return;
-  await dp_mouvCol.doc(id).delete();
+  await sup_del(dp_mouvCol.doc(id));
   if(m) await dp_logJournal('suppression', id, m, null);
 }
 function dp_render(){
@@ -1054,7 +1055,7 @@ async function dp_reportApply(){
   if(!confirm(`Tu confirmes que le mail avec le fichier est bien envoyé ?\n\nLe Report de solde (${dp_fmtMoney(r.montant)}) sera supprimé : le solde théorique ${net >= 0 ? 'baissera' : 'augmentera'} de ${dp_fmtMoney(Math.abs(net))}.`)) return;
   dp_purgeBusy = true; dp_render();
   try{
-    await dp_mouvCol.doc(DP_REPORT_ID).delete();
+    await sup_del(dp_mouvCol.doc(DP_REPORT_ID));
     await dp_logJournal('suppression', DP_REPORT_ID, r, null);
     dp_purge = null; dp_purgeFile = null;
     alert('Report de solde supprimé.');

@@ -225,7 +225,7 @@ async function ca_syncRetraits(sess){
   if(!ca_retraitReady) return;                 // base des retraits pas encore lue : on ne touche à rien
   const date = sess.date, col = db.collection('depenses_mouvements');
   const wanted = (sess.sorties || []).filter(l=>l.motif === 'retrait' && ca_parseNum(l.montant) > 0 && !/soufyane|sofiane/i.test(String(l.note || '')));   // seuls les retraits de Sidahmed partent dans Dépenses
-  const keep = new Set(), batch = db.batch();
+  const keep = new Set(), batch = db.batch(), dels = [];
   let ops = 0, report = null, reportLoaded = false;
   for(const l of wanted){
     const id = ca_retraitId(date, l.id); keep.add(id);
@@ -240,9 +240,10 @@ async function ca_syncRetraits(sess){
     batch.set(col.doc(id), { ...base, statut:'attente', montantCaisse:m, montant:m }); ops++;
   }
   Object.values(ca_retraitDocs).forEach(d=>{
-    if(d.caisseDate === date && d.statut === 'attente' && !keep.has(d.id)){ batch.delete(col.doc(d.id)); ops++; }
+    if(d.caisseDate === date && d.statut === 'attente' && !keep.has(d.id)) dels.push(col.doc(d.id));
   });
   if(ops) await batch.commit();
+  for(const r of dels) await sup_del(r);   // suppression notée dans l'historique des suppressions
 }
 
 /* ---------------- Accès limité « saisie du soir » : début de caisse, sorties (ajout seulement), retenu pour demain ---------------- */
@@ -707,7 +708,7 @@ async function ca_saveSession(){
 async function ca_deleteSession(date){
   if(Object.values(ca_retraitDocs).some(d=>d.caisseDate===date && d.statut==='confirme')){ alert('Cette journée contient un retrait déjà confirmé comme reçu par le gérant (Dépenses) : elle ne peut pas être supprimée.'); return; }
   if(!confirm('Supprimer définitivement la clôture du '+fmtDateShort(date)+' ?')) return;
-  try{ await ca_caisseCol.doc(date).delete(); }catch(e){ console.warn(e); }
+  try{ await sup_del(ca_caisseCol.doc(date)); }catch(e){ console.warn(e); }
 }
 
 /* ---------------- Render ---------------- */
