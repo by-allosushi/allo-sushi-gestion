@@ -3,8 +3,7 @@ rules_version = '2';
 // Règles de sécurité Allo Sushi — Gestion (projet allo-sushi-project)
 // À coller dans la console Firebase : Firestore Database › Règles › Publier.
 // Sécurité renforcée le 14/12/2026 :
-//   1. codes PIN des cuisiniers dans sop_acces/pins : lisibles seulement par l'administrateur et le responsable SOP Stock ;
-//      un cuisinier prouve son code en écrivant sop_pin_essai/{son compte} (refusé si le code est faux) ;
+//   1. plus de codes PIN dans SOP Stock (chaque cuisinier a son compte) : ils ont été effacés de ss_cfg et ckcfg ;
 //   2. niveaux d'accès SOP Stock dans sop_acces/niveaux : modifiables seulement par l'administrateur ;
 //      les réglages ss_cfg : administrateur et responsable SOP Stock seulement ;
 //   3. suppressions (Caisse, Dépenses, Pointage) : hors administrateur, une suppression n'est acceptée que si elle est
@@ -177,23 +176,11 @@ service cloud.firestore {
       allow write: if docId == 'ckcfg' && isAdmin();
     }
     // Niveaux d'accès SOP Stock (sop_acces/niveaux) : lus par SOP Stock, modifiés seulement par l'administrateur.
-    // Codes PIN (sop_acces/pins) : administrateur et responsable SOP Stock seulement.
+    // Ancien document des codes PIN (sop_acces/pins) : l'administrateur peut seulement l'effacer.
     match /sop_acces/{docId} {
       allow read: if docId == 'niveaux' && active() && (isAdmin() || hasPerm('sopstock'));
-      allow read: if docId == 'pins' && (isAdmin() || sopAdmin());
       allow write: if docId == 'niveaux' && isAdmin();
-      allow write: if docId == 'pins' && (isAdmin() || sopAdmin());
-    }
-    // Vérification d'un code PIN : l'écriture n'est acceptée que si le code est le bon ; personne ne relit ces documents
-    match /sop_pin_essai/{uid} {
-      allow read: if false;
-      allow create, update: if active() && hasPerm('sopstock') && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['code', 'pin', 'le'])
-        && request.resource.data.code is string && request.resource.data.pin is string
-        && request.resource.data.le == request.time
-        && request.resource.data.pin.size() == 4
-        && get(/databases/$(database)/documents/sop_acces/pins).data.get('pin', {}).get(request.resource.data.code, '') == request.resource.data.pin;
-      allow delete: if false;
+      allow delete: if docId == 'pins' && isAdmin();
     }
     // Historique des suppressions : chacun ajoute en son nom ; seul l'administrateur lit (et peut faire le ménage)
     match /suppressions/{id} {
