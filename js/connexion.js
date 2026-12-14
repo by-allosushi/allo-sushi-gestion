@@ -49,8 +49,18 @@ let au_busy = false, au_mode = 'login', au_pending = null, au_started = false;
 
 function au_safe(id){ return String(id).toLowerCase().replace(/[^a-z0-9]/g, c=>'-' + c.charCodeAt(0).toString(16) + '-'); }
 function au_email(id, v){ return au_safe(id) + (v ? '.v' + v : '') + '@' + AU_MAIL_DOMAIN; }
+/* Lecture rapide : réponse du serveur, mais au plus « ms » d'attente ; sinon la copie gardée dans l'appareil (null si aucune) */
+function au_timeout(p, ms){ return Promise.race([p, new Promise((_, rej)=>setTimeout(()=>rej(new Error('lent')), ms))]); }
+async function au_fastGet(ref, ms){
+  try{ return await au_timeout(ref.get(), ms); }
+  catch(e){
+    if(!e || e.message !== 'lent') throw e;   // refus du serveur : jamais de repli sur la copie de l'appareil
+    try{ const c = await ref.get({ source:'cache' }); if(c.exists) return c; }catch(e2){}
+    return au_timeout(ref.get(), 20000);
+  }
+}
 async function au_version(id){
-  try{ const s = await authIndexCol.doc(id).get(); return s.exists ? (Number((s.data() || {}).v) || 0) : 0; }catch(e){ return 0; }
+  try{ const s = await au_fastGet(authIndexCol.doc(id), 4000); return s.exists ? (Number((s.data() || {}).v) || 0) : 0; }catch(e){ return 0; }
 }
 function au_nowISO(){ return new Date().toISOString(); }
 function au_setBtn(txt, disabled){ const b = document.getElementById('login-submit-btn'); if(b){ b.textContent = txt; b.disabled = !!disabled; } }
@@ -101,17 +111,33 @@ async function initAuth(){
 async function au_loadSession(user){
   au_setBtn('Connexion…', true);
   try{
-    const r = await rolesCol.doc(user.uid).get();
+    /* Connexion rapide : si le serveur tarde (> 3 s), on ouvre avec le profil déjà gardé dans l'appareil, puis on revérifie en arrière-plan */
+    const r = await au_fastGet(rolesCol.doc(user.uid), 3000);
     if(!r.exists){ au_busy = true; await auth.signOut(); au_busy = false; au_showLogin('login'); showAuthError("Cet accès n'est plus valable. Demandez à l'administrateur."); return; }
     const userId = (r.data() || {}).userId;
-    const s = await appUsersCol.doc(userId).get();
+    const s = await au_fastGet(appUsersCol.doc(userId), 3000);
     if(!s.exists){ au_busy = true; await auth.signOut(); au_busy = false; au_showLogin('login'); showAuthError("Ce compte a été supprimé."); return; }
     const u = { id:s.id, ...s.data() };
     if(u.mustChange){ au_pending = { id:u.id }; document.getElementById('login-username').value = u.id; au_showLogin('change', 'Choisissez votre mot de passe'); return; }
     applySession(u);
+    if(r.metadata.fromCache || s.metadata.fromCache) au_recheck(user.uid, userId, u);
   }catch(e){
     au_showLogin('login');
     showAuthError(au_errMsg(e));
+  }
+}
+
+/* Vérification en arrière-plan quand la session a été ouverte avec la copie de l'appareil */
+async function au_recheck(uid, userId, u){
+  try{
+    const r = await rolesCol.doc(uid).get({ source:'server' });
+    const s = r.exists ? await appUsersCol.doc((r.data() || {}).userId).get({ source:'server' }) : null;
+    if(!r.exists || !s || !s.exists || (r.data() || {}).userId !== userId){ au_busy = true; await auth.signOut(); location.reload(); return; }
+    const d = s.data() || {};
+    if(d.mustChange || !!d.isAdmin !== !!u.isAdmin || JSON.stringify(d.permissions || {}) !== JSON.stringify(u.permissions || {})) location.reload();   // droits changés : on recharge avec les bons
+  }catch(e){
+    if(e && e.code === 'permission-denied'){ au_busy = true; try{ await auth.signOut(); }catch(e2){} location.reload(); return; }
+    console.warn('Vérification du compte reportée :', e && e.code);
   }
 }
 
