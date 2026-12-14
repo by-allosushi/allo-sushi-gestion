@@ -1,0 +1,10 @@
+{
+  "name": "Allo Sushi — Caisse",
+  "short_name": "Caisse",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111827",
+  "theme_color": "#111827",
+  "icons": [{ "src": "icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

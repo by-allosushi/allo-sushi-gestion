@@ -10,6 +10,7 @@ const MODULE_DEFS = [
   { key:'pointage', label:'Pointage',  ic:'⏱️', desc:'Heures, anomalies & paie' },
   { key:'sopstock', label:'SOP Stock cuisine', ic:'📦', desc:'Stock du poulet : découpe, Wok, Sushi, écarts' },
   { key:'restopro', label:'CA Resto Pro', ic:'📈', desc:'Chiffre d’affaires & remises' },
+  { key:'caissemaison', label:'Caisse maison', ic:'🍣', desc:'Rapports Z de la nouvelle caisse' },
   { key:'paie',     label:'Ma fiche de paie', ic:'💵', desc:'Ma paie de la semaine' },
 ];
 let session = null; // { username, isAdmin, permissions:{caisse,pointage} }
@@ -23,6 +24,7 @@ function hasAccess(moduleKey){
     return !!(session.permissions && session.permissions.paie);
   }
   if(session.isAdmin) return true;
+  if(moduleKey === 'caissemaison') return !!(session.permissions && session.permissions.restopro);   // même droit que CA Resto Pro
   if(moduleKey === 'caisse' && session.permissions && session.permissions.caisseLim) return true;   // accès limité « saisie du soir »
   return !!(session.permissions && session.permissions[moduleKey]);
 }
@@ -478,7 +480,7 @@ async function au_purgeLegacy(){
 }
 
 /* ---- Sauvegarde complète (fichier JSON téléchargé sur l'appareil) ---- */
-const BK_COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'pointage_salaires', 'restopro_jours', 'restopro_meta', 'sop_acces', 'suppressions', 'suppressions_dernier'];
+const BK_COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'pointage_salaires', 'restopro_jours', 'restopro_meta', 'pos_jours', 'pos_commandes', 'pos_carte', 'pos_meta', 'sop_acces', 'suppressions', 'suppressions_dernier'];
 async function bk_download(btn){
   const label = btn ? btn.textContent : '';
   const out = { type:'sauvegarde-allo-sushi', creeLe:au_nowISO(), projet:firebaseConfig.projectId, collections:{} };
@@ -487,7 +489,9 @@ async function bk_download(btn){
     for(let i = 0; i < BK_COLS.length; i++){
       const c = BK_COLS[i];
       if(btn) btn.textContent = `💾 ${i + 1}/${BK_COLS.length}…`;
-      const snap = await db.collection(c).get({ source:'server' });
+      let snap;
+      try{ snap = await db.collection(c).get({ source:'server' }); }
+      catch(e){ if(c.startsWith('pos_')){ counts.push(`${c} : non lu`); continue; } throw e; }   // caisse maison : règles peut-être pas encore publiées
       out.collections[c] = {};
       snap.docs.forEach(d=>{ out.collections[c][d.id] = d.data(); });
       counts.push(`${c} : ${snap.size}`);
@@ -629,6 +633,7 @@ function showModule(name){
   if(name==='depenses'){ if(typeof dp_start==='function') dp_start(); if(typeof dp_render==='function') dp_render(); }
   if(name==='pointage'){ if(typeof pt_start==='function') pt_start(); if(typeof pt_render==='function') pt_render(); }
   if(name==='restopro'){ if(typeof rp_start==='function') rp_start(); }
+  if(name==='caissemaison'){ if(typeof cm_start==='function') cm_start(); }
   if(name==='dettes'){ if(typeof dt_start==='function') dt_start(); if(typeof dt_render==='function') dt_render(); }
   if(name==='paie'){ if(pa_live()){ if(typeof pt_start==='function') pt_start(); } else pa_fetch(); if(typeof pa_render==='function') pa_render(); }
 }

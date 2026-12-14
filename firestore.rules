@@ -77,6 +77,24 @@ service cloud.firestore {
       allow read: if isSync() || (active() && (isAdmin() || hasPerm('restopro') || caisse() || hasPerm('sopstock')));
       allow write: if isSync() || isAdmin();
     }
+    // Caisse maison (programme caisse-pc du PC du restaurant) : commandes, rapports Z, carte, signal de vie.
+    // Écrits seulement par le compte du PC ; lus par l'administrateur et le droit « CA Resto Pro ».
+    match /pos_commandes/{docId} {
+      allow read: if isSync() || (active() && (isAdmin() || hasPerm('restopro')));
+      allow write: if isSync();
+    }
+    match /pos_jours/{docId} {
+      allow read: if isSync() || (active() && (isAdmin() || hasPerm('restopro')));
+      allow write: if isSync();
+    }
+    match /pos_carte/{docId} {
+      allow read: if isSync() || active();
+      allow write: if isSync();
+    }
+    match /pos_meta/{docId} {
+      allow read: if isSync() || (active() && (isAdmin() || hasPerm('restopro')));
+      allow write: if isSync();
+    }
     // Demande de mise à jour et état de la synchro : CA Resto Pro et programme du PC
     match /restopro_meta/{docId} {
       allow read, write: if isSync() || (active() && (isAdmin() || hasPerm('restopro')));
