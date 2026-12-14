@@ -1,7 +1,14 @@
 rules_version = '2';
 
-// Règles de sécurité Allo Sushi — Gestion
+// Règles de sécurité Allo Sushi — Gestion (projet allo-sushi-project)
 // À coller dans la console Firebase : Firestore Database › Règles › Publier.
+// Sécurité renforcée le 14/12/2026 :
+//   1. codes PIN des cuisiniers dans sop_acces/pins : lisibles seulement par l'administrateur et le responsable SOP Stock ;
+//      un cuisinier prouve son code en écrivant sop_pin_essai/{son compte} (refusé si le code est faux) ;
+//   2. niveaux d'accès SOP Stock dans sop_acces/niveaux : modifiables seulement par l'administrateur ;
+//      les réglages ss_cfg : administrateur et responsable SOP Stock seulement ;
+//   3. suppressions (Caisse, Dépenses, Pointage) : hors administrateur, une suppression n'est acceptée que si elle est
+//      notée dans « suppressions » (qui, quand, copie de ce qui est supprimé) dans le même envoi ;
 // Seules les personnes connectées avec un compte activé par l'application peuvent lire ou écrire.
 // Les comptes et les autorisations ne peuvent être modifiés que par un administrateur.
 service cloud.firestore {
@@ -22,9 +29,24 @@ service cloud.firestore {
     }
     // droit Caisse complet ou limité (« saisie du soir »)
     function caisse() { return hasPerm('caisse') || hasPerm('caisseLim'); }
-    // responsable SOP Stock (niveau « Admin » donné dans SOP Stock › accès)
+    // responsable SOP Stock (niveau « Admin » donné par l'administrateur dans SOP Stock › accès)
     function sopAdmin() {
-      return get(/databases/$(database)/documents/mise_en_place/ss_cfg).data.get('acc', {}).get(myEmp(), {}).get('lv', '') == 'admin';
+      return active() && get(/databases/$(database)/documents/sop_acces/niveaux).data.get('lv', {}).get(myEmp(), '') == 'admin';
+    }
+    // Suppression tracée : dans le même envoi, l'application a écrit
+    //   suppressions/{id} = { col, doc, avant (copie), par (compte), qui (nom affiché), le (heure du serveur) }
+    //   suppressions_dernier/{col~doc} = { ref:{id}, le } (permet aux règles de retrouver l'entrée)
+    function traced(c, id) {
+      let ptr = getAfter(/databases/$(database)/documents/suppressions_dernier/$(c + '~' + id)).data;
+      let j = getAfter(/databases/$(database)/documents/suppressions/$(ptr.ref)).data;
+      return ptr.le == request.time && j.le == request.time && j.col == c && j.doc == id && j.par == myUserId();
+    }
+    // a le droit d'écrire dans cette collection (pour noter une suppression)
+    function canWriteCol(c) {
+      return (c == 'caisse_sessions' && caisse())
+        || (c == 'depenses_mouvements' && (hasPerm('depenses') || caisse()))
+        || (c in ['depenses_journal', 'depenses_verifications', 'depenses_clotures', 'depenses_pointages', 'depenses_archives', 'depenses_config'] && hasPerm('depenses'))
+        || (c in ['pointage_entries', 'pointage_events', 'pointage_clotures', 'pointage_config', 'pointage_salaires'] && (hasPerm('pointage') || hasPerm('depenses')));
     }
 
     // Version de l'adresse de connexion : lue avant la connexion, ne contient que des noms d'utilisateur
@@ -78,43 +100,55 @@ service cloud.firestore {
 
     // Caisse : comptes ayant le droit Caisse (complet ou limité)
     match /caisse_sessions/{docId} {
-      allow read, write: if active() && (isAdmin() || caisse());
+      allow read, create, update: if active() && (isAdmin() || caisse());
+      allow delete: if isAdmin() || (active() && (isAdmin() || caisse()) && traced('caisse_sessions', docId));
     }
     // Pointage (heures, avances, prêts, clôtures) : droit Pointage, ou Dépenses (le gérant y saisit les avances)
     match /pointage_entries/{docId} {
-      allow read, write: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+      allow read, create, update: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses')) && traced('pointage_entries', docId));
     }
     match /pointage_events/{docId} {
-      allow read, write: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+      allow read, create, update: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses')) && traced('pointage_events', docId));
     }
     match /pointage_clotures/{docId} {
-      allow read, write: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+      allow read, create, update: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses')) && traced('pointage_clotures', docId));
     }
     // Liste des employés (noms, postes, réglages du pointage — sans salaires) : lue aussi par SOP Stock (noms) ;
     // modifiée seulement par Pointage / Dépenses
     match /pointage_config/{docId} {
       allow read: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses') || hasPerm('sopstock'));
-      allow write: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+      allow create, update: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses')) && traced('pointage_config', docId));
     }
     // Salaires des employés (taux, mode de paie, transport, primes, congé) : séparés des noms, que la cuisine lit
     match /pointage_salaires/{docId} {
-      allow read, write: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+      allow read, create, update: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses')) && traced('pointage_salaires', docId));
     }
     // Dépenses (journal, vérifications, clôtures, pointages, archives) : droit Dépenses
+    // Historique de Dépenses : les non-administrateurs peuvent seulement ajouter (ni modifier ni effacer)
     match /depenses_journal/{docId} {
-      allow read, write: if active() && (isAdmin() || hasPerm('depenses'));
+      allow read, create: if active() && (isAdmin() || hasPerm('depenses'));
+      allow update, delete: if isAdmin();
     }
     match /depenses_verifications/{docId} {
-      allow read, write: if active() && (isAdmin() || hasPerm('depenses'));
+      allow read, create, update: if active() && (isAdmin() || hasPerm('depenses'));
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('depenses')) && traced('depenses_verifications', docId));
     }
     match /depenses_clotures/{docId} {
-      allow read, write: if active() && (isAdmin() || hasPerm('depenses'));
+      allow read, create, update: if active() && (isAdmin() || hasPerm('depenses'));
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('depenses')) && traced('depenses_clotures', docId));
     }
     match /depenses_pointages/{docId} {
-      allow read, write: if active() && (isAdmin() || hasPerm('depenses'));
+      allow read, create, update: if active() && (isAdmin() || hasPerm('depenses'));
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('depenses')) && traced('depenses_pointages', docId));
     }
     match /depenses_archives/{docId} {
-      allow read, write: if active() && (isAdmin() || hasPerm('depenses'));
+      allow read, create, update: if active() && (isAdmin() || hasPerm('depenses'));
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('depenses')) && traced('depenses_archives', docId));
     }
     // Compteur de lectures : chaque appareil écrit le sien, seul l'admin consulte
     match /diag_lectures/{docId} {
@@ -125,16 +159,60 @@ service cloud.firestore {
     // Mouvements de dépenses : Dépenses ; la Caisse y envoie ses retraits ; SOP Stock lit les achats du jour
     match /depenses_mouvements/{docId} {
       allow read: if active() && (isAdmin() || hasPerm('depenses') || caisse() || hasPerm('sopstock'));
-      allow write: if active() && (isAdmin() || hasPerm('depenses') || caisse());
+      allow create, update: if active() && (isAdmin() || hasPerm('depenses') || caisse());
+      allow delete: if isAdmin() || (active() && (hasPerm('depenses') || caisse()) && traced('depenses_mouvements', docId));
     }
     // Réglages de Dépenses (boutons, ingrédients, livreurs) : SOP Stock lit la liste des ingrédients
     match /depenses_config/{docId} {
       allow read: if active() && (isAdmin() || hasPerm('depenses') || hasPerm('sopstock'));
-      allow write: if active() && (isAdmin() || hasPerm('depenses'));
+      allow create, update: if active() && (isAdmin() || hasPerm('depenses'));
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('depenses')) && traced('depenses_config', docId));
     }
     // SOP Stock cuisine (saisies des cuisiniers, stock, inventaire, réglages) : droit SOP Stock
+    // ss_cfg (réglages, rôles) : administrateur et responsable SOP Stock ; ckcfg (anciens réglages) : administrateur
     match /mise_en_place/{docId} {
-      allow read, write: if active() && (isAdmin() || hasPerm('sopstock'));
+      allow read: if active() && (isAdmin() || hasPerm('sopstock'));
+      allow write: if active() && (isAdmin() || hasPerm('sopstock')) && !(docId in ['ss_cfg', 'ckcfg']);
+      allow write: if docId == 'ss_cfg' && (isAdmin() || sopAdmin());
+      allow write: if docId == 'ckcfg' && isAdmin();
+    }
+    // Niveaux d'accès SOP Stock (sop_acces/niveaux) : lus par SOP Stock, modifiés seulement par l'administrateur.
+    // Codes PIN (sop_acces/pins) : administrateur et responsable SOP Stock seulement.
+    match /sop_acces/{docId} {
+      allow read: if docId == 'niveaux' && active() && (isAdmin() || hasPerm('sopstock'));
+      allow read: if docId == 'pins' && (isAdmin() || sopAdmin());
+      allow write: if docId == 'niveaux' && isAdmin();
+      allow write: if docId == 'pins' && (isAdmin() || sopAdmin());
+    }
+    // Vérification d'un code PIN : l'écriture n'est acceptée que si le code est le bon ; personne ne relit ces documents
+    match /sop_pin_essai/{uid} {
+      allow read: if false;
+      allow create, update: if active() && hasPerm('sopstock') && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['code', 'pin', 'le'])
+        && request.resource.data.code is string && request.resource.data.pin is string
+        && request.resource.data.le == request.time
+        && request.resource.data.pin.size() == 4
+        && get(/databases/$(database)/documents/sop_acces/pins).data.get('pin', {}).get(request.resource.data.code, '') == request.resource.data.pin;
+      allow delete: if false;
+    }
+    // Historique des suppressions : chacun ajoute en son nom ; seul l'administrateur lit (et peut faire le ménage)
+    match /suppressions/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if active()
+        && request.resource.data.keys().hasOnly(['col', 'doc', 'avant', 'par', 'qui', 'le'])
+        && request.resource.data.par == myUserId()
+        && request.resource.data.le == request.time
+        && request.resource.data.col is string && request.resource.data.doc is string
+        && (isAdmin() || canWriteCol(request.resource.data.col));
+      allow update: if false;
+    }
+    match /suppressions_dernier/{k} {
+      allow read: if isAdmin();
+      allow create, update: if active()
+        && request.resource.data.keys().hasOnly(['ref', 'le'])
+        && request.resource.data.ref is string
+        && request.resource.data.le == request.time;
+      allow delete: if isAdmin();
     }
     // Toute autre collection : interdite (aucune règle ne l'autorise)
   }

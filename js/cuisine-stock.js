@@ -91,6 +91,7 @@ function ss_core(){
   src(CK_COL.doc('ckcfg'), (doc)=>{ ck_cfg = doc.exists ? (doc.data() || {}) : {}; ['settings', 'ings', 'cooks', 'meta'].forEach(k=>{ if(!ck_cfg[k] || typeof ck_cfg[k] !== 'object') ck_cfg[k] = {}; }); ck_cfgReady = true; ck_refresh(); try{ ss_imp(); }catch(e){} }, (e)=>{ console.warn(e); ck_cfgReady = true; ck_refresh(); });
   src(dp_cfgRef, (doc)=>{ ck_btnsRaw = (doc.exists && Array.isArray((doc.data() || {}).boutons)) ? doc.data().boutons : []; ck_ingsRaw = (doc.exists && Array.isArray((doc.data() || {}).ingredients)) ? doc.data().ingredients : []; ck_ingsReady = true; ck_refresh(); }, (e)=>{ console.warn(e); ck_ingsReady = true; ck_refresh(); });
   src(pt_configRef, (doc)=>{ ck_emp = doc.exists ? ((doc.data() || {}).emp || {}) : {}; ck_empReady = true; ck_refresh(); }, (e)=>{ console.warn(e); ck_empReady = true; });
+  SOP_COL.doc('niveaux').onSnapshot(s=>{ SS.niv = s.exists ? (s.data() || {}) : {}; SS.nivOk = true; ck_refresh(); try{ ss_pinsSub(); ss_mig(); }catch(e){} }, e=>{ console.warn(e); SS.nivOk = true; });
   window.addEventListener('online', ()=>ck_flush());
   document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ ck_flush(); if(!ck_isAdmin()) ck_pulls.forEach(f=>{ try{ f(); }catch(e){} }); } });
   setInterval(()=>{ if(Object.keys(ck_ob).length) ck_flush(); }, 5000); setTimeout(ck_flush, 1500);
@@ -100,7 +101,7 @@ function ss_core(){
 function ss_imp(force){
   if(!ss_isAdm() || !SS.cfgOk || !ck_cfgReady) return; const c = ss_cfgNow(); if(c.imp && !force) return;
   const o = { imp:ck_nowIso() }, acc = {}, cooks = ck_cfg.cooks || {};
-  Object.keys(cooks).forEach(code=>{ const k = cooks[code] || {}, a = (c.acc || {})[code] || {}, p = {}; if(k.pin && !a.pin) p.pin = String(k.pin); if(k.n && !a.n) p.n = String(k.n); if(Object.keys(p).length) acc[code] = p; });
+  Object.keys(cooks).forEach(code=>{ const k = cooks[code] || {}, a = (c.acc || {})[code] || {}, p = {}; if(k.n && !a.n) p.n = String(k.n); if(Object.keys(p).length) acc[code] = p; });
   if(Object.keys(acc).length) o.acc = acc;
   if(c.cans === undefined){ const cans = {}; (((ck_cfg.stk || {}).items) || []).filter(i=>i && i.k === 'can').forEach(i=>{ cans[i.id] = { n:i.n || '', dep:i.dep || '', rp:stk_rpList(i), seuil:Number(i.seuil) || 0 }; }); o.cans = cans; }
   if(c.cutoff === undefined && ck_cfg.settings && ck_cfg.settings.cutoff !== undefined && ck_cfg.settings.cutoff !== '') o.cutoff = Number(ck_cfg.settings.cutoff);
@@ -113,11 +114,52 @@ function ss_rpNames(){
   return Object.keys(set).sort((a, b)=>a.localeCompare(b, 'fr'));
 }
 const ss_empName = (code)=>{ const a = (ss_cfgNow().acc || {})[String(code)]; return (a && a.n) || ck_empName(code); };
-const ss_pinOf = (code)=>{ const a = (ss_cfgNow().acc || {})[String(code)] || {}; return String(a.pin || ((ck_cfg.cooks || {})[code] || {}).pin || ''); };
-const ss_cook = (code)=>code === null || code === undefined || code === '' ? null : { code:String(code), name:ss_empName(code), pin:ss_pinOf(code) };
+/* Sécurité (14/12/2026) : les codes PIN sont dans sop_acces/pins, lisible seulement par l'administrateur et le responsable SOP Stock.
+   Un cuisinier prouve son code en écrivant sop_pin_essai/{son compte} : les règles refusent l'écriture si le code est faux.
+   Les niveaux d'accès (Aucun, Voir, Saisir, Admin) sont dans sop_acces/niveaux, que seul l'administrateur peut modifier. */
+const SOP_COL = db.collection('sop_acces');
+const ss_pinOf = (code)=>String(((SS.pins || {}).pin || {})[String(code)] || '');
+const ss_cook = (code)=>code === null || code === undefined || code === '' ? null : { code:String(code), name:ss_empName(code) };
+function ss_pinsSub(){ if(SS.pinsUn || !ss_isAdm()) return; SS.pinsUn = SOP_COL.doc('pins').onSnapshot(s=>{ SS.pins = s.exists ? (s.data() || {}) : {}; ss_refresh(); try{ ss_mig(); }catch(e){} }, e=>{ console.warn(e); SS.pinsUn = null; }); }
+/* mémoire de l'appareil : codes déjà vérifiés en ligne ici (empreinte, pas le code), pour se connecter pendant une coupure d'internet */
+const SS_PMK = 'ss_pinok_v1';
+async function ss_pinHash(code, pin){ const uid = (auth.currentUser && auth.currentUser.uid) || ''; const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('allo-sushi|' + uid + '|' + code + '|' + pin)); return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2, '0')).join(''); }
+function ss_pmGet(){ try{ return JSON.parse(localStorage.getItem(SS_PMK) || '{}') || {}; }catch(e){ return {}; } }
+async function ss_pmSet(code, pin){ try{ const m = ss_pmGet(); if(pin === null) delete m[code]; else m[code] = await ss_pinHash(code, pin); localStorage.setItem(SS_PMK, JSON.stringify(m)); }catch(e){} }
+/* 'ok' : bon code · 'bad' : code refusé · 'off' : pas de réponse du serveur et code jamais vérifié sur cet appareil */
+async function ss_pinCheck(code, pin){
+  code = String(code); const uid = auth.currentUser && auth.currentUser.uid; if(!uid) return 'bad';
+  try{
+    await Promise.race([db.collection('sop_pin_essai').doc(uid).set({ code, pin, le:firebase.firestore.FieldValue.serverTimestamp() }), new Promise((_, rj)=>setTimeout(()=>rj(new Error('timeout')), 7000))]);
+    await ss_pmSet(code, pin); return 'ok';
+  }catch(e){
+    if(e && e.code === 'permission-denied'){ await ss_pmSet(code, null); return 'bad'; }
+    try{ const m = ss_pmGet(); if(m[code] && m[code] === await ss_pinHash(code, pin)) return 'ok'; }catch(_){}
+    return 'off';
+  }
+}
+/* reprise unique (administrateur) : niveaux et codes PIN quittent ss_cfg / ckcfg (lisibles par tous les comptes SOP Stock) */
+let ss_migBusy = false;
+async function ss_mig(){
+  if(ss_migBusy || !(session && session.isAdmin) || !SS.cfgOk || !SS.nivOk || !SS.pins || !ck_cfgReady) return;
+  const FV = firebase.firestore.FieldValue, FP = firebase.firestore.FieldPath, acc = (SS.cfg || {}).acc || {}, cooks = ck_cfg.cooks || {};
+  const lvNew = {}, pinNew = {}, delCfg = [], delCk = [], curPins = (SS.pins || {}).pin || {};
+  if(!(SS.niv && SS.niv.lv)) Object.keys(acc).forEach(c=>{ lvNew[c] = (acc[c] && acc[c].lv) || 'none'; });
+  Object.keys(acc).forEach(c=>{ const p = acc[c] && acc[c].pin; if(p === undefined) return; delCfg.push(c); if(p && !curPins[c]) pinNew[c] = String(p); });
+  Object.keys(cooks).forEach(c=>{ const p = cooks[c] && cooks[c].pin; if(p === undefined) return; delCk.push(c); if(p && !curPins[c] && !pinNew[c]) pinNew[c] = String(p); });
+  if(!Object.keys(lvNew).length && !delCfg.length && !delCk.length) return;
+  ss_migBusy = true;
+  try{
+    if(Object.keys(lvNew).length) await SOP_COL.doc('niveaux').set({ lv:lvNew, migreLe:ck_nowIso() }, { merge:true });
+    if(Object.keys(pinNew).length) await SOP_COL.doc('pins').set({ pin:pinNew }, { merge:true });
+    const upd = (ref, codes, k)=>{ if(!codes.length) return null; const a = []; codes.forEach(c=>{ a.push(new FP(k, c, 'pin'), FV.delete()); }); return ref.update(a[0], a[1], ...a.slice(2)); };
+    await upd(CK_COL.doc('ss_cfg'), delCfg, 'acc'); await upd(CK_COL.doc('ckcfg'), delCk, 'cooks');
+  }catch(e){ console.warn('ss_mig', e); }
+  finally{ ss_migBusy = false; }
+}
 const ss_cooks = ()=>Object.keys(ss_cfgNow().acc || {}).filter(c=>ss_roles(c).length || ss_stOk(c)).map(c=>ss_cook(c)).sort((a, b)=>a.name.localeCompare(b.name, 'fr'));
 const rst_dl = (iso)=>{ const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('fr-FR', { weekday:'short', day:'2-digit', month:'2-digit' }) + ' · ' + ck_hm(iso); };
-function ss_accPin(code, v){ v = String(v || '').replace(/\D/g, '').slice(0, 4); ck_write('ss_cfg', { acc:{ [String(code)]:{ pin:v } } }); ss_render(); }
+function ss_accPin(code, v){ v = String(v || '').replace(/\D/g, '').slice(0, 4); if(v === ss_pinOf(code)) return; if(v && v.length !== 4){ alert('Le code doit avoir 4 chiffres.'); ss_render(); return; } SOP_COL.doc('pins').set({ pin:{ [String(code)]:v } }, { merge:true }).catch(e=>alert('Code non enregistré : ' + (e.message || e))); ss_render(); }
 const ss_pinRow = (code)=>`<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="font-size:12px;color:#8fa39a">Code à 4 chiffres</span><input class="ss-inp" style="width:92px;text-align:center;letter-spacing:3px" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(ss_pinOf(code))}" onblur="ss_accPin(${ck_a(code)},this.value)"></div>`;
 function ss_setCut(v){ const n = Number(String(v).replace(',', '.')); if(isNaN(n) || n < 0 || n > 10) return ss_render(); ck_write('ss_cfg', { cutoff:Math.round(n) }); SS.dirty = true; ss_render(); }
 
@@ -132,7 +174,7 @@ const SS = { who:null, view:'', ing:'poulet', cvOn:{}, cvV:{}, ra:'c', res:{}, r
   fk:'', fl:'all', openCut:null, open0:null, prevBuys:[], bv:{}, openFor:'', draft:{}, rd:{}, gap:null, err:'', started:false, dirty:true, q:'', sig:'' };
 const ss_root = ()=>document.getElementById('ss-root');
 function ss_myCode(){ const e = session && session.empCode; return e === null || e === undefined || e === '' ? '' : String(e); }
-function ss_accOf(code){ return code === '' || code === null || code === undefined ? null : ((ss_cfgNow().acc || {})[String(code)] || null); }
+function ss_accOf(code){ if(code === '' || code === null || code === undefined) return null; const a = (ss_cfgNow().acc || {})[String(code)] || null, n = SS.niv && SS.niv.lv; if(!n) return a; const lv = n[String(code)]; if(!a && !lv) return null; return Object.assign({}, a || {}, { lv:lv || 'none' }); }
 function ss_myLv(){ if(!session) return 'none'; if(session.isAdmin) return 'admin'; const a = ss_accOf(ss_myCode()); return a && a.lv ? a.lv : 'none'; }
 const ss_isAdm = ()=>!!(session && (session.isAdmin || ss_myLv() === 'admin'));
 const ss_canWrite = ()=>{ const l = ss_myLv(); return l === 'write' || l === 'admin'; };
@@ -171,7 +213,7 @@ function ss_sync(){
   SS.un.push(CK_COL.doc('ss_mag').onSnapshot(s=>{ SS.mag = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
   SS.un.push(CK_COL.doc('ss_mgb').onSnapshot(s=>{ SS.mgb = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
   SS.un.push(CK_COL.doc('ss_bv').onSnapshot(s=>{ SS.bv = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
-  SS.un.push(CK_COL.doc('ss_cfg').onSnapshot(s=>{ SS.cfg = s.exists ? (s.data() || {}) : {}; SS.cfgOk = true; ss_refresh(); try{ ss_imp(); }catch(e){} }, e=>console.warn(e)));
+  SS.un.push(CK_COL.doc('ss_cfg').onSnapshot(s=>{ SS.cfg = s.exists ? (s.data() || {}) : {}; SS.cfgOk = true; ss_refresh(); try{ ss_imp(); ss_mig(); }catch(e){} }, e=>console.warn(e)));
   SS.un.push(db.collection('restopro_jours').doc(D).onSnapshot(s=>{ SS.rp = s.exists ? (s.data() || {}) : null; ss_refresh(); }, e=>console.warn(e)));
   SS.un.push(db.collection('depenses_mouvements').where('date', '==', D).onSnapshot(s=>{ SS.buy = s.docs.map(d=>Object.assign({ _id:d.id }, d.data() || {})); ss_refresh(); }, e=>console.warn(e)));
   ss_loadOpen(D);
@@ -201,8 +243,9 @@ function ss_login(code){ SS.err = ''; SS.who = String(code); SS.pin = ''; SS.pin
 function ss_logout(){ SS.err = ''; SS.gap = null; if(ss_isAdm()){ SS.who = null; SS.view = 'adm'; } else { SS.who = null; SS.view = ''; try{ showModule('home'); }catch(e){} return; } ss_render(); }
 function ss_pick(code){ if(ss_isAdm()){ ss_login(code); return; } SS.pinFor = String(code); SS.pin = ''; SS.pinErr = ''; SS.view = 'pin'; ss_render(); }
 function ss_key(k){
-  if(SS.pin.length >= 4 && k !== 'del') return; if(k === 'del') SS.pin = SS.pin.slice(0, -1); else SS.pin += k; SS.pinErr = ''; ss_render();
-  if(SS.pin.length === 4) setTimeout(()=>{ const c = ss_cook(SS.pinFor); if(c && c.pin && c.pin === SS.pin) ss_login(SS.pinFor); else { SS.pin = ''; SS.pinErr = c && !c.pin ? 'Aucun code défini pour vous. Voyez l’administrateur.' : 'Code incorrect. Réessayez.'; ss_render(); } }, 120);
+  if(SS.pinBusy || (SS.pin.length >= 4 && k !== 'del')) return; if(k === 'del') SS.pin = SS.pin.slice(0, -1); else SS.pin += k; SS.pinErr = ''; ss_render();
+  if(SS.pin.length === 4){ const who = SS.pinFor, pin = SS.pin; SS.pinBusy = true; SS.pinErr = 'Vérification du code…'; ss_render();
+    ss_pinCheck(who, pin).then(r=>{ SS.pinBusy = false; if(SS.pinFor !== who) return; if(r === 'ok') ss_login(who); else { SS.pin = ''; SS.pinErr = r === 'off' ? 'Pas de réponse d’internet : ce code n’a encore jamais été vérifié sur cet appareil. Réessayez quand internet revient.' : 'Code incorrect (ou aucun code défini pour vous : voyez l’administrateur). Réessayez.'; ss_render(); } }); }
 }
 
 /* ---------- saisie automatique : on quitte la case → c’est enregistré ---------- */
@@ -1910,9 +1953,9 @@ function ss_accIng(code, k){ const v = {}; ['crev', 'sal', 'gam', 'vh', 'avo'].f
 function ss_accSt(code){ ck_write('ss_cfg', { acc:{ [code]:{ st:!ss_stC(code) } } }); ss_render(); }
 function ss_accSm(code){ ck_write('ss_cfg', { acc:{ [code]:{ sm:!ss_stM(code) } } }); ss_render(); }
 function ss_accRole(code, r){ const a = ss_accOf(code) || {}; ck_write('ss_cfg', { acc:{ [code]:{ r:{ [r]:!(a.r && a.r[r]) } } } }); ss_render(); }
-function ss_accLv(code, uid, lv){ ck_write('ss_cfg', { acc:{ [code]:{ lv } } }); try{ appUsersCol.doc(uid).set({ permissions:{ sopstock:lv !== 'none' } }, { merge:true }).catch(()=>{}); }catch(e){} ss_render(); }
+function ss_accLv(code, uid, lv){ if(!(session && session.isAdmin)){ alert('Seul l’administrateur peut changer les niveaux d’accès.'); ss_render(); return; } SOP_COL.doc('niveaux').set({ lv:{ [String(code)]:lv } }, { merge:true }).catch(e=>alert('Niveau non enregistré : ' + (e.message || e))); ck_write('ss_cfg', { acc:{ [code]:{ lv } } }); try{ appUsersCol.doc(uid).set({ permissions:{ sopstock:lv !== 'none' } }, { merge:true }).catch(()=>{}); }catch(e){} ss_render(); }
 function ss_admAcc(){
-  if(!SS.users) ss_loadUsers();
+  if(!SS.users) ss_loadUsers(); ss_pinsSub();
   const on = (t, f, a)=>`<button type="button" onclick="${f}" style="padding:7px 12px;border-radius:10px;font-size:13px;margin:3px 4px 3px 0;border:1px solid ${a ? '#2FBF71' : '#3a4540'};background:${a ? 'rgba(47,191,113,.18)' : 'transparent'};color:${a ? '#7FE3A6' : '#8fa39a'};font-family:inherit">${a ? '✓ ' : ''}${t}</button>`;
   const lvB = (code, uid, cur)=>[['none', 'Aucun'], ['view', 'Voir'], ['write', 'Saisir'], ['admin', 'Admin']].map(x=>`<button type="button" onclick="ss_accLv(${ck_a(code)},${ck_a(uid)},'${x[0]}')" style="flex:1;padding:8px 0;font-size:12.5px;border-radius:9px;font-family:inherit;border:1px solid ${x[0] === cur ? '#2FBF71' : '#3a4540'};background:${x[0] === cur ? 'rgba(47,191,113,.18)' : 'transparent'};color:${x[0] === cur ? '#7FE3A6' : '#8fa39a'}">${x[1]}</button>`).join('');
   let h = `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#7FE3A6"></span><b>Ingrédients suivis</b></div><div class="ss-note" style="margin:0 0 6px">Pour chaque ingrédient : désactivé, visible par toi seule, ou ouvert aux cuisiniers (tu choisis ensuite lesquels dans « Accès à SOP Stock »).</div>${on('🍗 Poulet · toujours suivi', '', true).replace('onclick=""', 'disabled')}${[['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon'], ['gam', '🦞 Gamba · Chaud'], ['vh', '🥩 Viande hachée · Chaud'], ['avo', '🥑 Avocat · Sushi']].map(g=>`<div style="margin-top:8px"><b style="font-size:14px">${g[1]}</b><div>${on('Désactivé', `ss_ingSet('${g[0]}','off')`, ss_ingMode(g[0]) === 'off')}${on('Moi seule', `ss_ingSet('${g[0]}','adm')`, ss_ingMode(g[0]) === 'adm')}${on('Cuisiniers', `ss_ingSet('${g[0]}','on')`, ss_ingMode(g[0]) === 'on')}</div></div>`).join('')}</div>`;
@@ -1926,7 +1969,7 @@ function ss_admAcc(){
     const L = U.filter(u=>u.empCode !== undefined && u.empCode !== null && u.empCode !== ''), N = U.filter(u=>!(u.empCode !== undefined && u.empCode !== null && u.empCode !== ''));
     let g = '<div></div>' + ['Aide', 'Chaud', 'Sushi', 'Mag.', 'Stock<br>Cuis.', 'Stock<br>Mag.', 'Niveau'].map(x=>`<div style="${th}">${x}</div>`).join('');
     L.forEach(u=>{ const code = String(u.empCode), a = ss_accOf(code) || {};
-      g += `<div style="${cell}font-weight:600;font-size:13px;overflow:hidden"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(ss_empName(code))}</span></div>` + ['aide', 'wok', 'sushi', 'mag'].map(r=>`<div style="${cell}">${ck(!!(a.r && a.r[r]), `ss_accRole(${ck_a(code)},'${r}')`)}</div>`).join('') + `<div style="${cell}">${ck(ss_stC(code), `ss_accSt(${ck_a(code)})`)}</div><div style="${cell}">${ck(ss_stM(code), `ss_accSm(${ck_a(code)})`)}</div><div style="${cell}"><select onchange="ss_accLv(${ck_a(code)},${ck_a(u.id)},this.value)" style="width:100%;font-size:11px;padding:5px 1px;border-radius:8px;border:1px solid var(--ss-ln3);background:transparent;color:var(--ss-tx);font-family:inherit">${[['none', 'Aucun'], ['view', 'Voir'], ['write', 'Saisir'], ['admin', 'Admin']].map(x=>`<option value="${x[0]}" ${(a.lv || 'none') === x[0] ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></div>`; });
+      g += `<div style="${cell}font-weight:600;font-size:13px;overflow:hidden"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(ss_empName(code))}</span></div>` + ['aide', 'wok', 'sushi', 'mag'].map(r=>`<div style="${cell}">${ck(!!(a.r && a.r[r]), `ss_accRole(${ck_a(code)},'${r}')`)}</div>`).join('') + `<div style="${cell}">${ck(ss_stC(code), `ss_accSt(${ck_a(code)})`)}</div><div style="${cell}">${ck(ss_stM(code), `ss_accSm(${ck_a(code)})`)}</div><div style="${cell}"><select ${session && session.isAdmin ? '' : 'disabled title="Seul l’administrateur change les niveaux"'} onchange="ss_accLv(${ck_a(code)},${ck_a(u.id)},this.value)" style="width:100%;font-size:11px;padding:5px 1px;border-radius:8px;border:1px solid var(--ss-ln3);background:transparent;color:var(--ss-tx);font-family:inherit">${[['none', 'Aucun'], ['view', 'Voir'], ['write', 'Saisir'], ['admin', 'Admin']].map(x=>`<option value="${x[0]}" ${(a.lv || 'none') === x[0] ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></div>`; });
     h += `<div style="display:grid;grid-template-columns:54px repeat(6,32px) 64px;align-items:stretch">${g}</div>`;
     const ings = [['crev', '🦐 Crevette L2'], ['sal', '🐟 Saumon'], ['gam', '🦞 Gamba'], ['vh', '🥩 Viande hachée'], ['avo', '🥑 Avocat']].filter(x=>ss_ingMode(x[0]) === 'on');
     h += L.map(u=>{ const code = String(u.empCode); return `<div style="border-top:1px solid var(--ss-ln2);padding:10px 0"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13.5px">${esc(ss_empName(code))}</b><span style="font-size:12px;color:var(--ss-mu)">compte ${esc(u.id)} · code ${esc(code)}</span></div>${ings.length ? `<div style="margin-top:2px"><span style="font-size:12px;color:var(--ss-mu)">Ingrédients suivis</span><div>${on('🍗 Poulet', '', true).replace('onclick=""', 'disabled')}${ings.map(x=>on(x[1], `ss_accIng(${ck_a(code)},'${x[0]}')`, ss_ingEff(code, x[0]))).join('')}</div></div>` : ''}${ss_pinRow(code)}</div>`; }).join('');
