@@ -20,21 +20,14 @@ En ligne : https://by-allosushi.github.io/allo-sushi-gestion/ (GitHub Pages). Do
 | `js/depenses.js` | Rubrique Dépenses et archivage automatique |
 | `js/cuisine-stock.js` | Saisie des cuisiniers, SOP Stock, magasinier, inventaire |
 | `firestore.rules` | Règles de sécurité Firestore (copie de ce qui est publié dans la console Firebase) |
-| `firestore-test.rules` | Règles du projet de test `allo-sushi-test` : PIN cachés, niveaux SOP Stock réservés à l'admin, suppressions tracées, Ma carte |
 
 Les fichiers `js/` sont chargés dans cet ordre par `index.html`. Ce sont des scripts classiques (pas d'outil de construction) :
 une fonction utilisée au chargement doit être définie dans un fichier chargé avant.
 
 ## Version de test
 
-Adresse : https://by-allosushi.github.io/allo-sushi-gestion/test/ (bandeau rouge « VERSION DE TEST »).
-
-- Branchée sur le projet Firebase **allo-sushi-test** : copie **anonymisée** des données (noms remplacés par « Employé N »,
-  salaires fictifs, codes PIN neutralisés ; sans Carnet ni fiches de paie). Les règles de sécurité sont les mêmes.
-- Le dossier `test/` est **fabriqué**, ne jamais le modifier à la main : `python3 outils/maj-test.py [dossier_source]`
-  copie l'application, remplace la configuration Firebase et ajoute `outils/env-test.js`
-  (mémoire du navigateur séparée de la vraie application + bandeau rouge).
-- Démarche : chaque nouveauté est d'abord publiée dans `test/`, validée par le gérant, puis seulement recopiée à la racine.
+Supprimée le 14/12/2026 à la demande du gérant (dossier `test/`). Le code de « Ma carte » et du coût d'un plat reste dans l'historique Git
+(dernier commit avec `test/` : voir `git log -- test/js/carte.js`). Les outils `outils/maj-test.py` et `outils/env-test.js` permettent de la refaire.
 
 ## Règles de travail
 
