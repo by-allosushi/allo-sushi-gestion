@@ -196,6 +196,10 @@ function pt_start(){
 /* ---------- écritures Firestore ---------- */
 const PT_DEL = ()=>firebase.firestore.FieldValue.delete();
 async function pt_commit(ops){
+  if(!(session && session.isAdmin)){   // hors administrateur : chaque suppression est notée dans l'historique des suppressions
+    const dels = ops.filter(op=>op.t==='del'); ops = ops.filter(op=>op.t!=='del');
+    if(dels.length){ await pt_commit(ops); for(const op of dels) await sup_del(op.ref); return; }
+  }
   for(let i=0; i<ops.length; i+=400){
     const batch = db.batch();
     ops.slice(i, i+400).forEach(op=>{
@@ -502,7 +506,7 @@ async function pt_dpSkip(i){
 }
 async function pt_dpRestore(){
   const list = pt_dpSkips(pt_sel).filter(e=>!pt_dayClosed(e.date, e.code)); if(!list.length){ alert('Ces périodes sont dans un jour clôturé : rouvre-le d’abord.'); return; }
-  try{ await Promise.all(list.map(e=>pt_entriesCol.doc(e.id).delete())); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
+  try{ await Promise.all(list.map(e=>sup_del(pt_entriesCol.doc(e.id)))); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
 }
 async function pt_dpUndo(id){
   const en = pt_entries.find(x=>x.id === id); if(!en) return;
@@ -743,7 +747,7 @@ async function pt_departSettle(code){
 }
 async function pt_departUndo(code){
   if(!confirm('Annuler la sortie de ' + pt_name(code) + ' ? Ses heures et son congé seront de nouveau comptés.')) return;
-  try{ await pt_entriesCol.doc('depart_' + code).delete(); pt_toast('Sortie annulée.'); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
+  try{ await sup_del(pt_entriesCol.doc('depart_' + code)); pt_toast('Sortie annulée.'); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
 }
 function pt_departHtml(code){
   const d = pt_departOf(code), S = d ? pt_departSolde(code) : null, today = todayISO();
@@ -1014,7 +1018,7 @@ async function pt_delEventConfirm(id){
   pt_openFix = null;
   try{ await pt_deleteEvents([id]); pt_render(true); }catch(err){ console.error(err); alert('Erreur : ' + (err.message || err)); }
 }
-async function pt_delEntry(id){ try{ await pt_entriesCol.doc(id).delete(); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); } }
+async function pt_delEntry(id){ try{ await sup_del(pt_entriesCol.doc(id)); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); } }
 async function pt_delEntryConfirm(id, what){ const en = pt_entries.find(x=>x.id === id); if(en && pt_guardDay(en.date, 'Cette suppression', en.code)) return; if(confirm('Supprimer ' + what + ' ?')) pt_delEntry(id); }
 /* ---------- onglet Clôtures ---------- */
 let pt_clPay = null;
@@ -1218,7 +1222,7 @@ async function pt_reopenRange(id){
   let msg = 'Rouvrir ' + pt_rangeLabel(c.from, c.to) + (pt_isGlobalCl(c) ? '' : ' pour ' + pt_name(c.code)) + ' ?\nLes cases « Payé » de cette clôture seront perdues et la paie sera de nouveau calculée en direct.';
   if(keep) msg += '\n\n' + keep + ' jour' + (keep > 1 ? 's' : '') + ' reste' + (keep > 1 ? 'nt' : '') + ' verrouillé' + (keep > 1 ? 's' : '') + ' par d’autres clôtures (semaine, mois…) : rouvre-les aussi si besoin.';
   if(!confirm(msg)) return;
-  try{ await pt_cloturesCol.doc(id).delete(); pt_toast('Rouvert.'); }
+  try{ await sup_del(pt_cloturesCol.doc(id)); pt_toast('Rouvert.'); }
   catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
 }
 /* ---------- récapitulatif par mail (EmailJS) ---------- */
@@ -1392,7 +1396,7 @@ async function pt_repayAdd(code){
       + (glob ? '\n\n⚠ Une de ces clôtures concerne TOUS les employés : la rouvrir la rouvre pour tout le monde.' : '')
       + '\n\nRouvrir maintenant et enregistrer le remboursement ?';
     if(!confirm(msg)) return;
-    try{ for(const c of cls) await pt_cloturesCol.doc(c.id).delete(); }
+    try{ for(const c of cls) await sup_del(pt_cloturesCol.doc(c.id)); }
     catch(e){ console.error(e); alert('Erreur à la réouverture : ' + (e.message || e)); return; }
   }
   g('pt-rb-amt').value = ''; g('pt-rb-note').value = '';
@@ -1401,13 +1405,13 @@ async function pt_repayAdd(code){
 }
 async function pt_loanDel(id){
   if(!confirm('Supprimer ce prêt ?')) return;
-  try{ await pt_entriesCol.doc(id).delete(); pt_toast('Prêt supprimé.'); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
+  try{ await sup_del(pt_entriesCol.doc(id)); pt_toast('Prêt supprimé.'); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
 }
 async function pt_repayDel(id){
   const r = pt_entries.find(x=>x.id === id); if(!r) return;
   if(r.mode !== 'direct' && pt_guardDay(r.date, 'Cette suppression', r.code)) return;
   if(!confirm('Supprimer ce remboursement de ' + pt_fmtMoney(r.amount) + ' ?')) return;
-  try{ await pt_entriesCol.doc(id).delete(); pt_toast('Remboursement supprimé.'); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
+  try{ await sup_del(pt_entriesCol.doc(id)); pt_toast('Remboursement supprimé.'); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
 }
 function pt_pretsHtml(code){
   const b = pt_loanBalance(code), card = (cls, l, n)=>`<div class="pt-card ${cls}"><div class="l">${l}</div><div class="n">${n}</div></div>`;
@@ -1450,7 +1454,7 @@ async function pt_congePayAdd(code){
 }
 async function pt_congePayDel(id){
   if(!confirm('Supprimer ce versement de congé ?')) return;
-  try{ await pt_entriesCol.doc(id).delete(); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
+  try{ await sup_del(pt_entriesCol.doc(id)); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
 }
 function pt_congeEmpHtml(code){
   const k = pt_conge(code), list = pt_congePaidList(code);
@@ -1489,7 +1493,7 @@ async function pt_validate(){
 async function pt_unvalidate(){
   const v = pt_validationFor(pt_sel, pt_filter.from, pt_filter.to); if(!v) return;
   if(pt_currentClosure(pt_sel)){ alert('Cette période est clôturée pour cet employé : rouvre-la d’abord.'); return; }
-  try{ await pt_entriesCol.doc(v.id).delete(); pt_toast('Validation annulée.'); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
+  try{ await sup_del(pt_entriesCol.doc(v.id)); pt_toast('Validation annulée.'); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
 }
 function pt_vsPreview(solde){
   const el = document.getElementById('pt-vs-amt'), out = document.getElementById('pt-vs-rep'); if(!el || !out) return;

@@ -20,6 +20,7 @@ En ligne : https://by-allosushi.github.io/allo-sushi-gestion/ (GitHub Pages). Do
 | `js/depenses.js` | Rubrique Dépenses et archivage automatique |
 | `js/cuisine-stock.js` | Saisie des cuisiniers, SOP Stock, magasinier, inventaire |
 | `firestore.rules` | Règles de sécurité Firestore (copie de ce qui est publié dans la console Firebase) |
+| `firestore-test.rules` | Règles du projet de test `allo-sushi-test` : PIN cachés, niveaux SOP Stock réservés à l'admin, suppressions tracées, Ma carte |
 
 Les fichiers `js/` sont chargés dans cet ordre par `index.html`. Ce sont des scripts classiques (pas d'outil de construction) :
 une fonction utilisée au chargement doit être définie dans un fichier chargé avant.

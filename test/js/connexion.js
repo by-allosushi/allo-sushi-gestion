@@ -445,9 +445,26 @@ function au_renderAdminBox(listEl){
     : `<div style="font-size:13px;color:var(--moss);margin-bottom:8px;">✅ Tous les comptes ont un accès sécurisé. Vous pouvez publier les nouvelles règles Firebase.</div>`;
   h += `<div style="display:flex;gap:8px;flex-wrap:wrap;">
     <button class="btn ghost small b-neutral" onclick="bk_download(this)">💾 Télécharger une sauvegarde</button>
+    <button class="btn ghost small b-neutral" onclick="sup_voir(this)">🗑️ Historique des suppressions</button>
     ${legacy.length ? `<button class="btn ghost small b-neutral" onclick="au_purgeLegacy()">🧹 Effacer les anciens mots de passe (${legacy.length})</button>` : ''}
-  </div>`;
+  </div><div id="sup-liste"></div>`;
   box.innerHTML = h;
+}
+/* Historique des suppressions faites par les employés (administrateur) : 100 dernières */
+const SUP_NOMS = { caisse_sessions:'Caisse (journée)', depenses_mouvements:'Dépenses (mouvement)', pointage_entries:'Pointage (heures, avance, prêt)', pointage_clotures:'Pointage (clôture)', pointage_events:'Pointage (pointeuse)' };
+async function sup_voir(btn){
+  const el = document.getElementById('sup-liste'); if(!el) return;
+  if(el.innerHTML){ el.innerHTML = ''; return; }
+  el.innerHTML = '<div style="font-size:13px;margin-top:8px;">Chargement…</div>';
+  try{
+    const sn = await db.collection('suppressions').orderBy('le', 'desc').limit(100).get();
+    if(sn.empty){ el.innerHTML = '<div style="font-size:13px;margin-top:8px;">Aucune suppression faite par un employé.</div>'; return; }
+    const det = (a)=>{ if(!a) return ''; const x = []; ['date', 'type', 'libelle', 'articleNom', 'employeNom', 'montant', 'amount', 'kind'].forEach(k=>{ if(a[k] !== undefined && a[k] !== null && a[k] !== '') x.push(esc(String(a[k]))); }); return x.join(' · '); };
+    let h = '<div style="margin-top:10px;font-size:13px;">';
+    sn.forEach(d=>{ const j = d.data() || {}, t = j.le && j.le.toDate ? j.le.toDate() : null;
+      h += `<div style="border-top:1px solid rgba(128,128,128,.25);padding:6px 0;"><b>${t ? esc(t.toLocaleString('fr-FR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' })) : '—'}</b> · ${esc(j.qui || j.par || '?')} (compte ${esc(j.par || '?')})<br>${esc(SUP_NOMS[j.col] || j.col || '')} · ${esc(j.doc || '')}${det(j.avant) ? '<br><span style="opacity:.75">' + det(j.avant) + '</span>' : ''}</div>`; });
+    el.innerHTML = h + '</div>';
+  }catch(e){ el.innerHTML = '<div style="font-size:13px;margin-top:8px;color:var(--rust);">Lecture impossible : ' + esc(e.message || String(e)) + '</div>'; }
 }
 async function au_purgeLegacy(){
   const todo = usersCache.filter(u=>!u.uid);
@@ -463,7 +480,7 @@ async function au_purgeLegacy(){
 
 /* ---- Sauvegarde complète (fichier JSON téléchargé sur l'appareil) ---- */
 const BK_COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'pointage_salaires', 'restopro_jours', 'restopro_meta', 'carte_plats', 'carte_config', 'carte_publique'];
-const BK_OPT = ['carte_plats', 'carte_config', 'carte_publique'];   // collections récentes : une erreur de lecture n'arrête pas la sauvegarde
+const BK_OPT = ['carte_plats', 'carte_config', 'carte_publique', 'sop_acces', 'suppressions', 'suppressions_dernier'];   // collections récentes : une erreur de lecture n'arrête pas la sauvegarde
 async function bk_download(btn){
   const label = btn ? btn.textContent : '';
   const out = { type:'sauvegarde-allo-sushi', creeLe:au_nowISO(), projet:firebaseConfig.projectId, collections:{} };
@@ -632,3 +649,18 @@ function showModule(name){
 document.getElementById('today-label').textContent =
   new Date().toLocaleDateString('fr-FR',{weekday:'long', day:'numeric', month:'long', year:'numeric'});
 
+
+/* ---- Suppression tracée (14/12/2026) ----
+   Hors administrateur, les règles n'acceptent une suppression (Caisse, Dépenses, Pointage) que si elle est notée,
+   dans le même envoi, dans « suppressions » : collection, document, copie de ce qui est supprimé, compte, nom, heure du serveur.
+   suppressions_dernier/{collection~document} permet aux règles de retrouver cette note. Seul l'administrateur lit l'historique. */
+async function sup_del(ref){
+  if(session && session.isAdmin) return ref.delete();
+  let avant = null;
+  try{ const s = await ref.get(); avant = s.exists ? (s.data() || {}) : null; }catch(e){ console.warn('sup_del lecture', e); }
+  const FV = firebase.firestore.FieldValue, col = ref.parent.id, id = ref.id, j = db.collection('suppressions').doc(), b = db.batch();
+  b.set(j, { col, doc:id, avant, par:(session && session.username) || '', qui:currentUser || (session && session.displayName) || '', le:FV.serverTimestamp() });
+  b.set(db.collection('suppressions_dernier').doc(col + '~' + id), { ref:j.id, le:FV.serverTimestamp() });
+  b.delete(ref);
+  return b.commit();
+}
