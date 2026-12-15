@@ -1764,6 +1764,7 @@ function ss_relGrid(id, label){
     cols.push({ k, o, i:di, s:ds, p, th, de:x.de, ec:x.de === null ? null : ck_r(x.de - th) });
     prev = x; if(x.de !== null) lastDe = x.de;
   });
+  (SS.relEc = SS.relEc || {})[id] = { cols, u };
   const okc = cols.filter(Boolean); if(!okc.length) return '';
   const last = cols[cols.length - 1], i0 = okc.reduce((a, c)=>a + c.i, 0), s0 = okc.reduce((a, c)=>a + c.s, 0), p0 = okc.reduce((a, c)=>a + c.p, 0), th0 = ck_r(okc[0].o + i0 - s0 - p0), dn = last ? last.de : null;
   const tot = { t:1, k:-1, o:okc[0].o, i:i0, s:s0, p:p0, th:th0, de:dn, ec:dn === null || okc.some(c=>c.de === null) ? null : ck_r(dn - th0) };
@@ -1888,12 +1889,45 @@ function ss_admCrev(C){
 /* ---------- onglet « Écart » des cuisiniers : les mêmes tableaux par relève que l'admin, en lecture seule, pour l'ingrédient choisi ---------- */
 const SS_EC = { Wok:{ poulet:[['wok', 'Poulet wok'], ['hac', 'Poulet à hacher'], ['fn', 'Farce de nem'], ['nem', 'Nems'], ['gyo', 'Farce de gyoza', 2]], gam:[['gamB', 'Gamba brute'], ['gamD', 'Gamba décortiquée'], ['gamN', 'Nems gamba']], vh:[['vh', 'Viande hachée'], ['gyb', 'Farce de gyoza bœuf', 2]] },
   Sushi:{ poulet:[['cru', 'Poulet cru', 2], ['crispy', 'Poulet crispy']], crev:[['crevB', 'Crevette brute'], ['crevD', 'Crevette décortiquée'], ['crevC', 'Crevette crispy']], sal:[['salF', 'Saumon filets'], ['salN', 'Saumon nettoyé']] } };
-function ss_ecHtml(P){
+function ss_ecHtml(P){ return ss_isAdm() ? ss_ecHtmlAdm(P) : ss_ecHtmlCook(P); }
+function ss_ecHtmlAdm(P){
   const L = (SS_EC[P] || {})[SS.ing];
   if(!L) return '<div class="ss-empty">Pas d’écart suivi ici pour cet ingrédient.</div>';
   let R; try{ R = ss_today(); ss_relPrep(R); }catch(e){ return '<div class="ss-empty">Calcul impossible pour l’instant (données en chargement).</div>'; }
   const body = L.map(x=>{ try{ return x[2] === 2 ? ss_relGrid2(x[0], x[1]) : ss_relGrid(x[0], x[1]); }catch(e){ return ''; } }).join('');
-  return `<div class="ss-card">${body}<div class="ss-note" style="margin:10px 0 0">Une colonne par service (☀️ matin, 🌙 soir) et le total de la journée. Écart = ce que tu as compté − ce qui devait rester d’après les ventes. 0 en vert : tout va bien. + : il reste plus que prévu. − : il manque. Les chiffres se mettent à jour à chaque saisie et à chaque vente.</div></div>`;
+  return `<div class="ss-card">${body}<div class="ss-note" style="margin:10px 0 0">Une colonne par service (☀️ matin, 🌙 soir) et le total de la journée. Écart = compté − ce qui devait rester d’après les ventes.</div></div>`;
+}
+/* cuisinier : seulement SON service, seulement l'écart ; s'il est négatif, sa valeur en DA au prix du dernier achat (Dépenses) */
+const SS_ECP = { wok:'esc', hac:'esc', fn:'esc', nem:'nem', crispy:'esc', gamB:'gam', gamD:'gam', vh:'vh', crevB:'crev', crevD:'crev', crevC:'crev', salF:'sal', salN:'sal' };
+function ss_prLoad(){
+  if(SS.prL) return; SS.prL = 1;
+  db.collection('depenses_mouvements').orderBy('date', 'desc').limit(1500).get().then(sn=>{
+    const L = []; sn.forEach(x=>{ const m = x.data() || {}; if(m.type !== 'Achat') return; const q = ss_n(m.quantite) * (stk_unitF(m.unite) || 0); if(!(q > 0) || !(ss_n(m.montant) > 0)) return; L.push({ n:ss_nrm(m.articleNom), d:String(m.date || '') + ' ' + String(m.heure || ''), ppg:ss_n(m.montant) / q }); });
+    L.sort((a, b)=>b.d.localeCompare(a.d)); SS.prices = L; ss_refresh();
+  }).catch(e=>{ console.warn('ss prix', e); SS.prL = 0; });
+}
+function ss_ppg(kind){   // prix d'un gramme au dernier achat ; nem : g de poulet haché par nem (lots du jour) × prix du poulet
+  if(kind === 'nem'){ const ls = ss_evs(ss_doc(SS.date)).filter(e=>e.t === 'fn' && ss_n((e.f || {}).u) > 0 && ss_n((e.f || {}).n) > 0); const u = ls.reduce((a, e)=>a + ss_n(e.f.u), 0), n = ls.reduce((a, e)=>a + ss_n(e.f.n), 0), p = ss_ppg('esc'); return n > 0 && p ? u / n * p : null; }
+  const kw = kind === 'esc' ? ss_nrm(ss_escName() || 'escalope') : kind === 'gam' ? ss_nrm(ss_gamName()) : kind === 'vh' ? ss_vhName() : kind === 'crev' ? ss_nrm(ss_crevName()) : ss_nrm(ss_salName());
+  const x = kw ? (SS.prices || []).find(p=>p.n.indexOf(kw) >= 0) : null; return x ? x.ppg : null;
+}
+function ss_ecHtmlCook(P){
+  const L = ((SS_EC[P] || {})[SS.ing] || []).filter(x=>x[2] !== 2);
+  if(!L.length) return '<div class="ss-empty">Pas d’écart suivi ici pour cet ingrédient.</div>';
+  ss_prLoad(); let R; try{ R = ss_today(); ss_relPrep(R); }catch(e){ return '<div class="ss-empty">Calcul impossible pour l’instant (données en chargement).</div>'; }
+  const S = ss_svcCur() || 's', X = ss_finSheets(P), mi = X.mA ? X.arch.findIndex(a=>a.id === X.mA.id) : -1; SS.relEc = {};
+  const fm = (v)=>ss_rd(Math.abs(v)).toLocaleString('fr-FR', { maximumFractionDigits:1 }).replace(/ | /g, ' ');
+  const rows = L.map(x=>{
+    try{ ss_relGrid(x[0], x[1]); }catch(e){}
+    const E = SS.relEc[x[0]], c = E ? (S === 'm' && mi >= 0 ? E.cols[mi] : E.cols[E.cols.length - 1]) : null, u = E ? E.u : 'g';
+    let v;
+    if(!c || c.ec === null || c.ec === undefined) v = '<span style="color:var(--ss-mu)">pas encore compté</span>';
+    else if(Math.abs(c.ec) < 0.5) v = '<span style="color:var(--ss-gT);font-weight:700">✅ 0</span>';
+    else if(c.ec > 0) v = `<span style="font-weight:700">+ ${esc(fm(c.ec))} ${esc(u)}</span>`;
+    else { const pr = ss_ppg(SS_ECP[x[0]]), da = pr ? Math.round(Math.abs(c.ec) * pr) : null; v = `<span style="color:var(--ss-rT);font-weight:700">− ${esc(fm(c.ec))} ${esc(u)}${da !== null ? ' · − ' + esc(da.toLocaleString('fr-FR').replace(/ | /g, ' ')) + ' DA' : ''}</span>`; }
+    return `<div class="ss-kv" style="padding:10px 0;border-top:1px solid var(--ss-ln2)"><span>${esc(x[1])}</span><span>${v}</span></div>`;
+  }).join('');
+  return `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:${S === 'm' ? '#FFCB66' : '#8FC8FF'}"></span><b>Ton écart · ${ss_svcI(S)} service du ${ss_svcN(S)}</b></div>${rows}<div class="ss-note" style="margin:10px 0 0">Écart = ce que tu as compté − ce qui devait rester d’après les ventes. Un manque est compté en DA au prix du dernier achat (Dépenses).</div></div>`;
 }
 
 /* ---------- sushi ---------- */
