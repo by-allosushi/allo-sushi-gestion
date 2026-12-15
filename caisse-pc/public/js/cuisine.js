@@ -55,7 +55,7 @@ VUES.cuisine = {
     const bons = filtre === 'miens' && presents.length > 1 ? tous.filter(b=>!b.cuisinier || b.cuisinier === S.moi.id || b.fini) : tous;
     const P = (S.cfg.postes || []).find(p=>p.id === poste) || { delai:15 };
     const pause = (S.cfg.pauses || {})[poste];
-    const barre = '<div class="lig wrap" style="color:#fff">' + (S.moi.role !== 'cuisine' || (S.cfg.postes || []).length ? VUES.cuisine.ongletsPostes() : '') +
+    const barre = '<div class="lig wrap" style="color:#fff">' + (vuesNav().length > 1 ? VUES.cuisine.ongletsPostes() : '') +
       '<div class="flex">' + (presents.length > 1 ? '<span class="cat ' + (filtre === 'miens' ? 'on' : '') + '" data-a="filtreKds" data-v="miens">👨‍🍳 ' + T('Mes bons') + '</span><span class="cat ' + (filtre === 'tous' ? 'on' : '') + '" data-a="filtreKds" data-v="tous">' + T('Tout le poste') + ' (' + presents.map(p=>esc(p.nom)).join(', ') + ')</span>' : '') +
       '<span class="cat ' + (ls.get('voix', true) ? 'on' : '') + '" data-a="voixKds">🗣 ' + T('Voix') + '</span>' +
       '<span class="cat ' + (ls.get('grandKds', false) ? 'on' : '') + '" data-a="grandKds">A+</span>' +

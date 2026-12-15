@@ -276,4 +276,5 @@ html[dir=rtl] .appel{right:auto;left:16px}
   main.scrollable{overflow:auto;display:block}
 }
 /* Arabe : un nom de plat en lettres latines garde son ordre (« 2 Nigiri Sake ») */
-[dir=rtl] .nm,[dir=rtl] .kds .lg,[dir=rtl] td,[dir=rtl] .carte-ligne b{unicode-bidi:plaintext}
+[dir=rtl] td,[dir=rtl] .carte-ligne b{unicode-bidi:plaintext}
+[dir=rtl] .nm,[dir=rtl] .f1,[dir=rtl] .lg .n{unicode-bidi:plaintext;text-align:right}
