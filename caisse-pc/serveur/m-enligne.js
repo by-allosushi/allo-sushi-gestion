@@ -49,13 +49,15 @@ module.exports = {
   menuClient(){
     const cfg = this.cfg();
     const pauses = this.pauses();
-    const cats = this.s.liste('cats').sort((a, b)=>a.ordre - b.ordre).map(c=>({ id:c.id, nom:c.nom, nom_ar:c.nom_ar, nom_en:c.nom_en, icone:c.icone || '' }));
-    const arts = this.s.liste('arts').filter(a=>!a.supprime && a.actif !== false && a.enLigne !== false).sort((a, b)=>a.ordre - b.ordre).map(a=>{
+    const arts = this.s.liste('arts').filter(a=>!a.supprime && a.actif !== false && a.enLigne !== false && a.cat !== 'personnel').sort((a, b)=>a.ordre - b.ordre).map(a=>{
       const pm = this.prixDuMoment(a);
       const poste = this.posteDe(a);
       return { id:a.id, nom:a.nom, nom_ar:a.nom_ar, nom_en:a.nom_en, desc:a.desc || '', desc_ar:a.desc_ar || '', desc_en:a.desc_en || '', cat:a.cat, prix:pm.prix, prixCarte:a.prix, promo:pm.promo,
         epuise:!!a.epuise || !!pauses[poste], photo:a.photo || null, options:a.options || [], formule:a.formule || [], allergenes:a.allergenes || [], favori:!!a.favori };
     });
+    // le client ne voit que les rubriques qui ont des plats pour lui (pas « Personnel », pas de rubrique vide)
+    const avecPlats = new Set(arts.map(a=>a.cat));
+    const cats = this.s.liste('cats').filter(c=>avecPlats.has(c.id)).sort((a, b)=>a.ordre - b.ordre).map(c=>({ id:c.id, nom:c.nom, nom_ar:c.nom_ar, nom_en:c.nom_en, icone:c.icone || '' }));
     return { resto:{ nom:cfg.resto.nom, tel:cfg.resto.tel, logo:(cfg.theme || {}).logo || '' }, cats, arts, ouvert:cfg.enligne.ouvert !== false, messageFerme:cfg.enligne.messageFerme };
   },
 
