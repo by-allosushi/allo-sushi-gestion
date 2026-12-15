@@ -144,7 +144,7 @@ function rapportZ(cfg, imp, R){
 
 function test(imp){
   const b = new Bon(imp.largeur);
-  b.align('c').taille(2, 2).gras(true).ln('TEST').taille(1, 1).gras(false).ln(imp.nom || 'Imprimante').ln(imp.ip + ':' + imp.port);
+  b.align('c').taille(2, 2).gras(true).ln('TEST').taille(1, 1).gras(false).ln(imp.nom || 'Imprimante').ln(imp.type === 'windows' ? 'Windows : ' + imp.nomWindows : imp.ip + ':' + imp.port);
   b.ln('Accents : é è à ç ù ô €').ln(new Date().toLocaleString('fr-FR')).align('l').trait().lr('Gauche', 'Droite').avance(3).couper();
   return b.buffer();
 }

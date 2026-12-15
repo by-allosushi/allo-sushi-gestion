@@ -671,17 +671,21 @@ function dessinerStaff(){
 }
 function gImprimantes(){
   const l = S.gImp || (S.gImp = JSON.parse(JSON.stringify(S.cfg.imprimantes || [])));
+  if(!S.impWin){ S.impWin = []; api('gestion/imprimantes-windows').then(x=>{ S.impWin = x || []; if(S.vue === 'gestion' && S.gestion === 'imprimantes') rendre(); }).catch(()=>{}); }
   const roles = [['caisse', 'Caisse (tickets, Z)']].concat((S.cfg.postes || []).map(p=>[p.id, 'Bons ' + p.nom]));
   const e = (S.etat && S.etat.impression) || {};
-  return `<h2>Imprimantes réseau</h2><p class="petit muted">Xprinter XP-A260M : adresse IP imprimée sur sa page d'autotest (bouton FEED maintenu à l'allumage), port 9100.
+  return `<h2>Imprimantes</h2><p class="petit muted">Réseau : adresse IP (page d'autotest : bouton FEED maintenu à l'allumage), port 9100. USB : choisir l'imprimante installée dans Windows (ex. XP-80C).
     Une seule imprimante peut tout faire : cochez tous les rôles.</p>
     ${l.map((p, i)=>`<div class="carte" style="margin-bottom:10px"><div class="grille3"><div><label>Nom</label><input value="${esc(p.nom)}" oninput="S.gImp[${i}].nom=this.value"></div>
-      <div><label>Adresse IP</label><input value="${esc(p.ip)}" placeholder="192.168.1.100" oninput="S.gImp[${i}].ip=this.value"></div>
+      <div><label>Branchement</label><select onchange="S.gImp[${i}].type=this.value;rendre()"><option value="reseau" ${p.type !== 'windows' ? 'selected' : ''}>Réseau (adresse IP)</option><option value="windows" ${p.type === 'windows' ? 'selected' : ''}>USB (imprimante Windows)</option></select></div>
+      ${p.type === 'windows'
+        ? `<div><label>Imprimante Windows</label><select onchange="S.gImp[${i}].nomWindows=this.value"><option value="">— choisir —</option>${(S.impWin || []).concat(p.nomWindows && !(S.impWin || []).includes(p.nomWindows) ? [p.nomWindows] : []).map(n=>`<option ${n === p.nomWindows ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`
+        : `<div><label>Adresse IP</label><input value="${esc(p.ip)}" placeholder="192.168.1.100" oninput="S.gImp[${i}].ip=this.value"></div>`}</div><div class="grille3">
       <div><label>Largeur (caractères)</label><select onchange="S.gImp[${i}].largeur=this.value">${[[48, '80 mm (48)'], [42, '80 mm police B (42)'], [32, '58 mm (32)']].map(([v, t])=>`<option value="${v}" ${Number(p.largeur) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
       <label>Rôles</label><div class="ligne wrap">${roles.map(([k, t])=>`<label class="ligne" style="color:var(--texte);margin:0 10px 0 0"><input type="checkbox" style="width:auto" ${(p.roles || []).includes(k) ? 'checked' : ''} onchange="A.gImpRole(${i},'${k}',this.checked)"> ${esc(t)}</label>`).join('')}</div>
       <div class="ligne" style="margin-top:10px">${e.etat && e.etat[p.id] ? (e.etat[p.id].ok ? '<span class="puce vert">OK ' + hhmm(e.etat[p.id].le) + '</span>' : '<span class="puce rouge">' + esc(e.etat[p.id].err) + '</span>') : ''}
       <span class="esp"></span>${p.id ? `<button class="clair" onclick="A.gImpTest('${p.id}')">Imprimer un test</button>` : ''}<button class="lien" onclick="S.gImp.splice(${i},1);rendre()">Retirer</button></div></div>`).join('')}
-    <div class="ligne"><button class="clair" onclick="S.gImp.push({id:'',nom:'Xprinter',ip:'',port:9100,largeur:48,roles:['caisse','sushi','wok','bar']});rendre()">+ Imprimante</button><button class="noir" onclick="A.gImpOk()">Enregistrer</button></div>
+    <div class="ligne"><button class="clair" onclick="S.gImp.push({id:'',nom:'Xprinter',type:'reseau',ip:'',port:9100,largeur:48,roles:[]});rendre()">+ Imprimante</button><button class="noir" onclick="A.gImpOk()">Enregistrer</button></div>
     ${(e.file || []).length ? `<h3>Bons en attente d'impression</h3><table class="t">${e.file.map(j=>`<tr><td>${esc(j.titre)}</td><td>${hhmm(j.cree)}</td><td>${esc(j.err)}</td><td class="droite"><button class="lien" onclick="A.gImpAnnuler('${j.id}')">supprimer</button></td></tr>`).join('')}</table>` : ''}`;
 }
 function gClients(){
