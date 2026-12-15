@@ -305,7 +305,7 @@ function ss_fifo(lots, sales, open){
 function ss_fifoLoss(L, q){ let r = q; L.forEach(l=>{ if(r <= 0 || l.left <= 0) return; const x = Math.min(r, l.left); l.left -= x; l.loss += x; r -= x; }); return r; }
 function ss_calc(D, doc, prev, rp, buy, openCut, res){
   const ev = ss_evs(doc), R = { D };
-  const cuts = ev.filter(e=>e.t === 'cut' && e.ok), loss = ev.filter(e=>e.t === 'loss'), recsC = ev.filter(e=>e.t === 'rec' && e.ok), auto = [];
+  const cuts = ev.filter(e=>e.t === 'cut' && e.ok), loss = ev.filter(e=>e.t === 'loss'), recsC = ev.filter(e=>e.t === 'rec' && e.ok && (!e.cut || ev.some(c=>c.id === e.cut))), auto = [];   // une réception dont la découpe a été supprimée ne compte plus
   [['Wok', ['w', 'h']], ['Sushi', ['s']]].forEach(a=>{ cuts.forEach(c=>{ if(!a[1].some(k=>ss_n((c.f || {})[k]) > 0) || recsC.some(r=>r.cut === c.id && r.p === a[0])) return; const f = {}; a[1].forEach(k=>{ f[k] = ss_n((c.f || {})[k]); }); auto.push({ t:'rec', p:a[0], cut:c.id, ok:true, auto:true, at:c.at, f, pr:Object.assign({}, f) }); }); });
   const recs = recsC.concat(auto);
   const sum = (l, k)=>l.reduce((a, e)=>a + ss_n((e.f || {})[k]), 0);
@@ -994,7 +994,7 @@ function ss_aideHtml0(){
       + ss_row('Partie chaude · wok', `ev|${id}|w`, ss_fval(e, 'w'), 'g', ss_ffa(e, 'w')) + ss_row('Partie chaude · à hacher', `ev|${id}|h`, ss_fval(e, 'h'), 'g', ss_ffa(e, 'h')) + ss_row('Partie sushi', `ev|${id}|s`, ss_fval(e, 's'), 'g', ss_ffa(e, 's'))
       + `<div class="ss-res rs-i"><span>Total découpé</span><span>${ss_fg(sum)}</span></div>${SS.err ? '' : ''}<button class="ss-cta" onclick="ss_cutOk(${ck_a(id)})">✓ Valider la découpe</button></div>`;
   }
-  done.slice().reverse().forEach(d=>{ h += `<div class="ss-card" style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>Découpe de ${esc(ss_hm(d.at))}</b><span style="display:flex;gap:8px;align-items:center"><span class="ss-chip c-g">validée</span>${ss_locked(d.at) ? '' : `<button class="ss-bt" style="height:30px;font-size:12px" onclick="ss_cutCancel(${ck_a(d.id)})">Annuler</button>`}</span></div><div class="ss-note" style="margin:6px 0 0">Wok ${ss_fg(d.f.w)} · À hacher ${ss_fg(d.f.h)} · Sushi ${ss_fg(d.f.s)}</div></div>`; });
+  done.slice().reverse().forEach(d=>{ h += `<div class="ss-card" style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>Découpe de ${esc(ss_hm(d.at))}</b><span style="display:flex;gap:8px;align-items:center"><span class="ss-chip c-g">validée</span>${ss_isAdm() ? `<button class="ss-bt" style="height:30px;font-size:12px" onclick="SS.cutFx=${ck_a(d.id)};ss_render()">Corriger</button>` : ''}${ss_locked(d.at) ? '' : `<button class="ss-bt" style="height:30px;font-size:12px" onclick="ss_cutCancel(${ck_a(d.id)})">Annuler</button>`}</span></div>${SS.cutFx === d.id ? ss_cutFixHtml(d) : ''}<div class="ss-note" style="margin:6px 0 0">Wok ${ss_fg(d.f.w)} · À hacher ${ss_fg(d.f.h)} · Sushi ${ss_fg(d.f.s)}</div></div>`; });
   return h + ss_bvCards('done');
 }
 function ss_bvPend(){ const seen = {}, v = ss_bvNow(); return ss_buyList((SS.buy || []).concat(SS.prevBuys || [])).filter(b=>{ if(seen[b.id]) return false; seen[b.id] = 1; return b.d >= SS_BV_FROM && ss_bvSt(b, v) === 'wait'; }).sort((a, b)=>String(a.d).localeCompare(String(b.d))); }
@@ -1018,10 +1018,22 @@ function ss_cutOk(id){
   ck_write('ss_' + SS.date, { ssdate:SS.date, ev:{ [id]:{ ok:true, at:now, f:{ av:av === null ? 0 : av } } } });
   if(rem > 0){ ss_cl(rem); SS.gap = { id, sum, av, rem }; ss_render(); } else { ss_cl(0); SS.draft = {}; ss_render(); }
 }
+function ss_cutFixHtml(d){
+  const f = d.f || {}, fld = (k, lb)=>`<div class="ss-row"><span class="ss-lab">${lb}</span><div class="ss-fld"><input type="text" inputmode="decimal" autocomplete="off" id="cfx_${k}" value="${esc(ss_fmt(ss_n(f[k])))}" onfocus="this.select()"><span class="u">g</span></div></div>`;
+  return `<div style="margin-top:10px">${fld('w', 'Partie chaude · wok')}${fld('h', 'Partie chaude · à hacher')}${fld('s', 'Partie sushi')}<button class="ss-cta" onclick="ss_cutFix(${ck_a(d.id)})">✓ Enregistrer la correction</button><button class="ss-bt" style="width:100%;margin-top:8px" onclick="SS.cutFx=null;ss_render()">Annuler</button><div class="ss-note" style="margin:6px 0 0">La réception du Chaud et du Sushi est corrigée en même temps, et la correction reste dans le Journal.</div></div>`;
+}
+function ss_cutFix(id){   // admin : corrige une découpe validée et les réceptions qui en dépendent
+  if(!ss_isAdm()) return; const D = SS.date, doc = ss_doc(D), c = (doc.ev || {})[id]; if(!c) return; const nf = {};
+  for(const k of ['w', 'h', 's']){ const el = document.getElementById('cfx_' + k), v = ck_num(el ? el.value : ''); if(v === null || v < 0){ SS.err = 'Pesée invalide.'; return ss_render(); } nf[k] = v; }
+  const now = ck_nowIso(), old = { w:ss_n((c.f || {}).w), h:ss_n((c.f || {}).h), s:ss_n((c.f || {}).s) }, ev = { [id]:{ f:nf, cor:{ at:now, byN:'Admin', de:(c.cor && c.cor.de) || old }, h:{ [Date.now()]:{ k:'découpe', o:old.w + '/' + old.h + '/' + old.s, n:nf.w + '/' + nf.h + '/' + nf.s, w:'Admin', a:now } } } };
+  [['Wok', ['w', 'h']], ['Sushi', ['s']]].forEach(a=>{ const rid = 'r_' + id + '_' + a[0], r = (doc.ev || {})[rid]; if(!r) return; const f = {}; a[1].forEach(k=>{ f[k] = nf[k]; });
+    ev[rid] = a[1].some(k=>nf[k] > 0) ? { f, pr:Object.assign({}, f), mode:'w', cor:{ at:now, by:'admin', byN:'Admin', de:(r.cor && r.cor.de) || Object.assign({}, r.f || {}) } } : { del:true, delBy:'Admin', delAt:now }; });
+  SS.err = ''; SS.cutFx = null; ck_write('ss_' + D, { ssdate:D, ev }); SS.dirty = true; ss_render();
+}
 function ss_cl(left){ ck_write('ss_' + SS.date, { ssdate:SS.date, cl:Math.max(0, Math.round(left)), clb:ss_buyG(SS.buy) }); }
 function ss_cutCancel(id){
   if(!confirm('Annuler cette découpe ?')) return; const w = { del:true, delBy:ss_name(SS.who), delAt:ck_nowIso() }, evs = { [id]:w };
-  Object.keys(ss_doc(SS.date).ev || {}).forEach(k=>{ const o = ss_doc(SS.date).ev[k]; if(o && o.t === 'loss' && o.cut === id) evs[k] = w; });
+  Object.keys(ss_doc(SS.date).ev || {}).forEach(k=>{ const o = ss_doc(SS.date).ev[k]; if(o && (o.t === 'loss' || o.t === 'rec') && o.cut === id) evs[k] = w; });
   ck_write('ss_' + SS.date, { ssdate:SS.date, ev:evs }); SS.draft = {}; SS.gap = null;
   const av = ss_today().cut.avail; if(av !== null && av !== undefined) ss_cl(Math.max(0, av)); ss_render();
 }
