@@ -250,7 +250,7 @@ function demarrer(opts){
   route('historique', 'rapport', (moi, b)=>({ jours:M.joursConnus(), cmds:b.jour ? M.historique(b.jour) : [] }));
   route('actions', 'gestion', (moi, b)=>M.actions(moi, b));
 
-  route('gestion/cfg', 'gestion', (moi, b)=>{ const r = M.enregistrerCfg(moi, b); if(b.usbAuto != null){ M.majCfg(c=>{ c.usbAuto = !!b.usbAuto; }); } return r; });
+  route('gestion/cfg', 'gestion', (moi, b)=>{ if(b.usbAuto != null) M.majCfg(c=>{ c.usbAuto = !!b.usbAuto; }); return M.enregistrerCfg(moi, b); });
   route('gestion/message', 'gestion', (moi, b)=>M.messageDuJour(moi, b));
   route('gestion/cat', 'gestion', (moi, b)=>b.supprimer ? (M.supprimerCat(moi, b.id), { ok:true }) : M.enregistrerCat(moi, b));
   route('gestion/art', 'gestion', (moi, b)=>b.supprimer ? (M.supprimerArt(moi, b.id), { ok:true }) : M.enregistrerArt(moi, b));
