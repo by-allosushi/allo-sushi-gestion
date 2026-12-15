@@ -97,19 +97,28 @@ function ticket(cfg, imp, c, M, paye){
   b.trait();
   const st = M.sousTotal(c), rem = M.valeurRemise(c);
   if(rem || c.fraisLivraison) b.lr('Sous-total', money(st));
-  if(rem) b.lr('Remise' + (c.remise.type === 'pct' ? ' ' + c.remise.val + ' %' : ''), '-' + money(rem));
+  if(rem) b.lr((c.remise.code ? 'Code ' + c.remise.code : c.remise.points ? 'Fidélité' : 'Remise') + (c.remise.type === 'pct' ? ' ' + c.remise.val + ' %' : ''), '-' + money(rem));
   if(c.type === 'livraison' && c.fraisLivraison) b.lr('Livraison', money(c.fraisLivraison));
   if(c.nature && c.nature !== 'normal') b.ln(NATURES[c.nature].toUpperCase());
   b.taille(1, 2).gras(true).lr('TOTAL', money(M.total(c))).taille(1, 1).gras(false);
   if(paye){
     for(const p of c.paiements){
-      b.lr(MODES[p.mode] || p.mode, money(p.montant));
+      b.lr((MODES[p.mode] || p.mode) + (p.bon ? ' ' + p.bon : ''), money(p.montant));
+      if(p.pourboire) b.lr('  Pourboire', money(p.pourboire));
       if(p.recu != null) b.lr('  Reçu ' + money(p.recu), 'Rendu ' + money(p.rendu));
     }
+    if(c.pointsGagnes) b.ln('Points fidélité gagnés : ' + c.pointsGagnes);
   } else if(c.paiements.length){
     const deja = c.paiements.reduce((s, p)=>s + p.montant, 0);
     b.lr('Déjà payé', money(deja)).gras(true).lr('RESTE A PAYER', money(M.total(c) - deja)).gras(false);
   }
+  if(!paye && c.type === 'livraison'){
+    b.trait();
+    if(c.client && c.client.tel) b.gras(true).ln('Tel client : ' + c.client.tel).gras(false);
+    if(c.paieAvec) b.lr('Le client paie avec', money(c.paieAvec)).gras(true).lr('MONNAIE A RENDRE', money(c.paieAvec - M.total(c))).gras(false);
+    if(c.livreur) b.ln('Livreur : ' + c.livreur);
+  }
+  if(c.facture) b.ln('Facture n° ' + c.facture);
   b.trait();
   if(cfg.resto && cfg.resto.pied) b.align('c').bloc(cfg.resto.pied).align('l');
   b.avance(4).couper();
@@ -138,7 +147,6 @@ function rapportZ(cfg, imp, R){
   b.trait().ln('PAR MOYEN DE PAIEMENT');
   for(const [k, v] of Object.entries(R.parMode)) b.lr('  ' + (MODES[k] || k), money(v));
   if(R.reglementsCredit) b.lr('  Remb. crédits clients', money(R.reglementsCredit));
-  b.gras(true).lr('Espèces attendues', money(R.especesAttendues)).gras(false);
   b.trait().ln('PAR CANAL');
   for(const [k, v] of Object.entries(R.parType)) b.lr('  ' + (TYPES[k] || k) + ' (' + v.nb + ')', money(v.ca));
   if(R.livraison) b.lr('  dont frais de livraison', money(R.livraison));
@@ -157,9 +165,121 @@ function rapportZ(cfg, imp, R){
     for(const [k, t] of Object.entries(R.tempsPrep)) b.lr('  ' + (((cfg.postes || []).find(p=>p.id === k) || {}).nom || k) + ' : moy. ' + String(t.moyenne).replace('.', ',') + ' min', t.retards + ' retard(s)');
   }
   if(R.topPlats.length){ b.trait().ln('TOP PLATS'); for(const p of R.topPlats.slice(0, 5)) b.lr('  ' + p.nom, String(p.qte)); }
+  if(R.pourboires){ b.trait().lr('POURBOIRES (hors CA)', money(R.pourboires)); for(const [k, v] of Object.entries(R.pourboiresParServeur)) b.lr('  ' + k, money(v)); }
+  if(R.ventesBons) b.lr('Bons cadeaux vendus (hors CA)', money(R.ventesBons));
+  if(Object.keys(R.parLivreur || {}).length){ b.trait().ln('LIVREURS'); for(const [k, v] of Object.entries(R.parLivreur)) b.lr('  ' + k + ' (' + v.nb + ' courses)', money(v.montant)); }
+  if((R.emballages || []).length){ b.trait().ln('EMBALLAGES SORTIS'); for(const e of R.emballages) b.lr('  ' + e.nom, String(e.q)); }
+  if((R.pertes || []).length){ b.trait().lr('PLATS REFAITS (' + R.pertes.length + ')', money(R.totPertes)); for(const p of R.pertes) b.bloc('   - N°' + p.num + ' ' + p.nom + ' : ' + p.motif); }
+  if(R.avis && R.avis.n) b.trait().lr('AVIS CLIENTS (' + R.avis.n + ')', String(R.avis.moyenne).replace('.', ',') + ' / 5');
+  b.trait().ln('CAISSE');
+  b.lr('  Fond de caisse', money(R.fond || 0));
+  if(R.totSorties){ b.lr('  Sorties (' + R.sorties.length + ')', '-' + money(R.totSorties)); for(const x of R.sorties) b.bloc('   - ' + money(x.montant) + ' ' + x.motif + ' (' + x.par + ')'); }
+  if(R.tiroirs) b.lr('  Tiroir ouvert sans vente', R.tiroirs + ' fois');
+  b.gras(true).lr('  Espèces attendues', money(R.especesAttendues)).gras(false);
+  if(R.compte){ b.lr('  Espèces comptées', money(R.compte.total)); b.gras(true).lr('  ECART', (R.compte.ecart > 0 ? '+' : '') + money(R.compte.ecart)).gras(false); if(R.compte.commentaire) b.bloc('  ' + R.compte.commentaire); }
   if(R.ouvertes.length){ b.trait().gras(true).ln('ATTENTION : ' + R.ouvertes.length + ' commande(s) encore ouverte(s)').gras(false); }
   b.trait().avance(4).couper();
   return b.buffer();
+}
+
+/* Plat à refaire : bon bien visible pour le poste */
+function bonRefaire(cfg, imp, c, l, poste){
+  const parts = l.parts.filter(p=>p.poste === poste); if(!parts.length) return null;
+  const b = new Bon(imp.largeur || 48);
+  b.bandeau('A REFAIRE', 2, 2);
+  b.align('c').taille(3, 3).gras(true).ln(grosTitre(c)).taille(1, 1);
+  b.align('l').lr(heure(new Date().toISOString()), 'Commande #' + c.num).trait('=');
+  b.taille(2, 2).gras(true).inverse(true).txt(' ' + l.qte + ' ').inverse(false).ln(' ' + l.nom).taille(1, 1);
+  for(const o of l.opts || []) b.ln('     + ' + o.n);
+  if(l.note) b.gras(true).bloc('     > ' + l.note).gras(false);
+  const r = (parts[0].refaits || []).slice(-1)[0];
+  if(r) b.trait().bloc('Raison : ' + r.motif + ' (' + r.par + ')');
+  b.trait('=').avance(3).couper();
+  return b.buffer();
+}
+
+/* Bon cadeau imprimé pour le client */
+function bonCadeau(cfg, imp, bon){
+  const b = new Bon(imp.largeur || 48);
+  entete(b, cfg);
+  b.bandeau('BON CADEAU', 2, 2);
+  b.align('c').taille(2, 2).gras(true).ln(money(bon.montant)).taille(1, 1).gras(false);
+  if(bon.pour) b.ln('Pour : ' + bon.pour);
+  if(bon.de) b.ln('De la part de : ' + bon.de);
+  b.ln('').taille(2, 1).gras(true).ln(bon.code).taille(1, 1).gras(false);
+  b.ln('Émis le ' + dt(bon.le) + (bon.fin ? '  -  valable jusqu\'au ' + jourFr(bon.fin) : ''));
+  b.ln('À présenter en caisse').align('l').trait().avance(4).couper();
+  return b.buffer();
+}
+
+/* Version HTML des bons (imprimée en image par la version Windows : permet l'arabe) */
+const echap = (s)=>String(s == null ? '' : s).replace(/[&<>"]/g, c=>({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const CSS_PAPIER = 'body{margin:0;background:#fff;color:#000;font:600 22px/1.25 "Segoe UI",Tahoma,Arial,sans-serif;width:WIDTHpx}' +
+  '.c{text-align:center}.inv{background:#000;color:#fff;text-align:center;font-weight:900;padding:6px 0;font-size:34px}' +
+  '.xx{font-size:64px;font-weight:900;text-align:center;line-height:1.05}.lr{display:flex;justify-content:space-between;gap:10px}' +
+  '.eq{border-top:5px double #000;margin:8px 0}.tr{border-top:2px dashed #000;margin:6px 0}.l{display:flex;gap:10px;align-items:flex-start;font-size:32px;font-weight:800;margin:6px 0}' +
+  '.q{background:#000;color:#fff;min-width:52px;text-align:center;border-radius:4px}.s{margin-inline-start:64px;font-size:24px}.al{border:4px solid #000;text-align:center;font-weight:900;padding:6px;font-size:28px}' +
+  '.big{font-size:34px;font-weight:900}.ar{direction:rtl;font-family:Tahoma,"Segoe UI",Arial,sans-serif}';
+function pageHtml(corps, largeurPx, rtl){ return '<!DOCTYPE html><html' + (rtl ? ' dir="rtl"' : '') + '><head><meta charset="utf-8"><style>' + CSS_PAPIER.replace('WIDTH', largeurPx) + '</style></head><body>' + corps + '</body></html>'; }
+
+function bonCuisineHtml(cfg, c, lignes, envoi, poste, langue){
+  const ar = langue === 'ar';
+  const P = (cfg.postes || []).find(p=>p.id === poste) || { nom:poste };
+  const items = [];
+  for(const l of lignes){ const parts = l.parts.filter(p=>p.poste === poste); if(parts.length) items.push({ l, parts }); }
+  if(!items.length) return null;
+  const T = ar ? { table:'طاولة', suite:'تتمة', serveur:'النادل', allergie:'حساسية', note:'ملاحظة', canal:{ salle:'في المطعم', emporter:'سفري', livraison:'توصيل' } }
+               : { table:'TABLE', suite:'SUITE', serveur:'Serveur', allergie:'ALLERGIE', note:'NOTE', canal:CANAL };
+  let h = '<div class="c">' + echap((cfg.resto || {}).nom || 'Allo Sushi') + ' — ' + echap(T.canal[c.type] || '') + '</div>';
+  h += '<div class="inv">' + echap(ar ? (P.nom_ar || P.nom) : String(P.nom).toUpperCase()) + '</div>';
+  h += '<div class="xx">' + (c.type === 'salle' ? T.table + ' ' + echap(c.table) : '#' + c.num) + '</div>';
+  if(envoi > 1) h += '<div class="inv" style="font-size:24px">' + T.suite + ' ' + envoi + '</div>';
+  h += '<div class="lr"><span>' + heure(new Date().toISOString()) + '</span><span>' + (c.serveur ? T.serveur + ' : ' + echap(c.serveur) : '') + '</span></div>';
+  h += '<div class="lr"><span>#' + c.num + '</span><span>' + (c.couverts ? c.couverts + (ar ? ' أشخاص' : ' pers.') : '') + '</span></div><div class="eq"></div>';
+  items.forEach(({ l, parts }, i)=>{
+    if(i) h += '<div class="tr"></div>';
+    h += '<div class="l"><span class="q">' + l.qte + '</span><span>' + echap(ar && l.nom_ar ? l.nom_ar : l.nom) + '</span></div>';
+    if(!(parts.length === 1 && parts[0].n === l.nom)) for(const p of parts) h += '<div class="s">– ' + echap(p.n) + '</div>';
+    for(const o of l.opts || []) h += '<div class="s">+ ' + echap(ar && o.n_ar ? o.n_ar : o.n) + '</div>';
+    if(l.note) h += '<div class="s big">▶ ' + echap(l.note) + '</div>';
+  });
+  h += '<div class="eq"></div>';
+  if(c.allergie) h += '<div class="al">⚠ ' + T.allergie + ' : ' + echap(c.allergie) + '</div>';
+  if(c.note) h += '<div><b>' + T.note + ' :</b> ' + echap(c.note) + '</div>';
+  if(c.suite) h += '<div class="c">— ' + (ar ? 'تتمة لاحقا' : 'Suite à venir') + ' : ' + echap(c.suite) + ' —</div>';
+  return { html:h, rtl:ar };
+}
+
+function ticketHtml(cfg, c, M, paye, langue){
+  const ar = langue === 'ar', duo = langue === 'fr+ar';
+  const r = cfg.resto || {};
+  const L = (fr, a)=>ar ? a : duo ? fr + ' / ' + a : fr;
+  let h = '';
+  if((cfg.theme || {}).logo) h += '<div class="c"><img src="' + cfg.theme.logo + '" style="max-width:220px;max-height:160px"></div>';
+  h += '<div class="c big">' + echap(r.nom || 'Allo Sushi') + '</div>';
+  if(r.adresse) h += '<div class="c">' + echap(r.adresse) + '</div>';
+  if(r.tel) h += '<div class="c">' + echap(r.tel) + '</div>';
+  h += '<div class="tr"></div><div class="lr big"><span>' + (paye ? L('TICKET', 'وصل') : L('ADDITION', 'الحساب')) + ' #' + c.num + '</span><span>' +
+    (c.type === 'salle' ? L('Table', 'طاولة') + ' ' + echap(c.table) : c.type === 'livraison' ? L('Livraison', 'توصيل') : L('À emporter', 'سفري')) + '</span></div>';
+  h += '<div class="lr"><span>' + dt(paye && c.payeLe ? c.payeLe : new Date().toISOString()) + '</span><span>' + echap(c.serveur || '') + '</span></div><div class="tr"></div>';
+  for(const l of c.lignes){
+    if(l.statut === 'annule') continue;
+    const nom = ar && l.nom_ar ? l.nom_ar : duo && l.nom_ar ? l.nom + '<br><span class="ar">' + echap(l.nom_ar) + '</span>' : echap(l.nom);
+    h += '<div class="lr"><span>' + l.qte + ' × ' + (ar || !duo ? echap(ar && l.nom_ar ? l.nom_ar : l.nom) : nom) + '</span><span>' + (l.offert ? L('OFFERT', 'مجاني') : prixNet(l.prix * l.qte)) + '</span></div>';
+  }
+  h += '<div class="tr"></div>';
+  const rem = M.valeurRemise(c);
+  if(rem) h += '<div class="lr"><span>' + L('Remise', 'تخفيض') + '</span><span>-' + money(rem) + '</span></div>';
+  if(c.type === 'livraison' && c.fraisLivraison) h += '<div class="lr"><span>' + L('Livraison', 'التوصيل') + '</span><span>' + money(c.fraisLivraison) + '</span></div>';
+  h += '<div class="lr big"><span>' + L('TOTAL', 'المجموع') + '</span><span>' + money(M.total(c)) + '</span></div>';
+  if(paye) for(const p of c.paiements){
+    h += '<div class="lr"><span>' + echap(MODES[p.mode] || p.mode) + '</span><span>' + money(p.montant) + '</span></div>';
+    if(p.recu != null) h += '<div class="lr"><span>' + L('Reçu', 'المستلم') + ' ' + money(p.recu) + '</span><span>' + L('Rendu', 'الباقي') + ' ' + money(p.rendu) + '</span></div>';
+  }
+  h += '<div class="tr"></div>';
+  if(r.pied && !ar) h += '<div class="c">' + echap(r.pied) + '</div>';
+  if(r.pied_ar && (ar || duo)) h += '<div class="c ar">' + echap(r.pied_ar) + '</div>';
+  return { html:h, rtl:ar };
 }
 
 function test(imp){
@@ -169,4 +289,4 @@ function test(imp){
   return b.buffer();
 }
 
-module.exports = { grosTitre, bonCuisine, bonAnnulation, ticket, bonPart, rapportZ, test };
+module.exports = { grosTitre, bonCuisine, bonAnnulation, ticket, bonPart, rapportZ, test, bonRefaire, bonCadeau, bonCuisineHtml, ticketHtml, pageHtml };

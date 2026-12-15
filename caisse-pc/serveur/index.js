@@ -1,231 +1,423 @@
 'use strict';
-/* Allo Sushi — Caisse maison : serveur local (PC Windows du restaurant).
-   Lancer : node serveur/index.js   (ou demarrer-caisse.bat)
-   Les tablettes et téléphones du resto ouvrent http://<adresse du PC>:8080 sur le même Wi-Fi.
+/* Allo Sushi — Caisse maison : serveur local (PC du restaurant).
+   Lancé par le programme Windows (bureau/main.js) ou à la main : node serveur/index.js
+   Les tablettes et téléphones du resto l'ouvrent sur le même Wi-Fi (l'appli Android le trouve toute seule).
    Fonctionne sans internet ; l'envoi vers Firebase se fait tout seul quand internet revient. */
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { Stockage } = require('./stockage');
-const { Metier, ErreurMetier, DROITS, ROLES, MODES, TYPES, NATURES } = require('./metier');
-const { FileImpression } = require('./impression');
+const { Metier, ErreurMetier, DROITS, ROLES, MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS } = require('./metier');
+const { FileImpression, Bon, verifier, listerImprimantesWindows } = require('./impression');
 const B = require('./bons');
 const { Synchro } = require('./synchro');
+const SYS = require('./systeme');
 
-const VERSION = '2026.12.15-1';
-const PORT = Number(process.env.CAISSE_PORT || 8080);
-const DONNEES = process.env.CAISSE_DONNEES || path.join(__dirname, '..', 'donnees');
-const PUBLIC = path.join(__dirname, '..', 'public');
+const VERSION = require('../package.json').version;
 
-const store = new Stockage(DONNEES);
-const clientsFlux = new Set();   // connexions « en direct » (Server-Sent Events)
-
-function diffuser(type, data){
-  const msg = 'event: ' + type + '\ndata: ' + JSON.stringify(data) + '\n\n';
-  for(const c of clientsFlux){ try{ c.res.write(msg); }catch(e){} }
-}
-
-let M;
-const imp = new FileImpression({
-  getImprimante:(id)=>(M.cfg().imprimantes || []).find(i=>i.id === id) || null,
-  onChange:()=>diffuser('etat', etatSysteme())
-});
-const sync = new Synchro(store, ()=>store.get('cfg', 'general'), ()=>diffuser('etat', etatSysteme()));
-
-/* Quelle imprimante pour quel rôle (caisse, sushi, wok, bar, passe) */
-function impsPour(role){ return (M.cfg().imprimantes || []).filter(i=>(i.roles || []).includes(role)); }
-function impCaisse(){ return impsPour('caisse')[0] || (M.cfg().imprimantes || [])[0] || null; }
-
-function imprimer(quoi, d){
-  const cfg = M.cfg();
-  try{
-    if(quoi === 'cuisine' || quoi === 'annulation' || quoi === 'annulationCmd'){
-      const lignes = quoi === 'cuisine' ? d.lignes : quoi === 'annulation' ? [d.ligne] : d.cmd.lignes.filter(l=>l.statut === 'annule');
-      const postes = new Set(); lignes.forEach(l=>l.parts.forEach(p=>p.poste && postes.add(p.poste)));
-      for(const poste of postes){
-        if(!(cfg.bonsPapier || {})[poste]) continue;
-        let cibles = impsPour(poste); if(!cibles.length){ const c = impCaisse(); cibles = c ? [c] : []; }
-        for(const i of cibles){
-          const buf = quoi === 'cuisine' ? B.bonCuisine(cfg, i, d.cmd, lignes, d.envoi, poste) : B.bonAnnulation(cfg, i, d.cmd, lignes, poste);
-          if(buf) imp.ajouter(i.id, buf, (quoi === 'cuisine' ? 'Bon ' : 'Annulation ') + poste + ' n°' + d.cmd.num);
-        }
-      }
-      return;
-    }
-    const i = impCaisse(); if(!i) return;
-    if(quoi === 'ticket') imp.ajouter(i.id, B.ticket(cfg, i, d.cmd, M, true), 'Ticket n°' + d.cmd.num);
-    else if(quoi === 'addition') imp.ajouter(i.id, B.ticket(cfg, i, d.cmd, M, false), 'Addition n°' + d.cmd.num);
-    else if(quoi === 'parts'){ for(let k = 1; k <= d.n; k++) imp.ajouter(i.id, B.bonPart(cfg, i, d.cmd, k, d.n, d.montants[k - 1]), 'Part ' + k + '/' + d.n); }
-    else if(quoi === 'z') imp.ajouter(i.id, B.rapportZ(cfg, i, d.R), 'Rapport Z ' + d.R.jour);
-    else if(quoi === 'tiroir'){ const { Bon } = require('./impression'); imp.ajouter(i.id, new Bon(i.largeur).tiroir().buffer(), 'Tiroir'); }
-  }catch(e){ console.error('Impression', quoi, e); }
-}
-
-M = new Metier(store, { diffuser, imprimer, versSync:(c, id, v)=>sync.ajouter(c, id, v) });
+const TYPES_MIME = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.json':'application/json',
+  '.png':'image/png', '.jpg':'image/jpeg', '.svg':'image/svg+xml', '.ico':'image/x-icon', '.webmanifest':'application/manifest+json', '.woff2':'font/woff2', '.mp3':'audio/mpeg', '.wav':'audio/wav' };
 
 function adressesIP(){
   const res = [];
-  for(const l of Object.values(os.networkInterfaces())) for(const a of l || []) if(a.family === 'IPv4' && !a.internal) res.push(a.address);
+  for(const [nom, l] of Object.entries(os.networkInterfaces())) for(const a of l || []) if(a.family === 'IPv4' && !a.internal && !/vEthernet|VirtualBox|VMware|WSL/i.test(nom)) res.push(a.address);
   return res;
 }
-function etatSysteme(){
-  return { version:VERSION, impression:{ file:imp.enAttente(), etat:imp.etat }, sync:Object.assign({}, sync.etat), jour:M.jourCourant(), adresses:adressesIP(), port:PORT, appareils:clientsFlux.size };
-}
 
-/* ---------------- HTTP ---------------- */
-const TYPES_MIME = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.json':'application/json',
-  '.png':'image/png', '.svg':'image/svg+xml', '.ico':'image/x-icon', '.webmanifest':'application/manifest+json', '.woff2':'font/woff2' };
+/* opts : { port, donnees, publicDir, rasteriser(html, largeurPx) -> Promise<{ bits, w, h }>, journal } */
+function demarrer(opts){
+  opts = opts || {};
+  const PORT = Number(opts.port || process.env.CAISSE_PORT || 8080);
+  const DONNEES = opts.donnees || process.env.CAISSE_DONNEES || path.join(__dirname, '..', 'donnees');
+  const PUBLIC = opts.publicDir || path.join(__dirname, '..', 'public');
+  const store = new Stockage(DONNEES);
+  const flux = new Set();      // connexions « en direct » des employés
+  const fluxPublic = new Set(); // écran TV, écran client, tablettes à table
 
-function envoyerJson(res, code, obj){
-  const b = JSON.stringify(obj);
-  res.writeHead(code, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store' });
-  res.end(b);
-}
-function lireCorps(req){
-  return new Promise((ok, ko)=>{
-    let t = ''; req.setEncoding('utf8');
-    req.on('data', d=>{ t += d; if(t.length > 2e6){ ko(new ErreurMetier('Requête trop grosse')); req.destroy(); } });
-    req.on('end', ()=>{ try{ ok(t ? JSON.parse(t) : {}); }catch(e){ ko(new ErreurMetier('Requête illisible')); } });
-    req.on('error', ko);
-  });
-}
-function fichierStatique(req, res, p){
-  let f = path.normalize(path.join(PUBLIC, decodeURIComponent(p)));
-  if(!f.startsWith(PUBLIC)){ res.writeHead(403); return res.end(); }
-  if(p === '/' || !path.extname(f)) f = path.join(PUBLIC, 'index.html');
-  fs.readFile(f, (e, data)=>{
-    if(e){ res.writeHead(404); return res.end('Introuvable'); }
-    res.writeHead(200, { 'Content-Type':TYPES_MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control':path.basename(f) === 'sw.js' || f.endsWith('.html') ? 'no-cache' : 'no-cache' });
-    res.end(data);
-  });
-}
-
-/* Routes : [nom, droit nécessaire (null = connecté, false = public), fonction(moi, corps)] */
-const R = {};
-const route = (nom, droit, fn)=>{ R[nom] = { droit, fn }; };
-
-route('ping', false, ()=>({ ok:true, version:VERSION }));
-route('accueil', false, ()=>({ staff:M.staffPublic(), aucunAdmin:M.aucunAdmin(), resto:(M.cfg().resto || {}).nom, version:VERSION }));
-route('premier-admin', false, (_, b)=>{ M.premierAdmin(b.nom, b.pin); return M.connexion(M.staffPublic().find(s=>s.nom === String(b.nom).trim()).id, b.pin, b.appareil); });
-route('connexion', false, (_, b)=>M.connexion(b.staff, b.pin, b.appareil));
-route('deconnexion', null, (moi, b, jeton)=>{ M.deconnexion(jeton); return { ok:true }; });
-route('init', null, (moi)=>({ moi:M.moiPublic(moi), cfg:M.cfgPublic(), carte:M.carte(), cmds:M.cmdsActives(), staff:M.staffPublic(), etat:etatSysteme(),
-  ref:{ DROITS, ROLES:Object.fromEntries(Object.entries(ROLES).map(([k, v])=>[k, v.nom])), MODES, TYPES, NATURES } }));
-
-route('cmd/creer', 'commande', (moi, b)=>M.creerCmd(moi, b));
-route('cmd/maj', 'commande', (moi, b)=>M.majCmd(moi, b));
-route('cmd/ajouter', 'commande', (moi, b)=>M.ajouterLignes(moi, b.id, b.items));
-route('cmd/ligne', 'commande', (moi, b)=>M.majLigne(moi, b.id, b.lid, b));
-route('cmd/envoyer', 'commande', (moi, b)=>M.envoyer(moi, b.id));
-route('cmd/annuler-ligne', null, (moi, b)=>M.annulerLigne(moi, b));
-route('cmd/offrir', null, (moi, b)=>M.offrirLigne(moi, b));
-route('cmd/remise', null, (moi, b)=>M.remise(moi, b));
-route('cmd/payer', 'encaisser', (moi, b)=>M.payer(moi, b));
-route('cmd/annuler-paiement', null, (moi, b)=>M.annulerPaiement(moi, b));
-route('cmd/annuler', null, (moi, b)=>M.annulerCmd(moi, b));
-route('cmd/fusionner', 'commande', (moi, b)=>M.fusionner(moi, b));
-route('cmd/imprimer', null, (moi, b)=>{
-  const c = M.cmd(b.id);
-  if(b.quoi === 'addition') imprimer('addition', { cmd:c });
-  else if(b.quoi === 'ticket') imprimer('ticket', { cmd:c });
-  else if(b.quoi === 'cuisine'){ M.exiger(moi, 'commande'); imprimer('cuisine', { cmd:c, lignes:c.lignes.filter(l=>l.statut === 'envoye'), envoi:c.envois }); }
-  else if(b.quoi === 'parts'){
-    const n = Math.max(2, Math.min(20, Number(b.n) || 2));
-    const reste = M.total(c) - c.paiements.reduce((s, p)=>s + p.montant, 0);
-    const base = Math.floor(reste / n), montants = Array.from({ length:n }, (_, i)=>base + (i < reste - base * n ? 1 : 0));
-    imprimer('parts', { cmd:c, n, montants });
+  function diffuser(type, data){
+    const msg = 'event: ' + type + '\ndata: ' + JSON.stringify(data) + '\n\n';
+    for(const c of flux){ try{ c.res.write(msg); }catch(e){} }
+    if(type === 'cmd' || type === 'cmdSupprimee') majPublic();
   }
-  return { ok:true };
-});
-route('cmd/get', null, (moi, b)=>M.cmd(b.id));
-route('tiroir', 'tiroir', ()=>{ imprimer('tiroir', {}); return { ok:true }; });
-route('cuisine/statut', 'cuisine', (moi, b)=>M.statutParts(moi, b));
-route('cuisine/sortie', 'cuisine', (moi, b)=>M.sortie(moi, b));
-route('carte/epuise', null, (moi, b)=>{ M.epuise(moi, b.id, b.val); return { ok:true }; });
-
-route('clients/chercher', null, (moi, b)=>M.chercherClients(b.q));
-route('clients/get', null, (moi, b)=>store.get('clients', String(b.tel || '')));
-route('clients/enregistrer', 'commande', (moi, b)=>M.enregistrerClient(moi, b));
-route('clients/credit', 'encaisser', ()=>store.liste('clients').filter(c=>c.credit && (c.credit.plafond || c.credit.solde)));
-route('clients/rembourser', 'encaisser', (moi, b)=>M.rembourserCredit(moi, b));
-
-route('rapport', 'rapport', (moi, b)=>M.rapport(b.jour));
-route('rapport/imprimer', 'rapport', (moi, b)=>{ imprimer('z', { R:M.rapport(b.jour) }); return { ok:true }; });
-route('rapport/cloturer', 'rapport', (moi, b)=>M.cloturer(moi, b.jour, b.forcer));
-route('historique', 'rapport', (moi, b)=>({ jours:M.joursConnus(), cmds:b.jour ? M.historique(b.jour) : [] }));
-
-route('gestion/cfg', 'gestion', (moi, b)=>M.enregistrerCfg(moi, b));
-route('gestion/cat', 'gestion', (moi, b)=>b.supprimer ? (M.supprimerCat(moi, b.id), { ok:true }) : M.enregistrerCat(moi, b));
-route('gestion/art', 'gestion', (moi, b)=>b.supprimer ? (M.supprimerArt(moi, b.id), { ok:true }) : M.enregistrerArt(moi, b));
-route('gestion/staff', 'gestion', (moi, b)=>M.enregistrerStaff(moi, b));
-route('gestion/staff-liste', 'gestion', ()=>store.liste('staff').map(s=>({ id:s.id, nom:s.nom, role:s.role, actif:s.actif !== false, droits:s.droits || {}, remiseMax:s.remiseMax })));
-route('gestion/test-imprimante', 'gestion', (moi, b)=>{
-  const i = (M.cfg().imprimantes || []).find(x=>x.id === b.id); if(!i) throw new ErreurMetier('Imprimante inconnue (enregistrez d\'abord)');
-  imp.ajouter(i.id, B.test(i), 'Test'); return { ok:true };
-});
-route('gestion/imprimantes-windows', 'gestion', ()=>require('./impression').listerImprimantesWindows());
-route('gestion/annuler-impression', 'gestion', (moi, b)=>{ imp.annuler(b.id); return { ok:true }; });
-route('gestion/sync-maintenant', 'gestion', ()=>{ sync.tour(); return { ok:true }; });
-route('gestion/sauvegarde', 'gestion', ()=>store.data);
-route('etat', null, ()=>etatSysteme());
-
-const serveur = http.createServer(async (req, res)=>{
-  const u = new URL(req.url, 'http://x');
-  const p = u.pathname;
-  if(p === '/api/flux'){
-    const moi = M.parJeton(u.searchParams.get('jeton'));
-    if(!moi){ res.writeHead(401); return res.end(); }
-    res.writeHead(200, { 'Content-Type':'text/event-stream', 'Cache-Control':'no-store', Connection:'keep-alive', 'X-Accel-Buffering':'no' });
-    res.write('retry: 2000\n\n');
-    const c = { res, moi:moi.id };
-    clientsFlux.add(c);
-    const ka = setInterval(()=>{ try{ res.write(': ka\n\n'); }catch(e){} }, 15000);
-    req.on('close', ()=>{ clearInterval(ka); clientsFlux.delete(c); });
-    return;
+  function diffuserPublic(type, data, filtre){
+    const msg = 'event: ' + type + '\ndata: ' + JSON.stringify(data) + '\n\n';
+    for(const c of fluxPublic){ if(filtre && !filtre(c)) continue; try{ c.res.write(msg); }catch(e){} }
   }
-  if(p.startsWith('/api/')){
-    const nom = p.slice(5);
-    const r = R[nom];
-    if(!r) return envoyerJson(res, 404, { erreur:'Action inconnue' });
+  let tPublic = null;
+  function majPublic(){ clearTimeout(tPublic); tPublic = setTimeout(()=>diffuserPublic('tv', etatTV()), 300); }
+
+  let M;
+  const imp = new FileImpression({
+    getImprimante:(id)=>(M.cfg().imprimantes || []).find(i=>i.id === id) || null,
+    onChange:()=>diffuser('etat', etatSysteme())
+  });
+  const sync = new Synchro(store, ()=>store.get('cfg', 'general'), ()=>diffuser('etat', etatSysteme()));
+  sync.onSite = (d)=>M.importerSite(d);
+
+  const impsPour = (role)=>(M.cfg().imprimantes || []).filter(i=>(i.roles || []).includes(role));
+  const impCaisse = ()=>impsPour('caisse')[0] || (M.cfg().imprimantes || [])[0] || null;
+  const largeurPx = (i)=>(i.largeur || 48) <= 32 ? 384 : 576;
+  /* Bon en image (pour l'arabe) quand le programme Windows sait dessiner ; sinon null */
+  function enImage(i, rendu){
+    if(!opts.rasteriser || !rendu) return null;
+    return opts.rasteriser(B.pageHtml(rendu.html, largeurPx(i), rendu.rtl), largeurPx(i))
+      .then(r=>new Bon(i.largeur).image(r.bits, r.w, r.h).avance(4).couper().buffer());
+  }
+
+  function imprimer(quoi, d){
+    const cfg = M.cfg();
     try{
-      const corps = req.method === 'POST' ? await lireCorps(req) : {};
-      const jeton = req.headers['x-jeton'] || '';
-      let moi = null;
-      if(r.droit !== false){
-        moi = M.parJeton(jeton);
-        if(!moi) return envoyerJson(res, 401, { erreur:'Session expirée : reconnectez-vous' });
-        if(r.droit) M.exiger(moi, r.droit);
+      if(quoi === 'cuisine' || quoi === 'annulation' || quoi === 'annulationCmd' || quoi === 'refaire'){
+        const lignes = quoi === 'cuisine' ? d.lignes : quoi === 'annulation' || quoi === 'refaire' ? [d.ligne] : d.cmd.lignes.filter(l=>l.statut === 'annule');
+        const postes = new Set(); lignes.forEach(l=>l.parts.forEach(p=>p.poste && postes.add(p.poste)));
+        for(const poste of postes){
+          if(!(cfg.bonsPapier || {})[poste]) continue;
+          let cibles = impsPour(poste); if(!cibles.length){ const c = impCaisse(); cibles = c ? [c] : []; }
+          for(const i of cibles){
+            let buf;
+            if(quoi === 'cuisine') buf = (i.arabe && enImage(i, B.bonCuisineHtml(cfg, d.cmd, lignes, d.envoi, poste, 'ar'))) || B.bonCuisine(cfg, i, d.cmd, lignes, d.envoi, poste);
+            else if(quoi === 'refaire') buf = B.bonRefaire(cfg, i, d.cmd, d.ligne, poste);
+            else buf = B.bonAnnulation(cfg, i, d.cmd, lignes, poste);
+            if(buf) imp.ajouter(i.id, buf, ({ cuisine:'Bon ', refaire:'À refaire ', annulation:'Annulation ', annulationCmd:'Annulation ' })[quoi] + poste + ' n°' + d.cmd.num);
+          }
+        }
+        return;
       }
-      const out = await r.fn(moi, corps, jeton);
-      return envoyerJson(res, 200, out === undefined ? { ok:true } : out);
-    }catch(e){
-      if(e instanceof ErreurMetier) return envoyerJson(res, e.code, { erreur:e.message });
-      console.error(nom, e);
-      return envoyerJson(res, 500, { erreur:'Erreur interne : ' + (e.message || e) });
-    }
+      const i = impCaisse(); if(!i) return;
+      if(quoi === 'ticket' || quoi === 'addition'){
+        const paye = quoi === 'ticket';
+        const langue = d.langue || cfg.ticketLangue || 'fr';
+        const buf = (langue !== 'fr' && enImage(i, B.ticketHtml(cfg, d.cmd, M, paye, langue))) || B.ticket(cfg, i, d.cmd, M, paye);
+        imp.ajouter(i.id, buf, (paye ? 'Ticket n°' : 'Addition n°') + d.cmd.num);
+      }
+      else if(quoi === 'parts'){ for(let k = 1; k <= d.n; k++) imp.ajouter(i.id, B.bonPart(cfg, i, d.cmd, k, d.n, d.montants[k - 1]), 'Part ' + k + '/' + d.n); }
+      else if(quoi === 'z') imp.ajouter(i.id, B.rapportZ(cfg, i, d.R), 'Rapport Z ' + d.R.jour);
+      else if(quoi === 'bonCadeau') imp.ajouter(i.id, B.bonCadeau(cfg, i, d.bon), 'Bon cadeau');
+      else if(quoi === 'tiroir') imp.ajouter(i.id, new Bon(i.largeur).tiroir().buffer(), 'Tiroir');
+    }catch(e){ console.error('Impression', quoi, e); }
   }
-  fichierStatique(req, res, p);
-});
 
-serveur.listen(PORT, '0.0.0.0', ()=>{
-  console.log('');
-  console.log('  ALLO SUSHI - Caisse maison ' + VERSION);
-  console.log('  Données : ' + DONNEES);
-  console.log('  Sur ce PC      : http://localhost:' + PORT);
-  for(const a of adressesIP()) console.log('  Tablettes/tél. : http://' + a + ':' + PORT);
-  console.log('  Laissez cette fenêtre ouverte pendant le service.');
-  console.log('');
-});
-serveur.on('error', e=>{
-  if(e.code === 'EADDRINUSE'){ console.error('Le port ' + PORT + ' est déjà utilisé : la caisse tourne déjà.'); process.exit(2); }   // 2 = ne pas relancer en boucle
-  console.error(e);
-  process.exit(1);
-});
+  M = new Metier(store, { diffuser, imprimer, versSync:(c, id, v)=>sync.ajouter(c, id, v) });
+  M.syncEnLigne();
 
-function arret(){ try{ store.fermer(); }catch(e){} process.exit(0); }
-process.on('SIGINT', arret);
-process.on('SIGTERM', arret);
-setInterval(()=>diffuser('etat', etatSysteme()), 30000);
+  function etatSysteme(){
+    return { version:VERSION, impression:{ file:imp.enAttente(), etat:imp.etat }, sync:Object.assign({}, sync.etat, { actif:!!(M.cfg().sync || {}).actif }), jour:M.jourCourant(),
+      adresses:adressesIP(), port:PORT, appareils:flux.size, ecrans:fluxPublic.size, disque:SYS.placeDisque(DONNEES), windows:process.platform === 'win32', images:!!opts.rasteriser };
+  }
+  /* Écran TV (66) : numéros en préparation et prêts (à emporter, livraison, commandes des clients) */
+  function etatTV(){
+    const j = M.jourCourant();
+    const out = { prep:[], prets:[], resto:(M.cfg().resto || {}).nom, logo:((M.cfg().theme || {}).logo) || '' };
+    for(const c of M.s.liste('cmd')){
+      if(c.jour !== j || c.formation || c.type === 'salle' || c.statut === 'annulee' || c.statut === 'a_valider' || c.sortie) continue;
+      const env = c.lignes.filter(l=>l.statut === 'envoye'); if(!env.length) continue;
+      const pret = env.every(l=>l.parts.every(p=>p.statut === 'pret' || p.statut === 'servi'));
+      (pret ? out.prets : out.prep).push({ num:c.num, nom:c.client && c.client.nom ? c.client.nom.split(' ')[0] : '', pretLe:pret ? Math.max(...env.flatMap(l=>l.parts.map(p=>Date.parse(p.pretLe) || 0))) : null });
+    }
+    out.prets.sort((a, b)=>b.pretLe - a.pretLe);
+    return out;
+  }
+  /* Écran tourné vers le client (16) : ce que le caissier tape, en direct */
+  const ecrans = {};   // poste -> { cmd, merci }
+  function etatEcran(poste){
+    const e = ecrans[poste] || {};
+    const c = e.cmd && M.s.get('cmd', e.cmd);
+    const cfg = M.cfg();
+    return { resto:cfg.resto.nom, logo:(cfg.theme || {}).logo || '', merci:e.merci || null,
+      cmd:c && (c.statut === 'ouverte' || e.merci) ? { num:c.num, type:c.type, table:c.table, total:M.total(c), remise:M.valeurRemise(c), frais:c.type === 'livraison' ? c.fraisLivraison : 0,
+        paye:c.paye, rendu:(c.paiements.slice(-1)[0] || {}).rendu, lignes:c.lignes.filter(l=>l.statut !== 'annule').map(l=>({ nom:l.nom, nom_ar:l.nom_ar, qte:l.qte, prix:l.prix, offert:!!l.offert, opts:(l.opts || []).map(o=>o.n) })) } : null };
+  }
 
-module.exports = { serveur, M, store };
+  /* ---------------- Routes : nom -> { droit (false = public, null = connecté), fn(moi, corps, jeton) } ---------------- */
+  const R = {};
+  const route = (nom, droit, fn)=>{ R[nom] = { droit, fn }; };
+  const ref = { DROITS, ROLES:Object.fromEntries(Object.entries(ROLES).map(([k, v])=>[k, v.nom])), DROITS_ROLES:Object.fromEntries(Object.entries(ROLES).map(([k, v])=>[k, v.droits])),
+    MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS };
+
+  route('ping', false, ()=>({ ok:true, app:'allo-sushi-caisse', version:VERSION, resto:(M.cfg().resto || {}).nom }));
+  route('accueil', false, ()=>({ staff:M.staffPublic(), aucunAdmin:M.aucunAdmin(), resto:(M.cfg().resto || {}).nom, logo:((M.cfg().theme || {}).logo) || '', version:VERSION, reprise:M.reprise }));
+  route('premier-admin', false, (_, b)=>{ const { id } = M.premierAdmin(b.nom, b.pin); return M.connexion(id, b.pin, b.appareil); });
+  route('connexion', false, (_, b)=>M.connexion(b.staff, b.pin, b.appareil));
+  route('deconnexion', null, (moi, b, jeton)=>{ M.deconnexion(jeton); return { ok:true }; });
+  route('moi/pin', null, (moi, b)=>M.changerPin(moi, b));
+  route('init', null, (moi)=>({ moi:M.moiPublic(moi), cfg:M.cfgPublic(), carte:M.carte(), cmds:M.cmdsActives(), staff:M.staffPublic(), etat:etatSysteme(), ref,
+    service:M.etatService(), resas:M.resas({ du:M.jourCourant(), au:M.jourCourant() }), attente:M.attente(), livreurs:M.livreurs(), top:M.topVentes(), tableau:M.tableau(moi) }));
+  route('etat', null, ()=>etatSysteme());
+
+  route('cmd/creer', 'commande', (moi, b)=>M.creerCmd(moi, b));
+  route('cmd/maj', 'commande', (moi, b)=>M.majCmd(moi, b));
+  route('cmd/ajouter', 'commande', (moi, b)=>M.ajouterLignes(moi, b.id, b.items));
+  route('cmd/ligne', 'commande', (moi, b)=>M.majLigne(moi, b.id, b.lid, b));
+  route('cmd/envoyer', 'commande', (moi, b)=>M.envoyer(moi, b.id, b));
+  route('cmd/annuler-ligne', null, (moi, b)=>M.annulerLigne(moi, b));
+  route('cmd/offrir', null, (moi, b)=>M.offrirLigne(moi, b));
+  route('cmd/remise', null, (moi, b)=>M.remise(moi, b));
+  route('cmd/code', 'commande', (moi, b)=>M.appliquerCode(moi, b));
+  route('cmd/points', 'encaisser', (moi, b)=>M.utiliserPoints(moi, b));
+  route('cmd/payer', 'encaisser', (moi, b)=>M.payer(moi, b));
+  route('cmd/annuler-paiement', null, (moi, b)=>M.annulerPaiement(moi, b));
+  route('cmd/annuler', null, (moi, b)=>M.annulerCmd(moi, b));
+  route('cmd/fusionner', 'commande', (moi, b)=>M.fusionner(moi, b));
+  route('cmd/regrouper', 'commande', (moi, b)=>M.regrouper(moi, b));
+  route('cmd/degrouper', 'commande', (moi, b)=>M.degrouper(moi, b));
+  route('cmd/transferer', 'commande', (moi, b)=>M.transferer(moi, b));
+  route('cmd/habitude', 'commande', (moi, b)=>M.enregistrerHabitude(moi, b));
+  route('cmd/depuis-client', 'commande', (moi, b)=>M.ajouterDepuisClient(moi, b));
+  route('cmd/valider-client', 'commande', (moi, b)=>M.validerClient(moi, b));
+  route('cmd/depart', 'livraison', (moi, b)=>M.departLivraison(moi, b));
+  route('cmd/facture', 'encaisser', (moi, b)=>M.emettreFacture(moi, b));
+  route('cmd/get', null, (moi, b)=>M.cmd(b.id));
+  route('cmd/imprimer', null, (moi, b)=>{
+    const c = M.cmd(b.id);
+    if(b.quoi === 'addition'){ imprimer('addition', { cmd:c, langue:b.langue }); if(c.statut === 'ouverte' && !c.additionDemandee){ c.additionDemandee = true; M.sauver(c); } }
+    else if(b.quoi === 'ticket') imprimer('ticket', { cmd:c, langue:b.langue });
+    else if(b.quoi === 'cuisine'){ M.exiger(moi, 'commande'); imprimer('cuisine', { cmd:c, lignes:c.lignes.filter(l=>l.statut === 'envoye'), envoi:c.envois }); }
+    else if(b.quoi === 'parts'){
+      const n = Math.max(2, Math.min(20, Number(b.n) || 2));
+      const reste = M.resteAPayer(c);
+      const base = Math.floor(reste / n), montants = Array.from({ length:n }, (_, i)=>base + (i < reste - base * n ? 1 : 0));
+      imprimer('parts', { cmd:c, n, montants });
+    }
+    return { ok:true };
+  });
+
+  route('tiroir', 'tiroir', (moi, b)=>M.tiroirSansVente(moi, b));
+  route('caisse/sortie', 'encaisser', (moi, b)=>M.sortieCaisse(moi, b));
+  route('service/etat', null, ()=>M.etatService());
+  route('service/ouvrir', 'encaisser', (moi, b)=>M.ouvrirService(moi, b));
+  route('service/materiel', null, async ()=>{
+    const out = [];
+    for(const i of M.cfg().imprimantes || []){ const r = await verifier(i); out.push({ quoi:'Imprimante ' + i.nom, ok:r.ok, err:r.err || '' }); }
+    const s = M.cfg().sync || {};
+    out.push({ quoi:'Internet / Firebase', ok:!s.actif || sync.etat.enLigne !== false, err:!s.actif ? 'Non activé' : sync.etat.err || '', info:true });
+    const d = SYS.placeDisque(DONNEES);
+    if(d) out.push({ quoi:'Place sur le disque', ok:d.libre > 500e6, err:d.libre > 500e6 ? '' : 'Moins de 500 Mo libres' });
+    out.push({ quoi:'Écrans connectés', ok:true, err:'', valeur:flux.size });
+    return out;
+  });
+  route('formation', null, (moi, b)=>M.formation(moi, b));
+  route('tableau', null, (moi)=>M.tableau(moi));
+  route('prevision', 'tableau', (moi, b)=>M.prevision(b.jour));
+
+  route('cuisine/statut', 'cuisine', (moi, b)=>M.statutParts(moi, b));
+  route('cuisine/sortie', 'cuisine', (moi, b)=>M.sortie(moi, b));
+  route('cuisine/presence', 'cuisine', (moi, b)=>M.presenceCuisine(moi, b));
+  route('cuisine/reaffecter', 'cuisine', (moi, b)=>M.reaffecter(moi, b));
+  route('cuisine/refaire', 'cuisine', (moi, b)=>M.refaire(moi, b));
+  route('cuisine/pause', 'cuisine', (moi, b)=>M.pausePoste(moi, b));
+  route('cuisine/appel', 'cuisine', (moi, b)=>M.appelServeur(moi, b));
+  route('carte/epuise', null, (moi, b)=>{ M.epuise(moi, b.id, b.val); return { ok:true }; });
+  route('carte/stock', null, (moi, b)=>{ M.stockArt(moi, b.id, b.stock); return { ok:true }; });
+
+  route('clients/chercher', null, (moi, b)=>M.chercherClients(b.q));
+  route('clients/get', null, (moi, b)=>store.get('clients', String(b.tel || '').replace(/[\s.\-]/g, '')));
+  route('clients/enregistrer', 'commande', (moi, b)=>M.enregistrerClient(moi, b));
+  route('clients/credit', 'encaisser', ()=>store.liste('clients').filter(c=>c.credit && (c.credit.plafond || c.credit.solde)));
+  route('clients/entreprises', 'encaisser', ()=>store.liste('clients').filter(c=>c.entreprise));
+  route('clients/rembourser', 'encaisser', (moi, b)=>M.rembourserCredit(moi, b));
+  route('clients/factures', 'encaisser', (moi, b)=>M.factures(b));
+  route('clients/facture', 'encaisser', (moi, b)=>store.get('factures', String(b.num || '')));
+  route('livreurs/liste', null, ()=>M.livreurs());
+  route('livreurs/enregistrer', 'livraison', (moi, b)=>M.enregistrerLivreur(moi, b));
+  route('resas/liste', null, (moi, b)=>M.resas(b));
+  route('resas/enregistrer', 'reservations', (moi, b)=>M.enregistrerResa(moi, b));
+  route('resas/statut', 'reservations', (moi, b)=>M.statutResa(moi, b));
+  route('attente/liste', null, ()=>M.attente());
+  route('attente/ajouter', 'reservations', (moi, b)=>M.ajouterAttente(moi, b));
+  route('attente/sortir', 'reservations', (moi, b)=>M.sortirAttente(moi, b));
+  route('promos/liste', 'gestion', ()=>M.promos());
+  route('promos/enregistrer', 'gestion', (moi, b)=>M.enregistrerPromo(moi, b));
+  route('bons/liste', 'encaisser', ()=>M.bons());
+  route('bons/vendre', 'encaisser', (moi, b)=>M.vendreBon(moi, b));
+  route('bons/verifier', null, (moi, b)=>M.verifierBon(b.code));
+  route('enligne/arret', 'encaisser', (moi, b)=>M.arretEnLigne(moi, b));
+  route('tablette/activer', 'commande', (moi, b)=>M.activerTablette(moi, b));
+  route('ecran/maj', null, (moi, b)=>{   // l'écran du caissier dit quelle commande montrer au client
+    const poste = String(b.poste || 'caisse').slice(0, 20);
+    ecrans[poste] = { cmd:b.cmd || null, merci:b.merci || null };
+    diffuserPublic('ecran', etatEcran(poste), c=>c.canal === 'ecran' && c.poste === poste);
+    return { ok:true };
+  });
+
+  route('rapport', 'rapport', (moi, b)=>M.rapport(b.jour));
+  route('rapport/imprimer', 'rapport', (moi, b)=>{ imprimer('z', { R:M.rapport(b.jour) }); return { ok:true }; });
+  route('rapport/cloturer', 'rapport', async (moi, b)=>{
+    const R = M.cloturer(moi, b);
+    if(M.cfg().usbAuto){ try{ const l = await SYS.lecteursAmovibles(); if(l[0]) R.usb = await SYS.sauvegarderSur(store, l[0].lettre); }catch(e){ R.usbErr = e.message; } }
+    return R;
+  });
+  route('historique', 'rapport', (moi, b)=>({ jours:M.joursConnus(), cmds:b.jour ? M.historique(b.jour) : [] }));
+  route('actions', 'gestion', (moi, b)=>M.actions(moi, b));
+
+  route('gestion/cfg', 'gestion', (moi, b)=>{ const r = M.enregistrerCfg(moi, b); if(b.usbAuto != null){ M.majCfg(c=>{ c.usbAuto = !!b.usbAuto; }); } return r; });
+  route('gestion/message', 'gestion', (moi, b)=>M.messageDuJour(moi, b));
+  route('gestion/cat', 'gestion', (moi, b)=>b.supprimer ? (M.supprimerCat(moi, b.id), { ok:true }) : M.enregistrerCat(moi, b));
+  route('gestion/art', 'gestion', (moi, b)=>b.supprimer ? (M.supprimerArt(moi, b.id), { ok:true }) : M.enregistrerArt(moi, b));
+  route('gestion/photo', 'gestion', (moi, b)=>M.photoArt(moi, b));
+  route('gestion/salle', 'gestion', (moi, b)=>M.enregistrerSalle(moi, b));
+  route('gestion/qr', 'gestion', (moi, b)=>b.refaire ? M.refaireQR(moi, b) : M.qrTables(moi));
+  route('gestion/staff', 'gestion', (moi, b)=>M.enregistrerStaff(moi, b));
+  route('gestion/staff-liste', 'gestion', ()=>store.liste('staff').map(s=>({ id:s.id, nom:s.nom, role:s.role, actif:s.actif !== false, droits:s.droits || {}, remiseMax:s.remiseMax,
+    langue:s.langue || 'fr', poste:s.poste || '', tel:s.tel || '', formation:!!s.formation, pinProvisoire:!!s.pinProvisoire, vuLe:s.vuLe || null })));
+  route('gestion/test-imprimante', 'gestion', (moi, b)=>{
+    const i = (M.cfg().imprimantes || []).find(x=>x.id === b.id); if(!i) throw new ErreurMetier('Imprimante inconnue (enregistrez d\'abord)');
+    imp.ajouter(i.id, B.test(i), 'Test');
+    if(i.arabe && opts.rasteriser) imp.ajouter(i.id, enImage(i, { html:'<div class="inv">تجربة الطباعة</div><div class="xx">طاولة 5</div><div class="c">Allo Sushi — ' + new Date().toLocaleString('fr-FR') + '</div>', rtl:true }), 'Test arabe');
+    return { ok:true };
+  });
+  route('gestion/verifier-imprimante', 'gestion', (moi, b)=>verifier((M.cfg().imprimantes || []).find(x=>x.id === b.id) || b));
+  route('gestion/imprimantes-windows', 'gestion', ()=>listerImprimantesWindows());
+  route('gestion/annuler-impression', 'gestion', (moi, b)=>{ imp.annuler(b.id); return { ok:true }; });
+  route('gestion/sync-maintenant', 'gestion', ()=>{ sync.tour(); return { ok:true }; });
+  route('gestion/sauvegarde', 'gestion', ()=>store.data);
+  route('gestion/usb', 'gestion', async ()=>{ const l = await SYS.lecteursAmovibles(); for(const d of l) d.sauvegardes = await SYS.sauvegardesSur(d.lettre); return l; });
+  route('gestion/usb-copier', 'gestion', async (moi, b)=>{ const r = await SYS.sauvegarderSur(store, b.lettre); M.action(moi, 'Sauvegarde sur clé USB ' + b.lettre); return r; });
+  route('gestion/restaurer', 'gestion', async (moi, b)=>{
+    if(moi.role !== 'admin') throw new ErreurMetier('Seul le gérant peut restaurer', 403);
+    M.verifierPin(moi.id, b.pin);
+    const f = path.join(String(b.dossier || ''), 'etat.json');
+    if(!/AlloSushi-sauvegardes/.test(f)) throw new ErreurMetier('Dossier de sauvegarde inconnu');
+    const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+    store.remplacer(data);
+    const ph = path.join(String(b.dossier), 'photos'); if(fs.existsSync(ph)) SYS.copierDossier(ph, path.join(DONNEES, 'photos'));
+    M.initialiser();
+    M.action(moi, 'Données restaurées depuis ' + b.dossier);
+    diffuser('recharger', {});
+    return { ok:true };
+  });
+
+  /* Côté client (tablette à table, QR) : sans compte employé */
+  route('client/menu', false, ()=>M.menuClient());
+  route('client/commander', false, (_, b)=>M.commandeClient(b));
+  route('client/suivi', false, (_, b)=>M.suiviClient(b));
+  route('client/appel', false, (_, b)=>M.appelClient(b));
+  route('client/avis', false, (_, b)=>M.avisClient(b));
+  route('client/sortir', false, (_, b)=>M.sortirTablette(b));
+  route('tv', false, ()=>etatTV());
+  route('ecran', false, (_, b)=>etatEcran(String(b.poste || 'caisse')));
+
+  function envoyerJson(res, code, obj){
+    res.writeHead(code, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store' });
+    res.end(JSON.stringify(obj));
+  }
+  function lireCorps(req){
+    return new Promise((ok, ko)=>{
+      let t = ''; req.setEncoding('utf8');
+      req.on('data', d=>{ t += d; if(t.length > 4e6){ ko(new ErreurMetier('Requête trop grosse')); req.destroy(); } });
+      req.on('end', ()=>{ try{ ok(t ? JSON.parse(t) : {}); }catch(e){ ko(new ErreurMetier('Requête illisible')); } });
+      req.on('error', ko);
+    });
+  }
+  function fichier(res, f, cache){
+    fs.readFile(f, (e, data)=>{
+      if(e){ res.writeHead(404); return res.end('Introuvable'); }
+      res.writeHead(200, { 'Content-Type':TYPES_MIME[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Cache-Control':cache || 'no-cache' });
+      res.end(data);
+    });
+  }
+  function statique(req, res, p){
+    if(p.startsWith('/photos/')){
+      const f = path.join(DONNEES, 'photos', path.basename(decodeURIComponent(p)));
+      return fichier(res, f, 'max-age=86400');
+    }
+    if(/^\/t\/[\w]+$/.test(p)) return fichier(res, path.join(PUBLIC, 'client.html'));   // QR de la table
+    if(p === '/tv') return fichier(res, path.join(PUBLIC, 'tv.html'));
+    if(p === '/ecran') return fichier(res, path.join(PUBLIC, 'ecran.html'));
+    let f = path.normalize(path.join(PUBLIC, decodeURIComponent(p)));
+    if(!f.startsWith(PUBLIC)){ res.writeHead(403); return res.end(); }
+    if(p === '/' || !path.extname(f)) f = path.join(PUBLIC, 'index.html');
+    fichier(res, f);
+  }
+
+  const serveur = http.createServer(async (req, res)=>{
+    const u = new URL(req.url, 'http://x');
+    const p = u.pathname;
+    res.setHeader('Access-Control-Allow-Origin', '*');   // l'appli Android cherche la caisse depuis sa propre page
+    if(req.method === 'OPTIONS'){ res.setHeader('Access-Control-Allow-Headers', 'content-type, x-jeton'); res.writeHead(204); return res.end(); }
+    if(p === '/api/flux'){
+      const moi = M.parJeton(u.searchParams.get('jeton'));
+      if(!moi){ res.writeHead(401); return res.end(); }
+      res.writeHead(200, { 'Content-Type':'text/event-stream', 'Cache-Control':'no-store', Connection:'keep-alive', 'X-Accel-Buffering':'no' });
+      res.write('retry: 2000\n\n');
+      const c = { res, moi:moi.id };
+      flux.add(c);
+      const ka = setInterval(()=>{ try{ res.write(': ka\n\n'); }catch(e){} }, 15000);
+      req.on('close', ()=>{ clearInterval(ka); flux.delete(c); });
+      return;
+    }
+    if(p === '/api/flux-public'){
+      res.writeHead(200, { 'Content-Type':'text/event-stream', 'Cache-Control':'no-store', Connection:'keep-alive', 'X-Accel-Buffering':'no' });
+      res.write('retry: 2000\n\n');
+      const c = { res, canal:u.searchParams.get('canal') || 'tv', poste:u.searchParams.get('poste') || 'caisse' };
+      fluxPublic.add(c);
+      res.write('event: ' + (c.canal === 'ecran' ? 'ecran' : 'tv') + '\ndata: ' + JSON.stringify(c.canal === 'ecran' ? etatEcran(c.poste) : etatTV()) + '\n\n');
+      const ka = setInterval(()=>{ try{ res.write(': ka\n\n'); }catch(e){} }, 15000);
+      req.on('close', ()=>{ clearInterval(ka); fluxPublic.delete(c); });
+      return;
+    }
+    if(p.startsWith('/api/')){
+      const r = R[p.slice(5)];
+      if(!r) return envoyerJson(res, 404, { erreur:'Action inconnue' });
+      try{
+        const corps = req.method === 'POST' ? await lireCorps(req) : Object.fromEntries(u.searchParams);
+        const jeton = req.headers['x-jeton'] || '';
+        let moi = null;
+        if(r.droit !== false){
+          moi = M.parJeton(jeton);
+          if(!moi) return envoyerJson(res, 401, { erreur:'Session expirée : reconnectez-vous' });
+          if(r.droit) M.exiger(moi, r.droit);
+        }
+        const out = await r.fn(moi, corps, jeton);
+        return envoyerJson(res, 200, out === undefined ? { ok:true } : out);
+      }catch(e){
+        if(e instanceof ErreurMetier) return envoyerJson(res, e.code, { erreur:e.message });
+        console.error(p, e);
+        return envoyerJson(res, 500, { erreur:'Erreur interne : ' + (e.message || e) });
+      }
+    }
+    statique(req, res, p);
+  });
+
+  const minuteurs = [
+    setInterval(()=>diffuser('etat', etatSysteme()), 30000),
+    setInterval(()=>{ try{ M.tic(); }catch(e){ console.error('tic', e.message); } }, 30000),
+    // résumé en direct pour le téléphone du gérant (31) : toutes les 5 minutes s'il a changé
+    setInterval(()=>{
+      try{
+        const R = M.rapport();
+        const v = { jour:R.jour, ca:R.ca, nb:R.nbCmd, ticketMoyen:R.ticketMoyen, ouvertes:R.ouvertes.length, remises:R.totRemises, annulations:R.totAnnul, offerts:R.totOfferts, objectif:R.objectif };
+        const k = JSON.stringify(v);
+        if(k !== minuteurs.dernierDirect){ minuteurs.dernierDirect = k; sync.ajouter('pos_meta', 'direct', Object.assign(v, { maj:new Date().toISOString() })); }
+      }catch(e){}
+    }, 300000)
+  ];
+
+  const pret = new Promise((ok, ko)=>{
+    serveur.once('error', ko);
+    serveur.listen(PORT, '0.0.0.0', ()=>{ serveur.off('error', ko); ok(); });
+  });
+  function arreter(){ minuteurs.forEach(clearInterval); try{ serveur.close(); }catch(e){} try{ store.fermer(); }catch(e){} }
+  return { serveur, M, store, pret, arreter, port:PORT, donnees:DONNEES, adresses:adressesIP, version:VERSION, etat:etatSysteme };
+}
+
+module.exports = { demarrer, VERSION, adressesIP };
+
+if(require.main === module){
+  const app = demarrer();
+  app.pret.then(()=>{
+    console.log('');
+    console.log('  ALLO SUSHI - Caisse ' + VERSION);
+    console.log('  Données : ' + app.donnees);
+    console.log('  Sur ce PC      : http://localhost:' + app.port);
+    for(const a of adressesIP()) console.log('  Tablettes/tél. : http://' + a + ':' + app.port);
+    console.log('  Laissez cette fenêtre ouverte pendant le service.');
+    console.log('');
+  }).catch(e=>{
+    if(e.code === 'EADDRINUSE'){ console.error('Le port ' + app.port + ' est déjà utilisé : la caisse tourne déjà.'); process.exit(2); }
+    console.error(e); process.exit(1);
+  });
+  const fin = ()=>{ app.arreter(); process.exit(0); };
+  process.on('SIGINT', fin);
+  process.on('SIGTERM', fin);
+}

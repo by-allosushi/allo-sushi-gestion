@@ -54,6 +54,16 @@ class Bon {
   avance(n){ return this.raw([ESC, 0x64, n || 3]); }
   couper(){ return this.raw([GS, 0x56, 0x42, 0x00]); }   // avance et coupe
   tiroir(){ return this.raw([ESC, 0x70, 0, 25, 250]); }   // impulsion tiroir-caisse (broche 2)
+  /* Image noir et blanc (1 bit par point, lignes de ceil(w/8) octets) : GS v 0, par bandes de 256 lignes */
+  image(bits, w, h){
+    const lb = Math.ceil(w / 8);
+    for(let y = 0; y < h; y += 256){
+      const hh = Math.min(256, h - y);
+      this.raw([GS, 0x76, 0x30, 0, lb & 0xff, lb >> 8, hh & 0xff, hh >> 8]);
+      this.parts.push(bits.subarray(y * lb, (y + hh) * lb));
+    }
+    return this;
+  }
   buffer(){ return Buffer.concat(this.parts); }
 }
 
@@ -107,6 +117,22 @@ function listerImprimantesWindows(){
   });
 }
 
+/* Vérifie qu'une imprimante répond (réseau : connexion au port 9100 ; Windows : présente dans la liste) */
+function verifier(imp){
+  return new Promise((ok)=>{
+    if(!imp) return ok({ ok:false, err:'Non réglée' });
+    if(imp.type === 'windows'){
+      return listerImprimantesWindows().then(l=>ok(l.includes(imp.nomWindows) ? { ok:true } : { ok:false, err:process.platform === 'win32' ? 'Introuvable dans Windows' : 'Seulement sous Windows' }));
+    }
+    if(!imp.ip) return ok({ ok:false, err:'Adresse manquante' });
+    const s = net.createConnection({ host:imp.ip, port:imp.port || 9100 });
+    const fin = (r)=>{ try{ s.destroy(); }catch(e){} ok(r); };
+    s.setTimeout(2500, ()=>fin({ ok:false, err:'Ne répond pas' }));
+    s.on('connect', ()=>fin({ ok:true }));
+    s.on('error', (e)=>fin({ ok:false, err:e.code === 'ECONNREFUSED' ? 'Refusée' : 'Injoignable' }));
+  });
+}
+
 class FileImpression {
   constructor(opts){
     this.getImprimante = opts.getImprimante;   // (id) → { ip, port } ou null
@@ -132,11 +158,14 @@ class FileImpression {
         const imp = this.getImprimante(job.imp);
         if(!imp || (imp.type === 'windows' ? !imp.nomWindows : !imp.ip)){ job.err = 'Imprimante non réglée'; bloquees.add(job.imp); continue; }
         try{
+          if(job.buf && typeof job.buf.then === 'function') job.buf = await job.buf;   // bon rendu en image (arabe)
+          if(!job.buf){ this.file.splice(this.file.indexOf(job), 1); continue; }
           if(imp.type === 'windows') await envoyerWindows(imp.nomWindows, job.buf);
           else await envoyer(imp.ip, imp.port, job.buf);
           this.file.splice(this.file.indexOf(job), 1);
           this.etat[job.imp] = { ok:true, err:'', le:new Date().toISOString() };
         }catch(e){
+          if(job.buf && typeof job.buf.then === 'function') job.buf = null;
           job.essais++; job.err = e.message || String(e);
           this.etat[job.imp] = { ok:false, err:job.err, le:new Date().toISOString() };
           bloquees.add(job.imp);
@@ -148,4 +177,4 @@ class FileImpression {
   annuler(id){ const i = this.file.findIndex(j=>j.id === id); if(i >= 0) this.file.splice(i, 1); this.onChange(); }
 }
 
-module.exports = { couperTexte:couper, Bon, FileImpression, encoder, envoyer, couper, listerImprimantesWindows };
+module.exports = { couperTexte:couper, Bon, FileImpression, encoder, envoyer, couper, listerImprimantesWindows, verifier };

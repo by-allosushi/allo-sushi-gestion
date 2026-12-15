@@ -83,6 +83,14 @@ class Stockage {
     while(vieux.length > 30) fs.unlinkSync(path.join(dir, vieux.shift()));
   }
 
+  /* Restauration d'une sauvegarde : l'état actuel est gardé à côté avant d'être remplacé */
+  remplacer(data){
+    if(!data || typeof data !== 'object' || !data.cfg) throw new Error('Sauvegarde illisible');
+    const d = new Date().toISOString().replace(/[:.]/g, '-');
+    fs.writeFileSync(path.join(this.dossier, 'avant-restauration-' + d + '.json'), JSON.stringify(this.data));
+    this.data = data;
+    this.compacter();
+  }
   fermer(){ try{ this.compacter(); fs.closeSync(this.fd); }catch(e){} }
 }
 
