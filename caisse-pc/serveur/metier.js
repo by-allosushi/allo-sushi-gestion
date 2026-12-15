@@ -219,7 +219,7 @@ class Metier {
     if(x.nbTables != null) c.nbTables = Math.min(200, Math.max(0, entier(x.nbTables)));
     if(x.tablesNoms) c.tablesNoms = x.tablesNoms;
     if(x.postes) c.postes = x.postes.map(p=>({ id:txt(p.id, 20), nom:txt(p.nom, 30), nom_ar:txt(p.nom_ar, 30), delai:Math.max(1, entier(p.delai) || 10) })).filter(p=>p.id);
-    if(x.imprimantes) c.imprimantes = x.imprimantes.map(p=>({ id:txt(p.id, 20) || 'i-' + rid(3), nom:txt(p.nom, 30), ip:txt(p.ip, 40), port:entier(p.port) || 9100,
+    if(x.imprimantes) c.imprimantes = x.imprimantes.map(p=>({ id:txt(p.id, 20) || 'i-' + rid(3), nom:txt(p.nom, 30), type:p.type === 'windows' ? 'windows' : 'reseau', nomWindows:txt(p.nomWindows, 120), ip:txt(p.ip, 40), port:entier(p.port) || 9100,
       largeur:[32, 42, 48].includes(entier(p.largeur)) ? entier(p.largeur) : 48, roles:(p.roles || []).map(r=>txt(r, 20)) }));
     if(x.bonsPapier) c.bonsPapier = x.bonsPapier;
     for(const k of ['fraisLivraison', 'remiseMax', 'coupureHeure', 'quotaPersonnel']) if(x[k] != null) c[k] = Math.max(0, entier(x[k]));

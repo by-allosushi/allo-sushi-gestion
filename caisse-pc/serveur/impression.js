@@ -74,6 +74,31 @@ function envoyer(ip, port, buf, delai){
   });
 }
 
+/* Imprimante Windows (USB) : envoi RAW par le pilote Windows (imprimer-windows.ps1) */
+function envoyerWindows(nom, buf){
+  const { execFile } = require('child_process');
+  const fs = require('fs'), os = require('os'), path = require('path');
+  return new Promise((ok, ko)=>{
+    if(process.platform !== 'win32') return ko(new Error('Imprimante Windows : seulement sur le PC Windows'));
+    const f = path.join(os.tmpdir(), 'allo-bon-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6) + '.bin');
+    fs.writeFileSync(f, buf);
+    execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'imprimer-windows.ps1'), '-Imprimante', nom, '-Fichier', f],
+      { timeout:20000, windowsHide:true }, (e, out, errTxt)=>{
+        try{ fs.unlinkSync(f); }catch(x){}
+        if(e) return ko(new Error(String(errTxt || e.message).trim().split('\n')[0] || 'Impression Windows impossible'));
+        ok();
+      });
+  });
+}
+function listerImprimantesWindows(){
+  const { execFile } = require('child_process');
+  return new Promise((ok)=>{
+    if(process.platform !== 'win32') return ok([]);
+    execFile('powershell.exe', ['-NoProfile', '-Command', 'Get-Printer | Select-Object -ExpandProperty Name'], { timeout:15000, windowsHide:true },
+      (e, out)=>ok(e ? [] : String(out).split(/\r?\n/).map(x=>x.trim()).filter(Boolean)));
+  });
+}
+
 class FileImpression {
   constructor(opts){
     this.getImprimante = opts.getImprimante;   // (id) → { ip, port } ou null
@@ -97,9 +122,10 @@ class FileImpression {
       for(const job of this.file.slice()){
         if(bloquees.has(job.imp)) continue;          // garder l'ordre des bons sur une même imprimante
         const imp = this.getImprimante(job.imp);
-        if(!imp || !imp.ip){ job.err = 'Imprimante non réglée'; bloquees.add(job.imp); continue; }
+        if(!imp || (imp.type === 'windows' ? !imp.nomWindows : !imp.ip)){ job.err = 'Imprimante non réglée'; bloquees.add(job.imp); continue; }
         try{
-          await envoyer(imp.ip, imp.port, job.buf);
+          if(imp.type === 'windows') await envoyerWindows(imp.nomWindows, job.buf);
+          else await envoyer(imp.ip, imp.port, job.buf);
           this.file.splice(this.file.indexOf(job), 1);
           this.etat[job.imp] = { ok:true, err:'', le:new Date().toISOString() };
         }catch(e){
@@ -114,4 +140,4 @@ class FileImpression {
   annuler(id){ const i = this.file.findIndex(j=>j.id === id); if(i >= 0) this.file.splice(i, 1); this.onChange(); }
 }
 
-module.exports = { Bon, FileImpression, encoder, envoyer, couper };
+module.exports = { Bon, FileImpression, encoder, envoyer, couper, listerImprimantesWindows };

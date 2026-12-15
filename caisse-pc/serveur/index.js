@@ -13,7 +13,7 @@ const { FileImpression } = require('./impression');
 const B = require('./bons');
 const { Synchro } = require('./synchro');
 
-const VERSION = '2026.12.14-1';
+const VERSION = '2026.12.15-1';
 const PORT = Number(process.env.CAISSE_PORT || 8080);
 const DONNEES = process.env.CAISSE_DONNEES || path.join(__dirname, '..', 'donnees');
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -164,6 +164,7 @@ route('gestion/test-imprimante', 'gestion', (moi, b)=>{
   const i = (M.cfg().imprimantes || []).find(x=>x.id === b.id); if(!i) throw new ErreurMetier('Imprimante inconnue (enregistrez d\'abord)');
   imp.ajouter(i.id, B.test(i), 'Test'); return { ok:true };
 });
+route('gestion/imprimantes-windows', 'gestion', ()=>require('./impression').listerImprimantesWindows());
 route('gestion/annuler-impression', 'gestion', (moi, b)=>{ imp.annuler(b.id); return { ok:true }; });
 route('gestion/sync-maintenant', 'gestion', ()=>{ sync.tour(); return { ok:true }; });
 route('gestion/sauvegarde', 'gestion', ()=>store.data);
