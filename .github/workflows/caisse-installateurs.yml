@@ -2,7 +2,6 @@ name: Caisse - installateurs (Windows + Android)
 
 # Fabrique les fichiers à installer de la caisse :
 #   - Allo-Sushi-Caisse-Setup-<version>-x64.exe  (Windows 10/11 64 bits, le cas de presque tous les PC)
-#   - Allo-Sushi-Caisse-Setup-<version>-ia32.exe (vieux Windows 32 bits)
 #   - Allo-Sushi-Caisse-<version>.apk            (tablettes et téléphones Android)
 # et les met dans une « Release » GitHub, à télécharger.
 on:
@@ -24,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with: { node-version: 24 }
       - name: Tests de la caisse
         working-directory: caisse-pc
         run: npm test
@@ -37,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with: { node-version: 24 }
       - name: Préparer
         working-directory: caisse-pc/bureau
         shell: bash
@@ -66,7 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with: { node-version: 24 }
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - name: Préparer
@@ -111,7 +110,7 @@ jobs:
           cat > notes.md <<NOTES
           **Caisse Allo Sushi $V** — construite le $(date -u +'%d/%m/%Y à %H:%M') (heure UTC), version ${GITHUB_SHA::7}.
 
-          **PC Windows** : télécharger \`Allo-Sushi-Caisse-Setup-$V-x64.exe\` (ou \`-ia32\` pour un très vieux PC 32 bits), l'ouvrir et suivre les étapes.
+          **PC Windows** : télécharger \`Allo-Sushi-Caisse-Setup-$V-x64.exe\`, l'ouvrir et suivre les étapes.
           Si Windows affiche « Windows a protégé votre ordinateur » : cliquer sur « Informations complémentaires » puis « Exécuter quand même ».
           Au premier lancement : choisir **Caisse principale** (le PC de la caisse) ou **Poste secondaire** (un autre PC).
 

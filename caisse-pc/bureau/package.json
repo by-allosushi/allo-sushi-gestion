@@ -8,8 +8,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "setup": "electron-builder --win --x64 --publish never",
-    "setup32": "electron-builder --win --ia32 --publish never"
+    "setup": "electron-builder --win --x64 --publish never"
   },
   "devDependencies": {
     "electron": "45.7.0",

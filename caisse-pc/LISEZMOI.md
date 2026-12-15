@@ -10,8 +10,7 @@ Les fichiers à installer sont dans les **Releases** du dépôt GitHub (fabriqu�
 
 | Appareil | Fichier |
 |---|---|
-| PC Windows 10/11 (presque tous) | `Allo-Sushi-Caisse-Setup-<version>-x64.exe` |
-| Vieux PC Windows 32 bits | `Allo-Sushi-Caisse-Setup-<version>-ia32.exe` |
+| PC Windows 10/11 (64 bits) | `Allo-Sushi-Caisse-Setup-<version>-x64.exe` |
 | Tablette / téléphone Android | `Allo-Sushi-Caisse-<version>.apk` |
 
 **PC** : ouvrir le Setup, suivre les étapes. Si Windows affiche « Windows a protégé votre ordinateur » : « Informations complémentaires » › « Exécuter quand même ».
