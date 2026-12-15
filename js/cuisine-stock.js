@@ -1265,11 +1265,15 @@ const ss_svcChip = ()=>{ const S = ss_svcCur(); return S && ['aide', 'wok', 'sus
 /* ---------- Service : saisies rangées en ☀️ matin / 🌙 soir ----------
    chaque saisie garde le service du cuisinier (ev.svc) ; anciennes saisies sans service : rangées par rapport à l'heure de la Fin du matin */
 function ss_svcCut(P){ const X = ss_finSheets(P); if(X.mA) return Date.parse(X.mA.o.at || ss_finT1(X.mA.o)); if(X.has && X.lS === 'm') return Date.parse(ss_finT1(X.fo)); return NaN; }
-function ss_evSvc(e, cut){ if(e.svc === 'm' || e.svc === 's') return e.svc; const t = Date.parse(e.lat || e.at || ''); return isNaN(cut) || isNaN(t) ? '' : t > cut ? 's' : 'm'; }
+function ss_evSvc(e, cut, P){   // service d'une saisie : celui choisi par le cuisinier ; ancienne saisie : celle du cuisinier qui a fait la Fin du matin = matin, sinon selon l'heure
+  if(e.svc === 'm' || e.svc === 's') return e.svc;
+  if(P && e.by){ const X = ss_finSheets(P), mBy = X.mA ? String(X.mA.o.by || '') : '', sBy = X.has && X.lS === 's' ? String(X.fo.by || '') : ''; if(mBy && mBy !== 'admin' && String(e.by) === mBy && String(e.by) !== sBy) return 'm'; }
+  const t = Date.parse(e.lat || e.at || ''); return isNaN(cut) || isNaN(t) ? '' : t > cut ? 's' : 'm';
+}
 function ss_svcSplit(P, list, card, sumF, unit){   // list : du plus récent au plus ancien
   if(!list.length) return '';
   const cut = ss_svcCut(P), g = { s:[], m:[], '':[] }, tm = (e)=>Date.parse(e.lat || e.at || '');
-  list.forEach(e=>{ g[ss_evSvc(e, cut)].push(e); });
+  list.forEach(e=>{ g[ss_evSvc(e, cut, P)].push(e); });
   if(!g.s.length && !g.m.length) return list.map(card).join('');
   if(g[''].length){ const ts = g.s.map(tm).filter(x=>!isNaN(x)), t0 = ts.length ? Math.min.apply(null, ts) : Infinity; g[''].forEach(e=>{ (tm(e) >= t0 ? g.s : g.m).push(e); }); const srt = (a, b)=>(tm(b) || 0) - (tm(a) || 0); g.s.sort(srt); g.m.sort(srt); }
   const hd = (S, L)=>{ const nm = [...new Set(L.map(e=>e.byN).filter(Boolean))].join(', '), tot = sumF ? L.reduce((a, e)=>a + (Number(sumF(e)) || 0), 0) : null, k = 'sv' + P + S + (L[0] ? L[0].t : ''), op = (SS.det || {})[k];
@@ -1283,7 +1287,7 @@ function ss_evDet(L, sumF, unit){
   return `<div class="ss-card" style="padding:8px 12px;margin:-2px 0 10px">${L.slice().sort((a, b)=>String(a.at || '').localeCompare(String(b.at || ''))).map(e=>{ const hs = ss_hList(e.h); return `<div style="padding:6px 0;border-top:1px solid var(--ss-ln2);font-size:13px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(ss_hm(e.at))} · <b>${esc(e.byN || '?')}</b>${e.no ? ' · ' + esc(e.no) : ''}</span><span style="font-weight:600">${sumF ? esc(ss_fg(Number(sumF(e)) || 0, unit)) : ''}</span></div>${hs.length ? `<div class="ss-note" style="margin:2px 0 0">${hs.join('<br>')}</div>` : ''}</div>`; }).join('')}</div>`;
 }
 function ss_evMove(id, S){   // admin : ranger une saisie dans l'autre service (suivi gardé dans h)
-  if(!ss_isAdm()) return; const D = SS.date, e = (ss_doc(D).ev || {})[id]; if(!e) return; const cut = ss_svcCut(e.p || ''), old = ss_evSvc(e, cut) || '';
+  if(!ss_isAdm()) return; const D = SS.date, e = (ss_doc(D).ev || {})[id]; if(!e) return; const P = e.p || (/^(cr|av|nt|d1)$/.test(e.t) ? 'Sushi' : 'Wok'), old = ss_evSvc(e, ss_svcCut(P), P) || '';
   ck_write('ss_' + D, { ssdate:D, ev:{ [id]:{ svc:S, h:{ [Date.now()]:{ k:'svc', o:old, n:S, w:'Admin', a:ck_nowIso() } } } } }); SS.dirty = true; ss_render();
 }
 const ss_evMoveBar = (e, S)=>ss_isAdm() ? `<div class="ss-note" style="margin:-6px 4px 12px;display:flex;justify-content:space-between;align-items:center">Rangé dans le service du ${ss_svcN(S)}<button class="ss-bt" style="height:28px;font-size:12px" onclick="ss_evMove(${ck_a(e.id)},'${S === 'm' ? 's' : 'm'}')">${ss_svcI(S === 'm' ? 's' : 'm')} Passer au ${S === 'm' ? 'soir' : 'matin'}</button></div>` : '';
@@ -1719,9 +1723,9 @@ const SS_REL = {   // [titre, adaptateur(R) → { o:veille, s:sorties, p:pertes,
     ['salF', 'Saumon filets', R=>({ o:R.sal.openF, s:R.sal.NF, p:R.sal.perteF, th:R.sal.thF, de:R.sal.declF }), 'g', 'Reçu', 'Nettoyé'],
     ['salN', 'Saumon nettoyé', R=>({ o:R.sal.openN, s:R.sal.spQ + R.sal.soldS, p:R.sal.perteN, th:R.sal.thN, de:R.sal.declN }), 'g', 'Nettoyé', 'Vendu']] };
 function ss_ecAt(P, snap){
-  const D = SS.date, doc = JSON.parse(JSON.stringify(ss_doc(D))), cut = Date.parse(snap.at), prev = ss_doc(ck_addDays(D, -1));
+  const D = SS.date, doc = JSON.parse(JSON.stringify(ss_doc(D))), cut = Date.parse(snap.at), prev = ss_doc(ck_addDays(D, -1)), sm = (snap.svc || ss_svcGuess(D, snap.at || '')) === 'm';
   doc.fin = Object.assign({}, doc.fin || {}, { [P]:{ f:snap.f, by:snap.by, byN:snap.byN } });
-  Object.keys(doc.ev || {}).forEach(id=>{ const e = doc.ev[id], t = Date.parse((e && (e.lat || e.at)) || ''), sv = e && snap.svc === 'm' && (e.svc === 'm' || e.svc === 's') ? e.svc : ''; if(sv ? sv === 's' : !isNaN(t) && t > cut) delete doc.ev[id]; });
+  Object.keys(doc.ev || {}).forEach(id=>{ const e = doc.ev[id], t = Date.parse((e && (e.lat || e.at)) || ''), sv = e && sm ? ss_evSvc(e, cut, P) : ''; if(sv ? sv === 's' : !isNaN(t) && t > cut) delete doc.ev[id]; });
   const rp = SS.rp ? Object.assign({}, SS.rp, { tickets:(SS.rp.tickets || []).filter(tk=>{ const t = stk_tkMs(D, tk); return isNaN(t) || t <= cut; }) }) : SS.rp;
   const buy = (SS.buy || []).filter(m=>ss_mgT(m.date, m.heure, '23:59') <= cut), res = JSON.parse(JSON.stringify(ss_resNow()));
   Object.keys(res.ev || {}).forEach(id=>{ const e = res.ev[id], t = Date.parse((e && (e.vat || e.at)) || ''); if(!isNaN(t) && t > cut) delete res.ev[id]; });
@@ -1766,7 +1770,8 @@ function ss_relGrid(id, label){
   const obt = (c)=>{
     if(!cr) return fm(c.i);
     const lo = c.k < 0 ? -Infinity : (ats[c.k - 1] === undefined ? -Infinity : ats[c.k - 1]), hi = c.k < 0 ? Infinity : (ats[c.k] === undefined ? Infinity : ats[c.k]), hd = c.k < 0 ? { n:'Total', t:'journée' } : pc.heads[c.k] || { n:'?', t:'' };
-    const ls = lots.filter(l=>c.k < 0 || (typeof l.t === 'number' && !isNaN(l.t) && l.t > lo && l.t <= hi));
+    const evN = {}; ss_evs(ss_doc(SS.date)).forEach(e=>{ if(e.no) evN[e.no] = e; }); const two = ats.length === 1 && ss_finSheets(P).mA, cutS = ss_svcCut(P);
+    const ls = lots.filter(l=>{ if(c.k < 0) return true; const e = evN[l.id]; if(two && e){ const sv = ss_evSvc(e, cutS, P); if(sv) return sv === (c.k === 0 ? 'm' : 's'); } return typeof l.t === 'number' && !isNaN(l.t) && l.t > lo && l.t <= hi; });
     SS.lbInfo['c' + c.k] = { t:'Lots · ' + (c.k < 0 ? 'Total journée' : hd.n + (hd.t ? ' ' + hd.t : '')), q:c.i, ls };
     return `<span data-lb="c${c.k}" onclick="ss_lotBub('c${c.k}')" style="border-bottom:1px dotted var(--ss-mu);cursor:pointer">${fm(c.i)}</span>`;
   };
