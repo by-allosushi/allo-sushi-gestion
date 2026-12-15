@@ -1,0 +1,14 @@
+{
+  "name": "allo-sushi-caisse-android",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Allo Sushi Caisse pour tablettes et téléphones Android (trouve la caisse sur le Wi-Fi et l'ouvre en plein écran)",
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "9.2.0"
+  }
+}

@@ -411,6 +411,8 @@ class Metier {
       if(cl.allergie) v.allergie = cl.allergie;
       if(cl.notes) v.notes = cl.notes;
       if(cl.entreprise) v.entreprise = cl.entreprise.nom || '';
+      const d = new Date();
+      if(cl.naissance && cl.naissance === String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')) v.anniv = true;   // 🎂 c'est son anniversaire aujourd'hui
     }
     return v;
   }

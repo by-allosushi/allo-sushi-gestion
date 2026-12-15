@@ -217,7 +217,7 @@ const echap = (s)=>String(s == null ? '' : s).replace(/[&<>"]/g, c=>({ '&':'&amp
 const CSS_PAPIER = 'body{margin:0;background:#fff;color:#000;font:600 22px/1.25 "Segoe UI",Tahoma,Arial,sans-serif;width:WIDTHpx}' +
   '.c{text-align:center}.inv{background:#000;color:#fff;text-align:center;font-weight:900;padding:6px 0;font-size:34px}' +
   '.xx{font-size:64px;font-weight:900;text-align:center;line-height:1.05}.lr{display:flex;justify-content:space-between;gap:10px}' +
-  '.eq{border-top:5px double #000;margin:8px 0}.tr{border-top:2px dashed #000;margin:6px 0}.l{display:flex;gap:10px;align-items:flex-start;font-size:32px;font-weight:800;margin:6px 0}' +
+  '.eq{border-top:5px double #000;margin:8px 0}.tr{border-top:2px dashed #000;margin:6px 0}.l{display:flex;gap:10px;align-items:flex-start;font-size:32px;font-weight:800;margin:6px 0}.l>span:not(.q),.n{unicode-bidi:plaintext}' +
   '.q{background:#000;color:#fff;min-width:52px;text-align:center;border-radius:4px}.s{margin-inline-start:64px;font-size:24px}.al{border:4px solid #000;text-align:center;font-weight:900;padding:6px;font-size:28px}' +
   '.big{font-size:34px;font-weight:900}.ar{direction:rtl;font-family:Tahoma,"Segoe UI",Arial,sans-serif}';
 function pageHtml(corps, largeurPx, rtl){ return '<!DOCTYPE html><html' + (rtl ? ' dir="rtl"' : '') + '><head><meta charset="utf-8"><style>' + CSS_PAPIER.replace('WIDTH', largeurPx) + '</style></head><body>' + corps + '</body></html>'; }

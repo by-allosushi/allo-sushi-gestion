@@ -2,7 +2,8 @@
 /* Traductions de l'application du personnel (arabe, anglais). La langue est fixée par le gérant dans la fiche de chaque employé.
    Clé = texte français. Ce qui manque reste en français. Mis à jour avec : node outils/i18n-cles.js (liste des textes à traduire). */
 window.I18N = {
-  ar:{"ALLERGIE":"حساسية",
+  ar:{"Changer de caisse":"تغيير الصندوق",
+    "ALLERGIE":"حساسية",
     "Accord":"موافقة",
     "Accord d'un responsable":"موافقة مسؤول",
     "Accord refusé":"تم رفض الموافقة",
@@ -826,7 +827,8 @@ window.I18N = {
     "Œuf":"بيض",
     "⭐ En haut de la liste":"⭐ في أعلى القائمة",
     "1 point tous les … DA":"نقطة كل … دج"},
-  en:{"ALLERGIE":"ALLERGY",
+  en:{"Changer de caisse":"Change till",
+    "ALLERGIE":"ALLERGY",
     "Accord":"Approval",
     "Accord d'un responsable":"Manager approval",
     "Accord refusé":"Approval refused",

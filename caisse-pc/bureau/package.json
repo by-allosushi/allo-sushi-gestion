@@ -1,0 +1,52 @@
+{
+  "name": "allo-sushi-caisse",
+  "productName": "Allo Sushi Caisse",
+  "version": "2.0.0",
+  "description": "Caisse Allo Sushi (programme Windows)",
+  "author": "Allo Sushi",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "setup": "electron-builder --win --x64 --publish never",
+    "setup32": "electron-builder --win --ia32 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "dz.allosushi.caisse",
+    "productName": "Allo Sushi Caisse",
+    "copyright": "Allo Sushi",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "accueil.html", "icone.png", "icone-tray.png", "package.json"],
+    "extraResources": [
+      { "from": "../serveur", "to": "caisse/serveur" },
+      { "from": "../public", "to": "caisse/public" },
+      { "from": "../package.json", "to": "caisse/package.json" }
+    ],
+    "asar": true,
+    "win": {
+      "target": [{ "target": "nsis" }],
+      "icon": "build/icon.ico",
+      "artifactName": "Allo-Sushi-Caisse-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Allo Sushi Caisse",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerLanguages": ["fr_FR"],
+      "language": "1036",
+      "include": "build/installer.nsh"
+    }
+  }
+}

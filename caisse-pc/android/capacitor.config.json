@@ -1,0 +1,14 @@
+{
+  "appId": "dz.allosushi.caisse",
+  "appName": "Allo Sushi Caisse",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true,
+    "allowNavigation": ["*"]
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#111827"
+  }
+}

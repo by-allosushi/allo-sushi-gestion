@@ -1,0 +1,115 @@
+name: Caisse - installateurs (Windows + Android)
+
+# Fabrique les fichiers à installer de la caisse :
+#   - Allo-Sushi-Caisse-Setup-<version>-x64.exe  (Windows 10/11 64 bits, le cas de presque tous les PC)
+#   - Allo-Sushi-Caisse-Setup-<version>-ia32.exe (vieux Windows 32 bits)
+#   - Allo-Sushi-Caisse-<version>.apk            (tablettes et téléphones Android)
+# et les met dans une « Release » GitHub, à télécharger.
+on:
+  push:
+    branches: [main, claude/project-thread-jmikdm]
+    paths: ['caisse-pc/**', '.github/workflows/caisse-installateurs.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: caisse-installateurs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Tests de la caisse
+        working-directory: caisse-pc
+        run: npm test
+
+  windows:
+    needs: tests
+    runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Préparer
+        working-directory: caisse-pc/bureau
+        run: npm install --no-audit --no-fund
+      - name: Setup.exe 64 bits
+        working-directory: caisse-pc/bureau
+        run: npx electron-builder --win --x64 --publish never
+      - name: Setup.exe 32 bits
+        working-directory: caisse-pc/bureau
+        run: npx electron-builder --win --ia32 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: caisse-pc/bureau/dist/*.exe
+          if-no-files-found: error
+
+  android:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Préparer
+        working-directory: caisse-pc/android
+        run: |
+          npm install --no-audit --no-fund
+          npx cap add android
+          cp MainActivity.java android/app/src/main/java/dz/allosushi/caisse/MainActivity.java
+      - name: Icône et écran de démarrage
+        working-directory: caisse-pc/android
+        continue-on-error: true
+        run: npx @capacitor/assets generate --android --iconBackgroundColor '#ffffff' --splashBackgroundColor '#111827'
+      - name: APK
+        working-directory: caisse-pc/android
+        run: |
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          V=$(node -p "require('../package.json').version")
+          cp app/build/outputs/apk/debug/app-debug.apk "../Allo-Sushi-Caisse-$V.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: caisse-pc/android/*.apk
+          if-no-files-found: error
+
+  publier:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: sortie, merge-multiple: true }
+      - name: Mettre les fichiers dans une Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./caisse-pc/package.json').version")
+          if [ "${GITHUB_REF_NAME}" = "main" ]; then TAG="caisse-v$V"; TITRE="Caisse Allo Sushi $V"; PRE=""; else TAG="caisse-v$V-essai"; TITRE="Caisse Allo Sushi $V (version d'essai)"; PRE="--prerelease"; fi
+          cat > notes.md <<NOTES
+          **Caisse Allo Sushi $V** — construite le $(date -u +'%d/%m/%Y à %H:%M') (heure UTC), version ${GITHUB_SHA::7}.
+
+          **PC Windows** : télécharger \`Allo-Sushi-Caisse-Setup-$V-x64.exe\` (ou \`-ia32\` pour un très vieux PC 32 bits), l'ouvrir et suivre les étapes.
+          Si Windows affiche « Windows a protégé votre ordinateur » : cliquer sur « Informations complémentaires » puis « Exécuter quand même ».
+          Au premier lancement : choisir **Caisse principale** (le PC de la caisse) ou **Poste secondaire** (un autre PC).
+
+          **Tablettes et téléphones Android** : télécharger \`Allo-Sushi-Caisse-$V.apk\` sur l'appareil, l'ouvrir et autoriser l'installation.
+          L'application trouve toute seule la caisse sur le Wi-Fi du resto.
+          NOTES
+          sed -i 's/^          //' notes.md
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag -y || true
+          gh release create "$TAG" sortie/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TITRE" --notes-file notes.md $PRE
