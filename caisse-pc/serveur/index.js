@@ -217,8 +217,8 @@ serveur.listen(PORT, '0.0.0.0', ()=>{
   console.log('');
 });
 serveur.on('error', e=>{
-  if(e.code === 'EADDRINUSE') console.error('Le port ' + PORT + ' est déjà utilisé : la caisse tourne peut-être déjà.');
-  else console.error(e);
+  if(e.code === 'EADDRINUSE'){ console.error('Le port ' + PORT + ' est déjà utilisé : la caisse tourne déjà.'); process.exit(2); }   // 2 = ne pas relancer en boucle
+  console.error(e);
   process.exit(1);
 });
 
