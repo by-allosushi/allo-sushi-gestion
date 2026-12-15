@@ -359,6 +359,34 @@ async function au_createAccess(userId, tempPwd){
   await appUsersCol.doc(userId).set({ uid, authV:v, mustChange:true, accesActiveLe:now }, { merge:true });
   return uid;
 }
+/* Compte Firebase du programme « caisse maison » du PC du resto : même type que synchro-pc (rôle synchro, aucun accès aux
+   rubriques), autorisé seulement à écrire pos_commandes, pos_jours, pos_carte, pos_meta. Recréer = l'ancien ne marche plus. */
+async function au_caisseCompte(btn){
+  if(!(session && session.isAdmin)) return;
+  if(!confirm("Créer le compte de la caisse maison ?\nVous copierez ensuite l'adresse et le mot de passe dans la caisse du PC (Gestion › Internet / Firebase).\nSi un compte existe déjà, il sera remplacé.")) return;
+  const label = btn ? btn.textContent : '';
+  try{
+    if(btn){ btn.disabled = true; btn.textContent = '⏳ Création…'; }
+    const sec = au_secondaryAuth();
+    const idx = await authIndexCol.doc('caisse-pc').get();
+    const old = idx.exists ? (idx.data() || {}) : {};
+    let v = (Number(old.v) || 0) + 1, cred = null;
+    const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = new Uint32Array(20); crypto.getRandomValues(r);
+    let pwd = ''; r.forEach(x=>{ pwd += abc[x % abc.length]; });
+    for(let i = 0; i < 6 && !cred; i++){
+      try{ cred = await sec.createUserWithEmailAndPassword(au_email('caisse-pc', v), pwd); }
+      catch(e){ if(e && e.code === 'auth/email-already-in-use'){ v += 1; continue; } throw e; }
+    }
+    if(!cred) throw new Error('Adresse déjà utilisée');
+    const uid = cred.user.uid;
+    try{ await sec.signOut(); }catch(e){}
+    await rolesCol.doc(uid).set({ userId:'caisse-pc', synchro:true, note:'Programme caisse maison du PC du restaurant (pos_* uniquement)', creeLe:au_nowISO(), creePar:currentUser });
+    if(old.uid && old.uid !== uid){ try{ await rolesCol.doc(old.uid).delete(); }catch(e){} }
+    await authIndexCol.doc('caisse-pc').set({ v, uid });
+    prompt("Compte créé ✅\n1) Adresse e-mail à copier dans la caisse :\n" + au_email('caisse-pc', v) + "\n\n2) Mot de passe (copiez-le maintenant, il ne sera plus affiché) :", pwd);
+  }catch(e){ alert("Échec : " + au_errMsg(e)); }
+  finally{ if(btn){ btn.disabled = false; btn.textContent = label; } }
+}
 function au_showTemp(userId, pwd){
   prompt(`Mot de passe temporaire pour « ${userId} » (copiez-le et donnez-le à la personne).\nÀ sa prochaine connexion, elle choisira son propre mot de passe.`, pwd);
 }
@@ -467,6 +495,7 @@ function au_renderAdminBox(listEl){
   h += `<div style="display:flex;gap:8px;flex-wrap:wrap;">
     <button class="btn ghost small b-neutral" onclick="bk_download(this)">💾 Télécharger une sauvegarde</button>
     <button class="btn ghost small b-neutral" onclick="sup_voir(this)">🗑️ Historique des suppressions</button>
+    <button class="btn ghost small b-neutral" onclick="au_caisseCompte(this)">🍣 Compte de la caisse maison (PC)</button>
     ${legacy.length ? `<button class="btn ghost small b-neutral" onclick="au_purgeLegacy()">🧹 Effacer les anciens mots de passe (${legacy.length})</button>` : ''}
   </div><div id="sup-liste"></div>`;
   box.innerHTML = h;
