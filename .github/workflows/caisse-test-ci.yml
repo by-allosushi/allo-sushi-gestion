@@ -1,0 +1,17 @@
+name: Caisse - test CI
+on:
+  push:
+    branches: [claude/project-thread-jmikdm]
+    paths: ['.github/workflows/caisse-test-ci.yml']
+permissions:
+  contents: write
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "ANDROID_HOME=$ANDROID_HOME" && ls $ANDROID_HOME | head && java -version 2>&1 | head -2
+      - name: Release d'essai
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          echo ok > essai.txt
+          gh release create caisse-essai-ci essai.txt --repo ${{ github.repository }} --prerelease --title "Essai CI (à supprimer)" --notes "essai" --target ${{ github.sha }}
