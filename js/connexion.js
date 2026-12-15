@@ -102,12 +102,26 @@ async function initAuth(){
   if(au_started) return; au_started = true;
   try{ localStorage.removeItem(SESSION_KEY); }catch(e){}   // ancienne session « maison » : plus utilisée
   au_setBtn('Connexion…', true);
+  /* Ouverture immédiate : le profil de la dernière connexion sur cet appareil ouvre l'application tout de suite,
+     sans attendre Google. Le compte est revérifié auprès du serveur dès que possible (au_recheck). */
+  const pc = au_profilLu();
+  if(pc){ try{ applySession(pc.u); }catch(e){ console.warn('Ouverture immédiate impossible', e); } }
   auth.onAuthStateChanged(user=>{
     if(au_busy) return;            // une activation est en cours : elle ouvrira la session elle-même
+    const p = au_profilLu();
+    if(user && p && session && p.uid === user.uid && session.username === p.u.id){ au_recheck(user.uid, p.u.id, p.u); return; }
+    if(session && p){ au_profilEfface(); au_busy = true; location.reload(); return; }   // compte changé ou déconnecté : on repart proprement
     if(user) au_loadSession(user);
     else au_showLogin('login');
   });
 }
+
+/* Profil gardé dans l'appareil (aucun mot de passe) : nom, droits, employé lié */
+const AU_PROFIL_KEY = 'allosushi-profil';
+function au_profilLu(){ try{ const p = JSON.parse(localStorage.getItem(AU_PROFIL_KEY) || 'null'); return (p && p.uid && p.u && p.u.id) ? p : null; }catch(e){ return null; } }
+function au_profilGarde(uid, u){ try{ localStorage.setItem(AU_PROFIL_KEY, JSON.stringify({ uid, u:{ id:u.id, username:u.username || '', isAdmin:!!u.isAdmin, permissions:u.permissions || {}, empCode:(u.empCode === undefined ? null : u.empCode) } })); }catch(e){} }
+function au_profilEfface(){ try{ localStorage.removeItem(AU_PROFIL_KEY); }catch(e){} }
+function au_stable(o){ if(!o || typeof o !== 'object') return JSON.stringify(o === undefined ? null : o); return '{' + Object.keys(o).sort().map(k=>JSON.stringify(k) + ':' + au_stable(o[k])).join(',') + '}'; }
 
 /* Compte Firebase connecté → on retrouve l'utilisateur de l'appli et ses droits */
 async function au_loadSession(user){
@@ -121,6 +135,7 @@ async function au_loadSession(user){
     if(!s.exists){ au_busy = true; await auth.signOut(); au_busy = false; au_showLogin('login'); showAuthError("Ce compte a été supprimé."); return; }
     const u = { id:s.id, ...s.data() };
     if(u.mustChange){ au_pending = { id:u.id }; document.getElementById('login-username').value = u.id; au_showLogin('change', 'Choisissez votre mot de passe'); return; }
+    au_profilGarde(user.uid, u);
     applySession(u);
     if(r.metadata.fromCache || s.metadata.fromCache) au_recheck(user.uid, userId, u);
   }catch(e){
@@ -134,11 +149,15 @@ async function au_recheck(uid, userId, u){
   try{
     const r = await rolesCol.doc(uid).get({ source:'server' });
     const s = r.exists ? await appUsersCol.doc((r.data() || {}).userId).get({ source:'server' }) : null;
-    if(!r.exists || !s || !s.exists || (r.data() || {}).userId !== userId){ au_busy = true; await auth.signOut(); location.reload(); return; }
+    if(!r.exists || !s || !s.exists || (r.data() || {}).userId !== userId){ au_profilEfface(); au_busy = true; await auth.signOut(); location.reload(); return; }
     const d = s.data() || {};
-    if(d.mustChange || !!d.isAdmin !== !!u.isAdmin || JSON.stringify(d.permissions || {}) !== JSON.stringify(u.permissions || {})) location.reload();   // droits changés : on recharge avec les bons
+    const ec = (x)=>(x === undefined || x === null || x === '') ? null : Number(x);
+    if(d.mustChange){ au_profilEfface(); location.reload(); return; }
+    au_profilGarde(uid, { id:userId, ...d });
+    if(!!d.isAdmin !== !!u.isAdmin || au_stable(d.permissions || {}) !== au_stable(u.permissions || {}) || ec(d.empCode) !== ec(u.empCode)) location.reload();   // droits changés : on recharge avec les bons
+    else if(session && (d.username || userId) !== session.displayName){ session.displayName = d.username || userId; currentUser = session.displayName; renderUserChip(); }
   }catch(e){
-    if(e && e.code === 'permission-denied'){ au_busy = true; try{ await auth.signOut(); }catch(e2){} location.reload(); return; }
+    if(e && e.code === 'permission-denied'){ au_profilEfface(); au_busy = true; try{ await auth.signOut(); }catch(e2){} location.reload(); return; }
     console.warn('Vérification du compte reportée :', e && e.code);
   }
 }
@@ -250,6 +269,7 @@ function handleLogout(){
   try{ ck_who = null; ck_view = ''; }catch(e){}
   currentUser = '';
   au_busy = true;   // on recharge la page : toutes les rubriques repartent de zéro
+  au_profilEfface();
   auth.signOut().catch(()=>{}).finally(()=>location.reload());
 }
 
