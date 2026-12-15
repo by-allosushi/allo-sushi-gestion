@@ -45,10 +45,6 @@ jobs:
         working-directory: caisse-pc/bureau
         shell: bash
         run: npx electron-builder --win --x64 --publish never 2>&1 | tee -a ../../journal.txt; test ${PIPESTATUS[0]} -eq 0
-      - name: Setup.exe 32 bits
-        working-directory: caisse-pc/bureau
-        shell: bash
-        run: npx electron-builder --win --ia32 --publish never 2>&1 | tee -a ../../journal.txt; test ${PIPESTATUS[0]} -eq 0
       - name: Journal en cas d'erreur
         if: failure()
         shell: bash
