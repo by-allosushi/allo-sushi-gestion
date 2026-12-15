@@ -87,12 +87,28 @@ service cloud.firestore {
       allow read: if isSync() || (active() && (isAdmin() || hasPerm('restopro')));
       allow write: if isSync();
     }
+    // La carte et l'état « ouvert / épuisés » (pos_meta/enligne) sont lus par le futur site internet, sans compte.
     match /pos_carte/{docId} {
-      allow read: if isSync() || active();
+      allow read: if true;
       allow write: if isSync();
     }
     match /pos_meta/{docId} {
-      allow read: if isSync() || (active() && (isAdmin() || hasPerm('restopro')));
+      allow read: if docId == 'enligne' || isSync() || (active() && (isAdmin() || hasPerm('restopro')));
+      allow write: if isSync();
+    }
+    // Commandes et réservations du site internet : déposées par le client (sans compte), lues par la caisse du PC.
+    match /pos_enligne/{docId} {
+      allow create: if request.resource.data.keys().hasOnly(['id', 'type', 'nom', 'tel', 'adresse', 'zone', 'heure', 'items', 'note', 'allergie', 'pers', 'jour', 'statut', 'le'])
+        && request.resource.data.type in ['livraison', 'emporter', 'resa']
+        && request.resource.data.statut == 'nouvelle'
+        && request.resource.data.tel is string && request.resource.data.tel.size() >= 9 && request.resource.data.tel.size() <= 20
+        && (!('items' in request.resource.data) || (request.resource.data.items is list && request.resource.data.items.size() <= 60));
+      allow read, update, delete: if isSync();
+    }
+    // Suivi d'une commande du site (reçue, en préparation, prête…) : le client le lit avec le numéro secret de sa commande.
+    match /pos_enligne_suivi/{docId} {
+      allow get: if true;
+      allow list: if isSync();
       allow write: if isSync();
     }
     // Demande de mise à jour et état de la synchro : CA Resto Pro et programme du PC
