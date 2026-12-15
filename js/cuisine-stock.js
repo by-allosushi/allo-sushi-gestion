@@ -148,7 +148,7 @@ function ss_setCut(v){ const n = Number(String(v).replace(',', '.')); if(isNaN(n
    t : cut (découpe) · loss (perte de découpe) · rec (réception) · fn (lot de farce nem) · fg (lot de farce gyoza) · cr (cuisson crispy)
    Toutes les quantités sont en grammes ; les pièces en pcs. */
 const SS_LK = 'ss_who_v1', SS_HOUR = 3600000;
-const SS = { who:null, view:'', ing:'poulet', cvOn:{}, cvV:{}, ra:'c', res:{}, rf:'', wt:'rec', st:'rec', ft:'nem', at:'jour', pin:'', pinFor:'', pinErr:'', date:'', adate:'', un:[], docs:{}, cfg:{}, rp:null, buy:[], hist:null, histAt:0, histBusy:false,
+const SS = { svc:null, svcQ:null, svcAsk:false, who:null, view:'', ing:'poulet', cvOn:{}, cvV:{}, ra:'c', res:{}, rf:'', wt:'rec', st:'rec', ft:'nem', at:'jour', pin:'', pinFor:'', pinErr:'', date:'', adate:'', un:[], docs:{}, cfg:{}, rp:null, buy:[], hist:null, histAt:0, histBusy:false,
   fk:'', fl:'all', openCut:null, open0:null, prevBuys:[], bv:{}, openFor:'', draft:{}, rd:{}, gap:null, err:'', started:false, dirty:true, q:'', sig:'' };
 const ss_root = ()=>document.getElementById('ss-root');
 function ss_myCode(){ const e = session && session.empCode; return e === null || e === undefined || e === '' ? '' : String(e); }
@@ -231,29 +231,21 @@ function ss_blur(el){
   const k = String(el.getAttribute('data-k') || '').split('|'); if(el.readOnly) return;
   const raw = String(el.value || '').trim(), v = raw === '' ? null : ck_num(raw); if(raw !== '' && (v === null || v < 0)){ el.value = ''; return; }
   if(el.getAttribute('data-def') !== null && raw === el.getAttribute('data-def')) return;   // valeur proposée non modifiée : rien à enregistrer
-  const D = SS.date, doc = ss_doc(D), now = ck_nowIso(), who = SS.who || '', byN = ss_name(who);
+  const D = SS.date, doc = ss_doc(D), now = ck_nowIso(), who = SS.who || '', byN = !who && ss_isAdm() ? 'Admin' : ss_name(who);
   if(k[0] === 'ev'){
     const id = k[1], f = k[2], e = (doc.ev || {})[id] || {}, old = e.f && e.f[f] !== undefined ? e.f[f] : null;
     if(old === v || (old === null && v === null)) return;
     if(e.fa && e.fa[f] && ss_locked(e.fa[f])){ el.value = old === null ? '' : ss_fmt(old); return; }
     const d = SS.draft[id] || {}, ev = { f:{ [f]:v } };
-    if(!e.t){ ev.t = d.t || 'x'; ev.p = d.p || ''; ev.by = String(who); ev.byN = byN; ev.at = now; }
+    if(!e.t){ ev.t = d.t || 'x'; ev.p = d.p || ''; ev.by = String(who); ev.byN = byN; ev.at = now; if(ss_svcCur()) ev.svc = ss_svcCur(); }
     if(!(e.fa && e.fa[f])) ev.fa = { [f]:now };
     if(old !== null) ev.h = { [Date.now()]:{ k:f, o:old, n:v === null ? '' : v, w:byN, a:now } };
     ck_write('ss_' + D, { ssdate:D, ev:{ [id]:ev } });
     ss_lotHook(id, f, v); if(f === 'f' || f === 'o' || f === 'u') ss_fmLive(id);
     { const e2 = (ss_doc(D).ev || {})[id]; if(e2 && e2.t === 'gn' && e2.v2 && e2.no && (f === 'o' || f === 'r')){ const g = e2.f || {}; ck_write('ss_' + D, { ssdate:D, ev:{ [id]:{ f:{ m:Math.max(0, ck_r(ss_n(e2.cf) + ss_n(g.o) - ss_n(g.r))) } } } }); } }
   } else if(k[0] === 'fin'){
-    const P = k[1], f = k[2]; let fo = (doc.fin || {})[P] || {};
-    if(ss_finOther(P, fo)){ ss_finArch(P); fo = {}; }
-    const old = fo.f && fo.f[f] !== undefined ? fo.f[f] : null;
-    if(old === v) return;
-    if(fo.fa && fo.fa[f] && ss_locked(fo.fa[f])){ el.value = old === null ? '' : ss_fmt(old); return; }
-    const adm = ss_isAdm(), o = { f:{ [f]:v } };
-    if(!adm){ o.by = String(who); o.byN = byN; if(!(fo.fa && fo.fa[f])) o.fb = { [f]:{ n:byN } }; }
-    else { if(!fo.by){ o.by = 'admin'; o.byN = 'Admin'; } if(old !== null) o.fe = { [f]:{ n:'Admin', a:now } }; }
-    if(!(fo.fa && fo.fa[f])) o.fa = { [f]:now }; if(old !== null) o.h = { [Date.now()]:{ k:f, o:old, n:v === null ? '' : v, w:byN, a:now } };
-    ck_write('ss_' + D, { ssdate:D, fin:{ [P]:o } });
+    const P = k[1], S = k[3] || ss_svcCur(); if(S !== 'm' && S !== 's') return;
+    if(!ss_finPut(P, S, k[2], v, el)) return;
   } else if(k[0] === 'finm'){
     const P = k[1], f = k[2], A = (doc.finA || {})[P] || {}, ids = ss_finAids(A); let id = ids.length ? ids[ids.length - 1] : '';
     const ar = id ? A[id] : {}, old = ar.f && ar.f[f] !== undefined ? ar.f[f] : null; if(old === v) return;
@@ -740,14 +732,14 @@ function ss_admMgBoissonAdd(){
 const ss_ivCfg = ()=>(ss_cfgNow().inv || {}).items || {};
 function ss_ivList(P, all){ const it = ss_ivCfg(); return Object.keys(it).map(id=>Object.assign({ id }, it[id])).filter(x=>x && x.n && (all || !x.off) && (!P || x.p === P)).sort((a, b)=>(Number(a.o) || 0) - (Number(b.o) || 0)); }
 const ss_ivNow = ()=>{ const o = ck_ob['ss_iv']; return o ? ck_deepMerge(JSON.parse(JSON.stringify(SS.iv || {})), o.data) : (SS.iv || {}); };
-const ss_ivToday = (id)=>(((ss_doc(SS.date) || {}).inv || {})[id]) || null;
-function ss_ivLast(id){ const m = ss_ivNow(), c = (m.cur || {})[id], p = (m.prev || {})[id]; if(c && c.day !== SS.date) return c; return p || null; }
+const ss_ivToday = (id)=>{ const doc = ss_doc(SS.date) || {}, S = ss_svcCur(); if(S && doc.invS) return ((doc.invS[S] || {})[id]) || null; const e = ((doc.inv || {})[id]) || null; return S && e && e.svc && e.svc !== S ? null : e; };   // inventaire = fin de service : un comptage par service (invS.m / invS.s)
+function ss_ivLast(id){ if(ss_svcCur() === 's'){ const am = (((ss_doc(SS.date) || {}).invS || {}).m || {})[id]; if(am && am.q !== null && am.q !== undefined) return am; } const m = ss_ivNow(), c = (m.cur || {})[id], p = (m.prev || {})[id]; if(c && c.day !== SS.date) return c; return p || null; }
 function ss_ivEffD(id){ const t = ss_ivToday(id), l = ss_ivLast(id), a = t && Array.isArray(t.d) ? t.d : (l && Array.isArray(l.d) ? l.d : []); return a.slice().sort(); }
 function ss_ivCur(id){ const t = ss_ivToday(id); return t && t.q !== null && t.q !== undefined ? t : ss_ivLast(id); }
 function ss_ivSave(id, patch){
   const D = SS.date, who = SS.who || '', t = ss_ivToday(id) || {};
-  const e = { q:patch.q !== undefined ? patch.q : (t.q === undefined ? null : t.q), d:patch.d !== undefined ? patch.d : ss_ivEffD(id), by:String(who), byN:ss_name(who), at:ck_nowIso(), day:D };
-  ck_write('ss_' + D, { ssdate:D, inv:{ [id]:e } });
+  const e = { q:patch.q !== undefined ? patch.q : (t.q === undefined ? null : t.q), d:patch.d !== undefined ? patch.d : ss_ivEffD(id), by:String(who), byN:ss_name(who), at:ck_nowIso(), day:D }, S = ss_svcCur(); if(S) e.svc = S;
+  ck_write('ss_' + D, S ? { ssdate:D, inv:{ [id]:e }, invS:{ [S]:{ [id]:e } } } : { ssdate:D, inv:{ [id]:e } });
   if(D !== ck_service0()) return;
   const c = (ss_ivNow().cur || {})[id], up = { cur:{ [id]:e } }; if(c && c.day !== D) up.prev = { [id]:c };
   ck_write('ss_iv', up);
@@ -790,7 +782,8 @@ function ss_ivHtml(P){
   if(!L.length) return '<div class="ss-empty">Aucun article à inventorier pour ce poste.<br>Demande à l’administrateur.</div>';
   const n = L.filter(x=>{ const t = ss_ivToday(x.id); return t && t.q !== null && t.q !== undefined; }).length;
   const grp = [], idx = {}; L.forEach(x=>{ const g = x.g || ''; if(!(g in idx)){ idx[g] = grp.length; grp.push({ g, l:[] }); } grp[idx[g]].l.push(x); });
-  let h = `<div class="ss-note" style="margin:0 2px 8px">${n} article${n > 1 ? 's' : ''} sur ${L.length} compté${n > 1 ? 's' : ''}</div>` + ss_ivAlerts(L) + '<div class="mg-grid"><div class="mg-h">Articles</div><div class="mg-h">À inventorier</div><div class="mg-h">Dernier inventaire</div>';
+  const S = ss_svcCur();
+  let h = `<div class="ss-note" style="margin:0 2px 8px">${S ? ss_svcI(S) + ' Inventaire de fin du service du ' + ss_svcN(S) + ' · ' : ''}${n} article${n > 1 ? 's' : ''} sur ${L.length} compté${n > 1 ? 's' : ''}</div>` + ss_ivAlerts(L) + '<div class="mg-grid"><div class="mg-h">Articles</div><div class="mg-h">À inventorier</div><div class="mg-h">Dernier inventaire</div>';
   grp.forEach(G=>{ if(G.g) h += `<div class="mg-g">${esc(G.g)}</div>`; G.l.forEach(x=>{ h += ss_ivRow(x); }); });
   return h + '</div>';
 }
@@ -908,7 +901,7 @@ function ss_top(title, sub, back){
   const adm = ss_isAdm(), c = SS.who ? ss_name(SS.who) : 'Admin';
   back = back || (!adm && SS.view && (ss_roles(SS.who).length > 1 || (ss_roles(SS.who).length && ss_stOk(SS.who))) ? "SS.view='';ss_render()" : '') || (adm && SS.who ? 'ss_logout()' : '');
   SS.bk = back;
-  return `<div class="ss-hd">${back ? `<button class="ss-bt ss-bk" onclick="${back}">‹</button>` : ''}${adm ? '' : `<div class="ss-av ${SS.who === 'admin' || !SS.who ? 'ad' : ''}">${esc(String(c).charAt(0).toUpperCase())}</div>`}<div class="ss-grow"><div class="ss-ttl">${esc(title)}</div>${adm && SS.who ? ss_dc() : `<div class="ss-sub">${esc(sub || '')}</div>`}</div><button class="ss-bt ss-otbtn" onclick="ss_otOpen()">📖 Outils</button></div>` + ss_gBtn();
+  return `<div class="ss-hd">${back ? `<button class="ss-bt ss-bk" onclick="${back}">‹</button>` : ''}${adm ? '' : `<div class="ss-av ${SS.who === 'admin' || !SS.who ? 'ad' : ''}">${esc(String(c).charAt(0).toUpperCase())}</div>`}<div class="ss-grow"><div class="ss-ttl">${esc(title)}</div>${adm && SS.who ? ss_dc() : `<div class="ss-sub">${esc(sub || '')}${adm ? '' : ss_svcChip()}</div>`}</div><button class="ss-bt ss-otbtn" onclick="ss_otOpen()">📖 Outils</button></div>` + ss_gBtn();
 }
 function ss_otOpen(){ ss_flush(); SS.ot = true; ss_render(); }
 function ss_otHtml(){
@@ -948,12 +941,13 @@ function ss_render(){
   const r = ss_root(); if(!r) return; SS.dirty = false; SS.bk = ''; r.className = 'ss' + (ss_theme() === 'lt' ? ' lt' : '');
   if(!ck_cfgReady){ SS.dirty = true; r.innerHTML = ss_thHtml() + '<div class="ss-empty">Chargement…</div>'; return; }
   ss_sync();
-  let h;
+  let h, gate = false;
   if(!ss_ingOn(SS.ing)) SS.ing = 'poulet';
   if(!ss_isAdm()){
     const me = ss_myCode(), rl = me ? ss_roles(me) : [];
     if(!SS.cfgOk) h = '<div class="ss-empty">Chargement…</div>';
     else if(!rl.length && !ss_stOk(me)){ SS.who = null; h = ss_top('SOP Stock cuisine', '', '') + '<div class="ss-empty">Aucun accès n’est attribué à ton compte.<br>Demande à l’administrateur.</div>'; }
+    else if(rl.some(x=>x === 'aide' || x === 'wok' || x === 'sushi') && (!ss_svcCur() || SS.svcAsk || SS.svcQ)){ SS.who = me; gate = true; h = ss_svcHtml(); }
     else { SS.who = me; if(rl.indexOf(SS.view) < 0 && !(SS.view === 'stock' && ss_stOk(me))) SS.view = rl.length === 1 && !ss_stOk(me) ? rl[0] : !rl.length && ss_stOk(me) ? 'stock' : ''; h = SS.view === 'stock' ? ss_stockHtml() : SS.view === 'aide' ? ss_aideHtml() : SS.view === 'wok' ? ss_wokHtml() : SS.view === 'sushi' ? ss_sushiHtml() : SS.view === 'mag' ? ss_magHtml() : ss_homeHtml(); }
   }
   else if(ss_isAdm() && !SS.who) h = ss_adminHtml();
@@ -963,8 +957,8 @@ function ss_render(){
   else if(SS.view === 'mag') h = ss_magHtml();
   else if(SS.view === 'stock') h = ss_stockHtml();
   else h = ss_homeHtml();
-  if(!ss_isAdm() && SS.who && ['aide', 'wok', 'sushi'].indexOf(SS.view) >= 0 && !SS.gd && !ss_gSeen(SS.view) && !(SS.gDone || {})[SS.view]) SS.gd = { role:SS.view, step:0 };
-  if(SS.gd && SS.gd.role !== SS.view) SS.gd = null;
+  if(!gate && !ss_isAdm() && SS.who && ['aide', 'wok', 'sushi'].indexOf(SS.view) >= 0 && !SS.gd && !ss_gSeen(SS.view) && !(SS.gDone || {})[SS.view]) SS.gd = { role:SS.view, step:0 };
+  if(SS.gd && (gate || SS.gd.role !== SS.view)) SS.gd = null;
   if(SS.hc && SS.hc.role !== SS.view) SS.hc = null;
   if(SS.gm && SS.gm.role !== SS.view) SS.gm = null;
   r.innerHTML = ss_thHtml() + h;
@@ -1041,6 +1035,7 @@ function ss_syncInputs(){ document.querySelectorAll('#ss-root input[data-k]').fo
 
 /* ---------- niveaux : Réception | Service | Fin + pastilles d'ingrédients ---------- */
 const SS_ING = [{ k:'poulet', n:'Poulet', ic:'🍗' }, { k:'crev', n:'Crevette L2', ic:'🦐' }, {k:'sal',n:'Saumon',ic:'🐟'}, { k:'gam', n:'Gamba', ic:'🦞', po:'Wok' }, { k:'avo', n:'Avocat', ic:'🥑', po:'Sushi' }, { k:'vh', n:'Viande hachée', ic:'🥩', po:'Wok' }, { k:'inv', n:'Inventaire', ic:'📋', iv:1 }];
+function ss_finCur(P){ const S = ss_svcCur(); return S ? (ss_finSheets(P)[S].o || {}) : (((ss_doc(SS.date).fin || {})[P]) || {}); }
 function ss_ingSt(g, P, lv){
   const doc = ss_doc(SS.date), evs = ss_evs(doc);
   if(g.k === 'inv'){ const L = ss_ivList(P), n = L.filter(x=>{ const t = ss_ivToday(x.id); return !(t && t.q !== null && t.q !== undefined); }).length; return { s:!L.length ? 'none' : n ? 'todo' : 'done', n }; }
@@ -1048,33 +1043,33 @@ function ss_ingSt(g, P, lv){
     if(lv === 'rec'){ if(P === 'Wok') return { s:'none', n:0 }; const dl = ss_resEvs(ss_resNow()).filter(e=>e.t === 'out' && e.d === SS.date); if(!dl.length) return { s:'none', n:0 }; const pd = dl.filter(e=>!e.ok).length; return { s:pd ? 'todo' : 'done', n:pd }; }
     if(lv === 'svc') return { s:evs.some(e=>e.p === P && (e.t === 'dc' || e.t === 'cc' || e.t === 'cp')) ? 'done' : 'todo', n:0 };
     if(P === 'Wok') return { s:'none', n:0 };
-    const fc = (doc.fin || {})[P] || {}; return { s:Object.keys(fc.f || {}).some(k=>/^cr_/.test(k)) ? 'done' : 'todo', n:0 };
+    const fc = ss_finCur(P); return { s:Object.keys(fc.f || {}).some(k=>/^cr_/.test(k)) ? 'done' : 'todo', n:0 };
   }
   if(g.k === 'sal'){
     const buys = ss_buyCrev(SS.buy, ss_salName());
     if(lv === 'rec'){ if(P === 'Wok') return { s:'none', n:0 }; const dl = ss_resEvs(ss_resNow(), 's').filter(e=>e.t === 'out' && e.d === SS.date), pd = dl.filter(e=>!e.ok).length, d1 = evs.some(e=>e.t === 'd1' && e.ok); if(!dl.length && !buys.length && !d1) return { s:'none', n:0 }; const n = pd + (buys.length && !d1 ? 1 : 0); return { s:n ? 'todo' : 'done', n }; }
     if(lv === 'svc') return { s:evs.some(e=>e.p === P && (e.t === 'nt' || e.t === 'sp') && e.ok) ? 'done' : 'todo', n:0 };
     if(P === 'Wok') return { s:'none', n:0 };
-    const fc = (doc.fin || {})[P] || {}; return { s:Object.keys(fc.f || {}).some(k=>/^sm_/.test(k)) ? 'done' : 'todo', n:0 };
+    const fc = ss_finCur(P); return { s:Object.keys(fc.f || {}).some(k=>/^sm_/.test(k)) ? 'done' : 'todo', n:0 };
   }
   if(g.k === 'gam'){
     if(P !== 'Wok') return { s:'none', n:0 };
     const bs = ss_gaBuys(), dl = ss_resEvs(ss_resNow(), 'g').filter(e=>e.t === 'out' && e.d === SS.date);
     if(lv === 'rec'){ const n = bs.filter(b=>b.st === 'wait').length + dl.filter(e=>!e.ok).length; if(!n && !bs.some(b=>b.v.vd === SS.date) && !dl.length) return { s:'none', n:0 }; return { s:n ? 'todo' : 'done', n }; }
     if(lv === 'svc') return { s:evs.some(e=>(e.t === 'gd' || e.t === 'gn') && (e.ok || e.no)) ? 'done' : 'todo', n:0 };
-    const fc = (doc.fin || {})[P] || {}; return { s:Object.keys(fc.f || {}).some(k=>/^ga_/.test(k)) ? 'done' : 'todo', n:0 };
+    const fc = ss_finCur(P); return { s:Object.keys(fc.f || {}).some(k=>/^ga_/.test(k)) ? 'done' : 'todo', n:0 };
   }
   if(g.k === 'vh'){
     if(P !== 'Wok') return { s:'none', n:0 };
     if(lv === 'rec'){ const bs = ss_vhBuys(), n = bs.filter(b=>b.st === 'wait').length; if(!n && !bs.some(b=>b.v.vd === SS.date)) return { s:'none', n:0 }; return { s:n ? 'todo' : 'done', n }; }
     if(lv === 'svc') return { s:evs.some(e=>e.t === 'vg' && e.no) ? 'done' : 'todo', n:0 };
-    const fv = (doc.fin || {})[P] || {}; return { s:Object.keys(fv.f || {}).some(k=>/^vh_/.test(k)) ? 'done' : 'todo', n:0 };
+    const fv = ss_finCur(P); return { s:Object.keys(fv.f || {}).some(k=>/^vh_/.test(k)) ? 'done' : 'todo', n:0 };
   }
   if(g.k === 'avo'){
     if(P !== 'Sushi') return { s:'none', n:0 };
     if(lv === 'rec'){ const bs = ss_avBuys(), n = bs.filter(b=>b.st === 'wait').length; if(!n && !bs.some(b=>b.v.vd === SS.date)) return { s:'none', n:0 }; return { s:n ? 'todo' : 'done', n }; }
     if(lv === 'svc') return { s:evs.some(e=>e.t === 'av' && e.ok) ? 'done' : 'todo', n:0 };
-    const fc = (doc.fin || {})[P] || {}; return { s:Object.keys(fc.f || {}).some(k=>/^av_/.test(k)) ? 'done' : 'todo', n:0 };
+    const fc = ss_finCur(P); return { s:Object.keys(fc.f || {}).some(k=>/^av_/.test(k)) ? 'done' : 'todo', n:0 };
   }
   if(g.k !== 'poulet') return { s:'none', n:0 };
   if(lv === 'rec'){
@@ -1084,7 +1079,7 @@ function ss_ingSt(g, P, lv){
     return { s:pend ? 'todo' : 'done', n:pend };
   }
   if(lv === 'svc'){ const ty = P === 'Wok' ? ['fn', 'fg'] : ['cr']; return { s:evs.some(e=>ty.indexOf(e.t) >= 0 && !e.del) ? 'done' : 'todo', n:0 }; }
-  const fo = (doc.fin || {})[P] || {}; return { s:Object.keys(fo.f || {}).filter(k=>!/^(cr_|ga_|av_|vh_)/.test(k)).length ? 'done' : 'todo', n:0 };
+  const fo = ss_finCur(P); return { s:Object.keys(fo.f || {}).filter(k=>!/^(cr_|ga_|av_|vh_)/.test(k)).length ? 'done' : 'todo', n:0 };
 }
 function ss_ingBar(P, lv){
   const col = { todo:'#FFCB66', done:'#7FE3A6', none:'#6B756F' };
@@ -1145,7 +1140,7 @@ function ss_recFix(cutId, P){
 function ss_recOk(cutId, P){
   const doc = ss_doc(SS.date), c = (doc.ev || {})[cutId], rid = 'r_' + cutId + '_' + P, d = SS.rd[rid] || {}, flds = P === 'Wok' ? ['w', 'h'] : ['s'], f = {}, pr = {}; if(!c) return;
   for(const k of flds){ pr[k] = ss_n((c.f || {})[k]); if(d[k] !== undefined){ const v = ck_num(d[k]); if(v === null || v < 0){ SS.err = 'Pesée invalide.'; return ss_render(); } f[k] = v; } else f[k] = pr[k]; }
-  SS.err = ''; ck_write('ss_' + SS.date, { ssdate:SS.date, ev:{ [rid]:{ t:'rec', p:P, cut:cutId, ok:true, mode:Object.keys(d).length ? 'w' : 'as', by:String(SS.who), byN:ss_name(SS.who), at:c.at || ck_nowIso(), vat:ck_nowIso(), f, pr } } });
+  SS.err = ''; ck_write('ss_' + SS.date, { ssdate:SS.date, ev:{ [rid]:{ t:'rec', p:P, cut:cutId, ok:true, mode:Object.keys(d).length ? 'w' : 'as', by:String(SS.who), byN:ss_name(SS.who), at:c.at || ck_nowIso(), vat:ck_nowIso(), f, pr, svc:ss_svcCur() || null } } });
   delete SS.rd[rid]; ss_render();
 }
 
@@ -1168,7 +1163,7 @@ function ss_farceHtml(){
   let h = `<div class="ss-card"><span class="ss-lab" style="margin:0">Quelle farce ?</span><div class="ss-tog"><button class="${SS.ft === 'nem' ? 'on' : ''}" onclick="SS.ft='nem';ss_render()">Nem</button><button class="${SS.ft === 'gyoza' ? 'on' : ''}" onclick="SS.ft='gyoza';ss_render()">Gyoza</button></div></div>`;
   const dId = ss_curDraft(type), dr = (doc.ev || {})[dId];
   h += ss_lotCard(dr ? Object.assign({ id:dId }, dr) : { id:dId, f:{}, fa:{} }, type);
-  evs.slice().reverse().forEach(e=>{ if(e.id !== dId) h += ss_lotCard(e, type); });
+  h += ss_svcSplit('Wok', evs.slice().reverse().filter(e=>e.id !== dId), e=>ss_lotCard(e, type), e=>ss_n((e.f || {}).f));
   return h;
 }
 
@@ -1179,30 +1174,170 @@ const SS_FIN = {
   Sushi:[{ t:'1 · Restant', c:'#7FE3A6', r:[['r_cru', 'Poulet cru restant', 'g']] }, { t:'2 · Pertes', c:'#FF9A8C', r:[['p_cru', 'Perte de poulet cru', 'g']] }, { t:'3 · Crispy restant et jeté', c:'#FFCB66', r:[['c_rest', 'Crispy restant et jeté (y compris tombé)', 'g']] }]
 };
 function ss_finHas(fo){ const f = (fo || {}).f || {}; return Object.keys(f).some(k=>f[k] !== null && f[k] !== undefined); }
-function ss_finOther(P, fo){ return !ss_isAdm() && !!SS.who && String(SS.who) !== 'admin' && !!(fo && fo.by) && String(fo.by) !== 'admin' && String(fo.by) !== String(SS.who) && ss_finHas(fo); }
 function ss_finDone(P){ ck_write('ss_' + SS.date, { ssdate:SS.date, fin:{ [P]:{ done:ck_nowIso() } } }); SS.dirty = true; ss_render(); }
-function ss_finArch(P){   // range les pesées du cuisinier précédent comme « relève » et vide les cases
+function ss_finArch(P){   // range la fiche du matin (fiche en cours) dans finA et vide les cases pour le soir
   const D = SS.date, fo = ((ss_doc(D).fin || {})[P]) || {}, f = fo.f || {}, ks = Object.keys(f).filter(k=>f[k] !== null && f[k] !== undefined); if(!ks.length) return;
   const fa = fo.fa || {}, at = fo.done || ks.map(k=>fa[k] || '').sort().pop() || ck_nowIso(), id = 'a' + Date.now().toString(36), clr = {}; ks.forEach(k=>{ clr[k] = null; });
-  ck_write('ss_' + D, { ssdate:D, finA:{ [P]:{ [id]:{ f:Object.assign({}, f), fa:Object.assign({}, fa), fb:Object.assign({}, fo.fb || {}), fe:Object.assign({}, fo.fe || {}), by:String(fo.by || ''), byN:fo.byN || '', at } } }, fin:{ [P]:{ f:clr, fa:clr, fb:clr, fe:clr, by:'', byN:'', done:null } } });
+  ck_write('ss_' + D, { ssdate:D, finA:{ [P]:{ [id]:{ f:Object.assign({}, f), fa:Object.assign({}, fa), fb:Object.assign({}, fo.fb || {}), fe:Object.assign({}, fo.fe || {}), by:String(fo.by || ''), byN:fo.byN || '', at, svc:'m' } } }, fin:{ [P]:{ f:clr, fa:clr, fb:clr, fe:clr, by:'', byN:'', done:null, svc:null } } });
 }
-const ss_finAids = (A)=>Object.keys(A || {}).filter(i=>A[i]).sort((a, b)=>String(A[a].at || '').localeCompare(String(A[b].at || '')));
-function ss_finHtml2(P, tpl, nn){
-  const doc = ss_doc(SS.date), fo = (doc.fin || {})[P] || {}, A = (doc.finA || {})[P] || {}, ids = ss_finAids(A), ar = ids.length ? A[ids[ids.length - 1]] : {}, rf = ar.f || {}, lf = fo.f || {};
-  const lAt = fo.done || Object.keys(fo.fa || {}).map(k=>fo.fa[k]).filter(Boolean).sort().pop() || '';
+const ss_finAids = (A)=>Object.keys(A || {}).filter(i=>A[i] && !A[i].mg).sort((a, b)=>String(A[a].at || '').localeCompare(String(A[b].at || '')));
+/* ---------- matin / soir : une seule fiche de Fin par poste (Chaud, Sushi) et par service ----------
+   Le cuisinier choisit son service à la connexion (SS.svc, une fois par jour). Tous les cuisiniers d'un même poste
+   et d'un même service remplissent la MÊME fiche : un 2e cuisinier ne crée plus de « relève ».
+   ss_<date>.fin.<P>.svc = 'm'|'s' : service de la fiche en cours · finA.<P>.<id>.svc = 'm' : fiche du matin rangée quand le soir commence.
+   Anciennes fiches sans svc : classées par l'heure (avant 19 h = matin). */
+const SS_SVC_H = 19;
+const ss_svcI = (S)=>S === 'm' ? '☀️' : '🌙', ss_svcN = (S)=>S === 'm' ? 'matin' : 'soir';
+const ss_finT0 = (fo)=>{ const fa = (fo || {}).fa || {}; return Object.keys(fa).map(k=>fa[k]).filter(Boolean).sort()[0] || ''; };
+const ss_finT1 = (fo)=>{ const fa = (fo || {}).fa || {}; return (fo || {}).done || Object.keys(fa).map(k=>fa[k]).filter(Boolean).sort().pop() || ''; };
+function ss_svcGuess(D, iso){ const t = Date.parse(iso || ''); if(isNaN(t)) return 's'; return t < new Date(D + 'T' + String(SS_SVC_H).padStart(2, '0') + ':00:00').getTime() ? 'm' : 's'; }
+function ss_finSheets(P, D){
+  D = D || SS.date; const doc = ss_doc(D), A = (doc.finA || {})[P] || {}, fo = (doc.fin || {})[P] || {}, has = ss_finHas(fo);
+  const arch = ss_finAids(A).map(id=>({ id, o:A[id], s:A[id].svc || ss_svcGuess(D, A[id].at || ss_finT0(A[id])) }));
+  const mA = arch.filter(a=>a.s === 'm').pop() || null, lS = fo.svc || (mA ? 's' : has ? ss_svcGuess(D, ss_finT0(fo)) : '');
+  return { D, fo, has, arch, mA, lS,
+    m: has && lS === 'm' ? { live:1, o:fo } : mA ? { id:mA.id, o:mA.o } : has ? { nw:1, o:{} } : { live:1, o:fo },
+    s: has && lS === 's' ? { live:1, o:fo } : { live:1, o:{}, arch:has && lS === 'm' } };
+}
+function ss_finPut(P, S, f, v, el){   // enregistre une case de la fiche du service S ; renvoie false si rien n'a changé
+  const D = SS.date, now = ck_nowIso(), who = SS.who || '', adm = ss_isAdm(), byN = !who && adm ? 'Admin' : ss_name(who), X = ss_finSheets(P, D), T = X[S];
+  const fo = T.o || {}, old = fo.f && fo.f[f] !== undefined ? fo.f[f] : null;
+  if(old === v || (old === null && v === null)) return false;
+  if(fo.fa && fo.fa[f] && ss_locked(fo.fa[f])){ if(el) el.value = old === null ? '' : ss_fmt(old); return false; }
+  if(T.arch) ss_finArch(P);
+  const o = { f:{ [f]:v } };
+  if(!adm){ if(!T.live && fo.by){} else { o.by = String(who); o.byN = byN; } if(!(fo.fa && fo.fa[f])) o.fb = { [f]:{ n:byN } }; }
+  else { if(!fo.by){ o.by = 'admin'; o.byN = 'Admin'; } if(old !== null) o.fe = { [f]:{ n:'Admin', a:now } }; }
+  if(!(fo.fa && fo.fa[f])) o.fa = { [f]:now }; if(old !== null) o.h = { [Date.now()]:{ k:f, o:old, n:v === null ? '' : v, w:byN, a:now } };
+  if(T.live){ o.svc = S; ck_write('ss_' + D, { ssdate:D, fin:{ [P]:o } }); }
+  else {
+    let id = T.id; if(T.nw){ id = 'a' + Date.now().toString(36); o.svc = 'm'; const t0 = Date.parse(ss_finT0(X.fo)), lim = new Date(D + 'T' + String(SS_SVC_H).padStart(2, '0') + ':00:00').getTime(); o.at = new Date(Math.min(isNaN(t0) ? lim : t0 - 1000, lim)).toISOString(); }
+    ck_write('ss_' + D, { ssdate:D, finA:{ [P]:{ [id]:o } } });
+  }
+  return true;
+}
+function ss_finHtml2(P, tpl, nn){   // admin : deux colonnes Matin | Soir, chacune modifiable
+  const X = ss_finSheets(P), mo = X.m.o || {}, so = X.s.o || {}, rf = mo.f || {}, lf = so.f || {};
   const col = (ic, lb, who, at)=>`<div><div class="ss-c2t">${ic} ${lb}</div><div class="ss-c2s">${esc(who || '—')}${at ? ' · ' + esc(ss_hm(at)) : ''}</div></div>`;
-  const hd = `<div class="ss-c2">${col('☀️', 'Matin', ar.byN, ar.at)}${col('🌙', 'Soir', fo.byN, lAt)}</div>`;
+  const hd = `<div class="ss-c2">${col('☀️', 'Matin', mo.byN, mo.at || ss_finT1(mo))}${col('🌙', 'Soir', so.byN, ss_finT1(so))}</div>`;
   return (tpl || SS_FIN[P]).map(sc=>{
-    const ed = []; sc.r.forEach(r=>{ const a = (ar.fe || {})[r[0]], b = (fo.fe || {})[r[0]]; if(a) ed.push(r[1] + ' (Matin) · ' + a.n + ' ' + ss_hm(a.a)); if(b) ed.push(r[1] + ' (Soir) · ' + b.n + ' ' + ss_hm(b.a)); });
-    return `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:${sc.c}"></span><b>${esc(sc.t)}</b></div>${sc.n ? `<div class="ss-note" style="margin:0 0 6px">${esc(sc.n())}</div>` : ''}${hd}${sc.r.map(r=>`<div class="ss-row"><span class="ss-lab">${esc(r[1])}</span><div class="ss-pair">${ss_ifld(`finm|${P}|${r[0]}`, rf[r[0]], r[2], '')}${ss_ifld(`fin|${P}|${r[0]}`, lf[r[0]], r[2], '')}</div></div>`).join('')}${ed.length ? `<div class="ss-note" style="margin:8px 0 0">✎ Corrigé par Admin : ${esc(ed.join(' ; '))}</div>` : ''}</div>`;
-  }).join('') + (nn ? '' : '<div class="ss-note" style="padding:0 4px">Matin : pesées du cuisinier de la relève précédente. Soir : pesées en cours. L’heure et le nom du cuisinier sont conservés quand tu corriges.</div>');
+    const ed = []; sc.r.forEach(r=>{ const a = (mo.fe || {})[r[0]], b = (so.fe || {})[r[0]]; if(a) ed.push(r[1] + ' (Matin) · ' + a.n + ' ' + ss_hm(a.a)); if(b) ed.push(r[1] + ' (Soir) · ' + b.n + ' ' + ss_hm(b.a)); });
+    return `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:${sc.c}"></span><b>${esc(sc.t)}</b></div>${sc.n ? `<div class="ss-note" style="margin:0 0 6px">${esc(sc.n())}</div>` : ''}${hd}${sc.r.map(r=>`<div class="ss-row"><span class="ss-lab">${esc(r[1])}</span><div class="ss-pair">${ss_ifld(`fin|${P}|${r[0]}|m`, rf[r[0]], r[2], '')}${ss_ifld(`fin|${P}|${r[0]}|s`, lf[r[0]], r[2], '')}</div></div>`).join('')}${ed.length ? `<div class="ss-note" style="margin:8px 0 0">✎ Corrigé par Admin : ${esc(ed.join(' ; '))}</div>` : ''}</div>`;
+  }).join('') + ss_finDet(P, Object.assign({ svc:'m' }, mo), ss_finLabs(P)) + ss_finDet(P, Object.assign({ svc:'s' }, so), ss_finLabs(P)) + (nn ? '' : '<div class="ss-note" style="padding:0 4px">Une seule fiche par service : tous les cuisiniers du même poste et du même service remplissent la même colonne. L’heure et le nom du cuisinier sont conservés quand tu corriges.</div>');
 }
 function ss_finHtml(P, tpl, nn){
   if(ss_isAdm() && SS.who) return ss_finHtml2(P, tpl, nn);
-  let fo = (ss_doc(SS.date).fin || {})[P] || {}, top = '', bot = '';
-  if(ss_finOther(P, fo)){ const fa = fo.fa || {}, at = fo.done || Object.keys(fa).map(k=>fa[k]).filter(Boolean).sort().pop() || ''; top = `<div class="ss-banner ss-ban wa" style="margin-bottom:10px">Relève de ${esc(fo.byN || '')}${at ? ' à ' + esc(ss_hm(at)) : ''} enregistrée. Saisis tes pesées de fin de service.</div>`; fo = {}; }
-  else if(!nn && !ss_isAdm() && fo.by && String(fo.by) === String(SS.who) && ss_finHas(fo)) bot = fo.done ? `<div class="ss-note" style="margin-top:8px">✓ Service terminé à ${esc(ss_hm(fo.done))}</div>` : `<button class="ss-cta" style="margin-top:6px" onclick="ss_finDone(${ck_a(P)})">✓ Terminer mon service</button><div class="ss-note" style="margin-top:6px">Facultatif : tes pesées sont déjà enregistrées avec l’heure.</div>`;
-  return top + (tpl || SS_FIN[P]).map(s=>`<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:${s.c}"></span><b>${esc(s.t)}</b></div>${s.n ? `<div class="ss-note" style="margin:0 0 6px">${esc(s.n())}</div>` : ''}${s.r.map(r=>ss_row(r[1], `fin|${P}|${r[0]}`, (fo.f || {})[r[0]], r[2], (fo.fa || {})[r[0]])).join('')}</div>`).join('') + (nn ? '' : '<div class="ss-note" style="padding:0 4px">Chaque case s’enregistre dès que tu passes à la suivante. Correction possible pendant 1 heure.</div>') + bot;
+  const S = ss_svcCur(); if(!S) return '<div class="ss-empty">Choisis d’abord ton service (matin ou soir).</div>';
+  const X = ss_finSheets(P), T = X[S], fo = T.o || {}, has = ss_finHas(fo); let top = '', bot = '';
+  const names = [...new Set(Object.keys(fo.fb || {}).map(k=>(fo.fb[k] || {}).n).filter(Boolean))], others = names.filter(n=>n !== ss_name(SS.who));
+  top = `<div class="ss-banner ss-ban" style="margin-bottom:10px">${ss_svcI(S)} <b>Fin du service du ${ss_svcN(S)}</b>${has ? ` · commencée à ${esc(ss_hm(ss_finT0(fo)))}` : ''}</div>`;
+  if(has && others.length) top += `<div class="ss-banner ss-ban wa" style="margin-bottom:10px">Déjà saisie par ${esc(others.join(', '))}. C’est la même fiche pour tout le service : vérifie, complète ou corrige. Ne refais pas une 2e saisie.</div>`;
+  if(S === 's' && !has && X.mA) top += `<div class="ss-note" style="margin:0 2px 10px">Fin du matin enregistrée par ${esc(X.mA.o.byN || '—')} à ${esc(ss_hm(X.mA.o.at))}.</div>`;
+  if(S === 'm' && X.has && X.lS === 's') top += `<div class="ss-banner ss-ban wa" style="margin-bottom:10px">Le service du soir a déjà commencé : tu modifies la fin du matin.</div>`;
+  if(!nn && T.live && has && fo.by && String(fo.by) === String(SS.who)) bot = fo.done ? `<div class="ss-note" style="margin-top:8px">✓ Service terminé à ${esc(ss_hm(fo.done))}</div>` : `<button class="ss-cta" style="margin-top:6px" onclick="ss_finDone(${ck_a(P)})">✓ Terminer mon service</button><div class="ss-note" style="margin-top:6px">Facultatif : tes pesées sont déjà enregistrées avec l’heure.</div>`;
+  return top + (tpl || SS_FIN[P]).map(s=>`<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:${s.c}"></span><b>${esc(s.t)}</b></div>${s.n ? `<div class="ss-note" style="margin:0 0 6px">${esc(s.n())}</div>` : ''}${s.r.map(r=>ss_row(r[1], `fin|${P}|${r[0]}`, (fo.f || {})[r[0]], r[2], (fo.fa || {})[r[0]])).join('')}</div>`).join('') + (nn ? '' : '<div class="ss-note" style="padding:0 4px">Chaque case s’enregistre dès que tu passes à la suivante. Correction possible pendant 1 heure.</div>') + ss_finDet(P, fo, ss_finLabs(P)) + bot;
+}
+
+/* ---------- service du cuisinier : ☀️ matin / 🌙 soir, choisi à la connexion une fois par jour ---------- */
+const SS_SVK = 'ss_svc_v1';
+function ss_svcCur(){
+  if(ss_isAdm()) return ''; const me = ss_myCode(), d = ck_service0(); if(!me) return '';
+  if(SS.svc && SS.svc.w === me && SS.svc.d === d) return SS.svc.s;
+  try{ const x = JSON.parse(localStorage.getItem(SS_SVK) || 'null'); if(x && x.w === me && x.d === d && (x.s === 'm' || x.s === 's')){ SS.svc = x; return x.s; } }catch(e){}
+  return '';
+}
+function ss_svcSet(S, ok){
+  const h = new Date().getHours();
+  if(!ok && ((S === 'm' && h >= SS_SVC_H) || (S === 's' && h >= 5 && h < 12))){ SS.svcQ = S; ss_render(); return; }
+  const prev = ss_svcCur(), x = { w:ss_myCode(), d:ck_service0(), s:S, at:ck_nowIso() };
+  SS.svcQ = null; SS.svcAsk = false; SS.svc = x; try{ localStorage.setItem(SS_SVK, JSON.stringify(x)); }catch(e){}
+  if(prev !== S) ck_write('ss_' + x.d, { ssdate:x.d, svcLog:{ [Date.now()]:{ w:x.w, n:ss_name(x.w), de:prev || '', a:S, at:x.at } } });
+  ss_render();
+}
+function ss_svcHtml(){
+  const me = ss_myCode(), nm = ss_name(me), q = SS.svcQ, cur = ss_svcCur(), now = new Date(), hh = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  const top = ss_top('SOP Stock cuisine', nm, '');
+  if(q) return top + `<div class="ss-card" style="text-align:center;padding:22px 16px"><div class="ss-ttl" style="font-size:19px;margin-bottom:8px">${ss_svcI(q)} Service du ${ss_svcN(q)} ?</div><div class="ss-note" style="margin-bottom:16px">Il est ${hh}. Tu es sûr de faire le service du ${ss_svcN(q)} ?</div><div class="ss-two"><button onclick="SS.svcQ=null;ss_render()">Non, revenir</button><button class="on" onclick="ss_svcSet('${q}',1)">Oui, je confirme</button></div></div>`;
+  const sug = now.getHours() >= 5 && now.getHours() < 17 ? 'm' : 's';
+  return top + `<div class="ss-card" style="text-align:center;padding:22px 16px"><div class="ss-ttl" style="font-size:19px;margin-bottom:6px">Bonjour ${esc(nm)}</div><div class="ss-note" style="margin-bottom:16px">Quel service fais-tu aujourd’hui ?</div><div class="ss-two">${['m', 's'].map(S=>`<button class="${S === sug ? 'on' : ''}" style="height:96px;font-size:19px" onclick="ss_svcSet('${S}')">${ss_svcI(S)} ${S === 'm' ? 'Matin' : 'Soir'}</button>`).join('')}</div><div class="ss-note" style="margin-top:12px">Tout ce que tu saisis aujourd’hui (réception, service, fin, inventaire) sera rangé dans ce service.</div>${cur ? `<button class="ss-bt" style="width:100%;margin-top:12px" onclick="SS.svcAsk=false;ss_render()">Garder le service du ${ss_svcN(cur)}</button>` : ''}</div>`;
+}
+const ss_svcChip = ()=>{ const S = ss_svcCur(); return S && ['aide', 'wok', 'sushi'].indexOf(SS.view) >= 0 ? ` <span onclick="SS.svcAsk=true;ss_render()" style="display:inline-block;margin-left:4px;padding:0 8px;border-radius:9px;border:1px solid var(--ss-ln3);cursor:pointer;white-space:nowrap">${ss_svcI(S)} ${S === 'm' ? 'Matin' : 'Soir'} ✎</span>` : ''; };
+/* ---------- Service : saisies rangées en ☀️ matin / 🌙 soir ----------
+   chaque saisie garde le service du cuisinier (ev.svc) ; anciennes saisies sans service : rangées par rapport à l'heure de la Fin du matin */
+function ss_svcCut(P){ const X = ss_finSheets(P); if(X.mA) return Date.parse(X.mA.o.at || ss_finT1(X.mA.o)); if(X.has && X.lS === 'm') return Date.parse(ss_finT1(X.fo)); return NaN; }
+function ss_evSvc(e, cut){ if(e.svc === 'm' || e.svc === 's') return e.svc; const t = Date.parse(e.lat || e.at || ''); return isNaN(cut) || isNaN(t) ? '' : t > cut ? 's' : 'm'; }
+function ss_svcSplit(P, list, card, sumF, unit){   // list : du plus récent au plus ancien
+  if(!list.length) return '';
+  const cut = ss_svcCut(P), g = { s:[], m:[], '':[] }, tm = (e)=>Date.parse(e.lat || e.at || '');
+  list.forEach(e=>{ g[ss_evSvc(e, cut)].push(e); });
+  if(!g.s.length && !g.m.length) return list.map(card).join('');
+  if(g[''].length){ const ts = g.s.map(tm).filter(x=>!isNaN(x)), t0 = ts.length ? Math.min.apply(null, ts) : Infinity; g[''].forEach(e=>{ (tm(e) >= t0 ? g.s : g.m).push(e); }); const srt = (a, b)=>(tm(b) || 0) - (tm(a) || 0); g.s.sort(srt); g.m.sort(srt); }
+  const hd = (S, L)=>{ const nm = [...new Set(L.map(e=>e.byN).filter(Boolean))].join(', '), tot = sumF ? L.reduce((a, e)=>a + (Number(sumF(e)) || 0), 0) : null, k = 'sv' + P + S + (L[0] ? L[0].t : ''), op = (SS.det || {})[k];
+    return `<div class="ss-sh" style="margin:14px 4px 8px"><span class="ss-dot" style="background:${S === 'm' ? '#FFCB66' : '#8FC8FF'}"></span><b>${ss_svcI(S)} Service du ${ss_svcN(S)}</b><button onclick="ss_detTog('${k}')" style="margin-left:auto;font-size:12.5px;color:var(--ss-tx);text-align:right;background:var(--ss-card);border:1px solid var(--ss-ln3);border-radius:10px;padding:3px 9px;cursor:pointer">${esc(nm || '—')} · ${L.length}${tot !== null ? ' · <b>' + esc(ss_fg(tot, unit)) + '</b>' : ''} ${op ? '▴' : '▾'}</button></div>` + (op ? ss_evDet(L, sumF, unit) : ''); };
+  return ['s', 'm'].map(S=>g[S].length ? hd(S, g[S]) + g[S].map(e=>card(e) + ss_evMoveBar(e, S)).join('') : '').join('');
+}
+/* ---------- détail des saisies (qui, quand, combien, corrections) ---------- */
+function ss_hList(h, lab){ return Object.keys(h || {}).sort().map(t=>h[t]).filter(x=>x && x.k !== undefined).map(x=>`✎ ${esc(x.w || '?')} ${esc(ss_hm(x.a))} : ${lab && lab[x.k] ? esc(lab[x.k]) + ' ' : ''}${esc(x.k === 'svc' ? (x.o === 'm' ? 'matin' : 'soir') : ss_fmt(x.o))} → ${esc(x.k === 'svc' ? (x.n === 'm' ? 'matin' : 'soir') : x.n === '' ? 'vide' : ss_fmt(x.n))}`); }
+function ss_detTog(k){ SS.det = SS.det || {}; SS.det[k] = !SS.det[k]; ss_render(); }
+function ss_evDet(L, sumF, unit){
+  return `<div class="ss-card" style="padding:8px 12px;margin:-2px 0 10px">${L.slice().sort((a, b)=>String(a.at || '').localeCompare(String(b.at || ''))).map(e=>{ const hs = ss_hList(e.h); return `<div style="padding:6px 0;border-top:1px solid var(--ss-ln2);font-size:13px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(ss_hm(e.at))} · <b>${esc(e.byN || '?')}</b>${e.no ? ' · ' + esc(e.no) : ''}</span><span style="font-weight:600">${sumF ? esc(ss_fg(Number(sumF(e)) || 0, unit)) : ''}</span></div>${hs.length ? `<div class="ss-note" style="margin:2px 0 0">${hs.join('<br>')}</div>` : ''}</div>`; }).join('')}</div>`;
+}
+function ss_evMove(id, S){   // admin : ranger une saisie dans l'autre service (suivi gardé dans h)
+  if(!ss_isAdm()) return; const D = SS.date, e = (ss_doc(D).ev || {})[id]; if(!e) return; const cut = ss_svcCut(e.p || ''), old = ss_evSvc(e, cut) || '';
+  ck_write('ss_' + D, { ssdate:D, ev:{ [id]:{ svc:S, h:{ [Date.now()]:{ k:'svc', o:old, n:S, w:'Admin', a:ck_nowIso() } } } } }); SS.dirty = true; ss_render();
+}
+const ss_evMoveBar = (e, S)=>ss_isAdm() ? `<div class="ss-note" style="margin:-6px 4px 12px;display:flex;justify-content:space-between;align-items:center">Rangé dans le service du ${ss_svcN(S)}<button class="ss-bt" style="height:28px;font-size:12px" onclick="ss_evMove(${ck_a(e.id)},'${S === 'm' ? 's' : 'm'}')">${ss_svcI(S === 'm' ? 's' : 'm')} Passer au ${S === 'm' ? 'soir' : 'matin'}</button></div>` : '';
+function ss_finDet(P, fo, labs){
+  const f = (fo || {}).f || {}, fa = fo.fa || {}, fb = fo.fb || {}, ks = Object.keys(f).filter(k=>f[k] !== null && f[k] !== undefined && labs[k]);
+  if(!ks.length && !Object.keys(fo.h || {}).length) return '';
+  const k0 = 'fin' + P + (fo.svc || ''), open = (SS.det || {})[k0];
+  return `<button class="ss-bt" style="width:100%;margin:4px 0 8px" onclick="ss_detTog('${k0}')">📋 ${open ? 'Masquer' : 'Voir'} le détail${ss_isAdm() && fo.svc ? ' du ' + ss_svcN(fo.svc) : ''} (qui, quand)</button>` + (open ? `<div class="ss-card" style="padding:8px 12px">${ks.map(k=>`<div style="padding:5px 0;border-top:1px solid var(--ss-ln2);font-size:13px;display:flex;justify-content:space-between;gap:8px"><span>${esc(labs[k])}</span><span><b>${esc(ss_fmt(f[k]))}</b> · ${esc(((fb[k] || {}).n) || '?')} ${esc(ss_hm(fa[k]))}</span></div>`).join('')}${(()=>{ const hs = ss_hList(fo.h, labs); return hs.length ? `<div class="ss-note" style="margin:6px 0 0">Corrections :<br>${hs.join('<br>')}</div>` : ''; })()}</div>` : '');
+}
+/* ---------- alerte admin : Fin manquante ----------
+   un poste dont un cuisinier a choisi le soir (svcLog) doit avoir une Fin du soir ; un cuisinier qui fait matin et soir choisit « matin » et fait une seule Fin */
+function ss_admAlert(){
+  const D = SS.date, doc = ss_doc(D), log = doc.svcLog || {}, past = D < ck_service0(), out = [];
+  ['Wok', 'Sushi'].forEach(P=>{
+    const role = P === 'Wok' ? 'wok' : 'sushi', X = ss_finSheets(P, D), last = {};
+    Object.keys(log).sort().forEach(t=>{ const x = log[t]; if(x && x.w) last[x.w] = x; });
+    const cooks = (S)=>Object.keys(last).filter(w=>last[w].a === S && ss_roles(w).indexOf(role) >= 0).map(w=>last[w].n || ss_name(w));
+    const nm = P === 'Wok' ? 'Chaud' : 'Sushi', mDone = ss_finHas(X.m.o), sDone = ss_finHas(X.s.o);
+    if(cooks('s').length && !sDone) out.push(`🌙 ${nm} : Fin du soir ${past ? 'manquante' : 'pas encore faite'} (${esc(cooks('s').join(', '))})`);
+    if(cooks('m').length && !mDone && (past || cooks('s').length || sDone)) out.push(`☀️ ${nm} : Fin du matin ${past ? 'manquante' : 'pas encore faite'} (${esc(cooks('m').join(', '))})`);
+    if(past && !mDone && !sDone && !cooks('m').length && !cooks('s').length && ss_evs(doc).some(e=>e.p === P)) out.push(`${nm} : aucune Fin ce jour-là`);
+  });
+  return out.length ? `<div class="ss-ban ${past ? 'er' : 'wa'}" style="margin-bottom:10px">${out.join('<br>')}</div>` : '';
+}
+/* ---------- admin : fusion des Fins en double (ancien fonctionnement : un 2e cuisinier du même service créait une relève) ---------- */
+function ss_finLabs(P){ const lab = {}, L = [SS_FIN[P]]; if(P === 'Wok') L.push(SS_FIN_GA, SS_FIN_VH); else L.push(SS_FIN_AV, SS_FIN_SAL, SS_FIN_CRS); L.forEach(t=>(t || []).forEach(sec=>sec.r.forEach(r=>{ lab[r[0]] = sec.t.replace(/^\d+ · /, '') + ' · ' + r[1]; }))); return lab; }
+function ss_dupList(P){
+  const X = ss_finSheets(P), sA = X.arch.filter(a=>a.s === 's'), mAs = X.arch.filter(a=>a.s === 'm'), out = [];
+  if(sA.length) out.push({ S:'s', src:sA, tgt:{ live:1, o:X.fo } });
+  const lm = X.has && X.lS === 'm';
+  if(mAs.length > 1 || (mAs.length && lm)) out.push({ S:'m', src:lm ? mAs : mAs.slice(0, -1), tgt:lm ? { live:1, o:X.fo } : { id:mAs[mAs.length - 1].id, o:mAs[mAs.length - 1].o } });
+  return out;
+}
+function ss_dupMerged(d){
+  const f = {}, fa = {}, fb = {};
+  d.src.concat([{ o:d.tgt.o }]).forEach(x=>{ const o = x.o || {}; Object.keys(o.f || {}).forEach(k=>{ const v = o.f[k]; if(v === null || v === undefined) return; f[k] = v; if(o.fa && o.fa[k]) fa[k] = o.fa[k]; if(o.fb && o.fb[k]) fb[k] = o.fb[k]; }); });
+  return { f, fa, fb };
+}
+function ss_dupDo(P, i){
+  if(!ss_isAdm()) return; const d = ss_dupList(P)[i]; if(!d) return;
+  const M = ss_dupMerged(d), D = SS.date, o = { f:M.f, fa:M.fa, fb:M.fb, svc:d.S }, last = d.src[d.src.length - 1].o, mg = {};
+  if(!d.tgt.o.by && last){ o.by = String(last.by || ''); o.byN = last.byN || ''; }
+  d.src.forEach(a=>{ mg[a.id] = { mg:ck_nowIso() }; });   // la fiche fusionnée reste dans la base (mg = date de la fusion), elle n'est plus comptée
+  if(d.tgt.live) ck_write('ss_' + D, { ssdate:D, fin:{ [P]:o }, finA:{ [P]:mg } });
+  else ck_write('ss_' + D, { ssdate:D, finA:{ [P]:Object.assign(mg, { [d.tgt.id]:o }) } });
+  SS.dirty = true; ss_render();
+}
+function ss_admDup(){
+  let rows = '';
+  ['Wok', 'Sushi'].forEach(P=>{ const lab = ss_finLabs(P); ss_dupList(P).forEach((d, i)=>{
+    const M = ss_dupMerged(d), who = d.src.map(a=>(a.o.byN || '?') + ' ' + ss_hm(a.o.at)).concat([d.tgt.live ? (d.tgt.o.byN || 'fiche en cours') + (ss_finT1(d.tgt.o) ? ' ' + ss_hm(ss_finT1(d.tgt.o)) : '') : (d.tgt.o.byN || '?') + ' ' + ss_hm(d.tgt.o.at)]).join(' + ');
+    rows += `<div style="border-top:1px solid var(--ss-ln2);padding:10px 0"><b style="font-size:14px">${P === 'Wok' ? 'Chaud' : 'Sushi'} · ${ss_svcI(d.S)} ${ss_svcN(d.S)}</b><div class="ss-note" style="margin:4px 0">${esc(who)}</div>` + Object.keys(M.f).map(k=>`<div class="ss-kv" style="padding:3px 0"><span>${esc(lab[k] || k)}</span><span>${esc(ss_fmt(M.f[k]))}</span></div>`).join('') + `<button class="ss-cta" style="margin-top:8px" onclick="ss_dupDo(${ck_a(P)},${i})">Fusionner en une seule fiche du ${ss_svcN(d.S)}</button></div>`;
+  }); });
+  return rows ? `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Fins en double le ${esc(ck_frDate(SS.date))}</b></div><div class="ss-note" style="margin:0 0 4px">Deux cuisiniers du même service ont chacun fait une Fin. La fusion garde une seule fiche : pour chaque case, la saisie la plus récente. Vérifie les chiffres avant de fusionner.</div>${rows}</div>` : '';
 }
 
 /* ---------- crevette L2 ----------
@@ -1275,7 +1410,7 @@ function ss_saSub(type, P){
   if(!id || (x && (x.ok || x.del))){ id = ss_newDraft(type, P); SS.cvOn[type + '|' + P] = id; x = null; }
   h += ss_saCard(Object.assign({ id }, x || { f:{}, fa:{} }), type);
   const old = ss_evs(doc).filter(e=>e.t === type && e.p === P && e.ok && e.id !== id).reverse();
-  if(old.length) h += '<div class="ss-note" style="padding:4px 4px 8px">Historique du jour</div>' + old.map(e=>ss_saCard(e, type)).join('');
+  if(old.length) h += ss_svcSplit(P, old, e=>ss_saCard(e, type));
   return h;
 }
 function ss_saRec(){
@@ -1329,7 +1464,7 @@ function ss_crSvc(P){
   if(!id || (x && (x.ok || x.no || x.del))){ id = ss_newDraft(ty, P); SS.cvOn[ty + '|' + P] = id; x = null; }
   h += ss_crCard(Object.assign({ id }, x || { f:{}, fa:{} }), ty);
   const old = mine(ty).filter(e=>e.id !== id).reverse();
-  if(old.length) h += '<div class="ss-note" style="padding:4px 4px 8px">Historique du jour</div>' + old.map(e=>ss_crCard(e, ty)).join('');
+  if(old.length) h += ss_svcSplit(P, old, e=>ss_crCard(e, ty));
   return h;
 }
 function ss_crRec(P, a){
@@ -1456,7 +1591,7 @@ function ss_gaSvc(){
   if(!id || (x && (x.ok || x.no || x.del))){ id = ss_newDraft(ty, P); SS.cvOn[ty + '|' + P] = id; x = null; }
   h += ss_gaCard(Object.assign({ id }, x || { f:{}, fa:{} }), ty);
   const old = mine(ty).filter(e=>e.id !== id).reverse();
-  if(old.length) h += '<div class="ss-note" style="padding:4px 4px 8px">Historique du jour</div>' + old.map(e=>ss_gaCard(e, ty)).join('');
+  if(old.length) h += ss_svcSplit(P, old, e=>ss_gaCard(e, ty));
   return h;
 }
 function ss_admGam(G){
@@ -1500,7 +1635,7 @@ function ss_vhSvc(){
   const doc = ss_doc(SS.date), lots = ss_evs(doc).filter(e=>e.t === 'vg' && e.no), dId = ss_curDraft('vg', 'Wok'), dr = (doc.ev || {})[dId];
   let h = `<div class="ss-res rs-i" style="margin-bottom:10px"><span>Farce gyoza bœuf du jour${lots.length ? ' · ' + lots.length + ' lot' + (lots.length > 1 ? 's' : '') : ''}</span><span>${ss_fg(lots.reduce((a, e)=>a + ss_n((e.f || {}).f), 0))}</span></div>`;
   h += ss_vhCard(dr ? Object.assign({ id:dId }, dr) : { id:dId, f:{}, fa:{} });
-  lots.slice().reverse().forEach(e=>{ if(e.id !== dId) h += ss_vhCard(e); });
+  h += ss_svcSplit('Wok', lots.slice().reverse().filter(e=>e.id !== dId), ss_vhCard, e=>ss_n((e.f || {}).f));
   return h;
 }
 const SS_FIN_VH = [{ t:'Viande hachée', c:'#FF9A8C', r:[['vh_r', 'Reste', 'g'], ['vh_p', 'Perte', 'g']] }, { t:'Farce gyoza bœuf', c:'#8FC8FF', r:[['vh_fr', 'Reste', 'g'], ['vh_fp', 'Perte', 'g']] }];
@@ -1552,7 +1687,7 @@ function ss_avSvc(){
   if(!id || (x && (x.ok || x.del))){ id = ss_newDraft('av', P); SS.cvOn['av|' + P] = id; x = null; }
   let h = `<div class="ss-res rs-i" style="margin-bottom:10px"><span>Noyaux et peaux du jour${mine.length ? ' · ' + mine.length + ' pesée' + (mine.length > 1 ? 's' : '') : ''}</span><span>${ss_fg(tot)}</span></div>` + ss_avCard(Object.assign({ id }, x || { f:{}, fa:{} }));
   const old = mine.filter(e=>e.id !== id).reverse();
-  if(old.length) h += '<div class="ss-note" style="padding:4px 4px 8px">Pesées du jour</div>' + old.map(e=>ss_avCard(e)).join('');
+  if(old.length) h += ss_svcSplit(P, old, e=>ss_avCard(e), e=>ss_n((e.f || {}).w));
   return h + '<div class="ss-note" style="padding:0 4px">Chaque pesée s’enregistre dès que tu quittes la case, puis une nouvelle case s’ouvre.</div>';
 }
 const SS_FIN_AV = [{ t:'Avocat', c:'#7FE3A6', r:[['av_r', 'Restant (entier + chair préparée)', 'g'], ['av_p', 'Perte avocat abîmé', 'g']] }];
@@ -1586,7 +1721,7 @@ const SS_REL = {   // [titre, adaptateur(R) → { o:veille, s:sorties, p:pertes,
 function ss_ecAt(P, snap){
   const D = SS.date, doc = JSON.parse(JSON.stringify(ss_doc(D))), cut = Date.parse(snap.at), prev = ss_doc(ck_addDays(D, -1));
   doc.fin = Object.assign({}, doc.fin || {}, { [P]:{ f:snap.f, by:snap.by, byN:snap.byN } });
-  Object.keys(doc.ev || {}).forEach(id=>{ const e = doc.ev[id], t = Date.parse((e && (e.lat || e.at)) || ''); if(!isNaN(t) && t > cut) delete doc.ev[id]; });
+  Object.keys(doc.ev || {}).forEach(id=>{ const e = doc.ev[id], t = Date.parse((e && (e.lat || e.at)) || ''), sv = e && snap.svc === 'm' && (e.svc === 'm' || e.svc === 's') ? e.svc : ''; if(sv ? sv === 's' : !isNaN(t) && t > cut) delete doc.ev[id]; });
   const rp = SS.rp ? Object.assign({}, SS.rp, { tickets:(SS.rp.tickets || []).filter(tk=>{ const t = stk_tkMs(D, tk); return isNaN(t) || t <= cut; }) }) : SS.rp;
   const buy = (SS.buy || []).filter(m=>ss_mgT(m.date, m.heure, '23:59') <= cut), res = JSON.parse(JSON.stringify(ss_resNow()));
   Object.keys(res.ev || {}).forEach(id=>{ const e = res.ev[id], t = Date.parse((e && (e.vat || e.at)) || ''); if(!isNaN(t) && t > cut) delete res.ev[id]; });
@@ -1597,7 +1732,7 @@ function ss_ecAt(P, snap){
 function ss_relPrep(R){
   const doc = ss_doc(SS.date), fa = doc.finA || {}, out = { R }; 
   ['Wok', 'Sushi'].forEach(P=>{
-    const A = Object.keys(fa[P] || {}).map(id=>fa[P][id]).filter(a=>a && a.at).sort((a, b)=>String(a.at).localeCompare(String(b.at)));
+    const A = Object.keys(fa[P] || {}).map(id=>fa[P][id]).filter(a=>a && a.at && !a.mg).sort((a, b)=>String(a.at).localeCompare(String(b.at)));
     const live = (doc.fin || {})[P] || {}, hasLive = ss_finHas(live), cums = A.map(a=>{ try{ return ss_ecAt(P, a); }catch(e){ return null; } });
     const heads = A.map(a=>({ n:a.byN || '?', t:ss_hm(a.at) }));
     heads.push({ n:hasLive ? (live.byN || '?') : 'En cours', t:hasLive ? ss_hm(Object.keys(live.fa || {}).map(k=>live.fa[k]).filter(Boolean).sort().pop() || live.done || '') : '' });
@@ -1756,7 +1891,7 @@ function ss_sushiHtml(){
   if(SS.st === 'fin') return h + ss_finHtml('Sushi');
   const doc = ss_doc(SS.date), evs = ss_evs(doc).filter(e=>e.t === 'cr'), dId = ss_curDraft('cr'), dr = (doc.ev || {})[dId];
   const card = (e)=>`<div class="ss-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span class="ss-ttl" style="font-size:16px">${e.no ? 'Lot ' + esc(e.no) : 'Nouvelle cuisson'}</span>${e.no && !ss_locked(((e.fa || {}).c) || '') ? `<button class="ss-bt" style="height:30px;font-size:12px" onclick="ss_cancel(${ck_a(e.id)})">Annuler</button>` : ''}</div>${ss_row('Crispy obtenu (poids cuit)', `ev|${e.id}|c`, ss_fval(e, 'c'), 'g', ss_ffa(e, 'c'))}${e.no ? `<div class="ss-res rs-i"><span>${esc(e.no)}</span><span>${ss_fg(ss_fval(e, 'c'))}</span></div>` : '<div class="ss-note" style="margin:8px 0 0">Pèse seulement le crispy obtenu. Le lot est créé tout seul.</div>'}</div>`;
-  h += card(dr ? Object.assign({ id:dId }, dr) : { id:dId, f:{}, fa:{} }); evs.slice().reverse().forEach(e=>{ if(e.id !== dId) h += card(e); });
+  h += card(dr ? Object.assign({ id:dId }, dr) : { id:dId, f:{}, fa:{} }); h += ss_svcSplit('Sushi', evs.slice().reverse().filter(e=>e.id !== dId), card, e=>ss_n((e.f || {}).c));
   return h;
 }
 
@@ -1766,7 +1901,7 @@ function ss_adminHtml(){
   SS.bk = "try{showModule('home')}catch(e){}";
   let h = `<div class="ss-hd"><button class="ss-bt ss-bk" onclick="${SS.bk}">‹</button><div class="ss-av ad">AD</div><div class="ss-grow"><div class="ss-ttl">SOP Stock cuisine</div><div class="ss-sub">Admin</div></div><button class="ss-bt ss-otbtn" onclick="ss_otOpen()">📖 Outils</button></div>`;
   h += `<div class="ss-card" style="padding:10px"><div style="display:flex;gap:8px;align-items:center"><button class="ss-bt" onclick="ss_dd(-1)">‹</button><input type="date" class="ss-inp" value="${esc(SS.date)}" onchange="ss_setD(this.value)"><button class="ss-bt" onclick="ss_dd(1)">›</button></div><div style="display:flex;gap:3px;margin-top:8px;flex-wrap:nowrap">${[['stock', '📊 Stock'], ['aide', '🔪 Aide'], ['wok', '🥘 Chaud'], ['sushi', '🍣 Sushi'], ['mag', '📦 Magasin']].map(x=>`<button class="ss-bt" style="flex:1;min-width:0;padding:9px 0;font-size:10.5px;white-space:nowrap;overflow:hidden" onclick="SS.who='admin';SS.view='${x[0]}';ss_render()">${x[1]}</button>`).join('')}</div></div>` + ss_ban() + ss_seg(tabs, SS.at, 'ss_setAt');
-  return h + (SS.at === 'jour' ? ss_admJour(R) : SS.at === 'jrn' ? ss_admJrn() : SS.at === 'poids' ? ss_admPoids() : SS.at === 'fic' ? ss_admFiches() : SS.at === 'res' ? ss_admRes() : SS.at === 'mag' ? ss_admMag() : ss_admReg());
+  return h + (SS.at === 'jour' ? ss_admAlert() + ss_admDup() + ss_admJour(R) : SS.at === 'jrn' ? ss_admJrn() : SS.at === 'poids' ? ss_admPoids() : SS.at === 'fic' ? ss_admFiches() : SS.at === 'res' ? ss_admRes() : SS.at === 'mag' ? ss_admMag() : ss_admReg());
 }
 const ss_setAt = (v)=>{ SS.at = v; SS.rf = ''; if(v === 'reg') SS.users = null; if(v === 'poids') ss_loadHist(); ss_render(); };
 function ss_setD(v){ if(ck_okDate(v)){ SS.adate = v; ss_render(); } }
