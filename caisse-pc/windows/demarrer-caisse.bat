@@ -7,6 +7,11 @@ set NODE=node\node.exe
 if not exist "%NODE%" set NODE=node
 :boucle
 "%NODE%" serveur\index.js
+if errorlevel 2 if not errorlevel 3 (
+  echo La caisse tourne deja sur ce PC : cette fenetre se ferme.
+  timeout /t 5 /nobreak >nul
+  exit /b 0
+)
 echo.
 echo La caisse s'est arretee. Redemarrage dans 3 secondes...
 timeout /t 3 /nobreak >nul

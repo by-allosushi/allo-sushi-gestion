@@ -77,7 +77,7 @@ Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.Comm
 Start-Sleep -Seconds 1
 Start-Process 'cmd.exe' -ArgumentList "/c start `"Caisse Allo Sushi`" /min `"$bat`""
 Start-Sleep -Seconds 3
-Start-Process "http://localhost:$port"
+Start-Process (Join-Path $cible 'windows\ouvrir-caisse.bat')
 
 $ips = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' }).IPAddress
 Write-Host ''
