@@ -8,29 +8,48 @@ const jourFr = (j)=>{ const p = String(j || '').split('-'); return p.length === 
 const qui = (c)=>c.type === 'salle' ? 'TABLE ' + c.table : (c.type === 'livraison' ? 'LIVRAISON' : 'A EMPORTER');
 const prixNet = (s)=>money(s).replace(' DA', '');
 
-/* Bon cuisine d'un poste : seulement les plats de ce poste, en gros caractères */
+/* Bon cuisine d'un poste : seulement les plats de ce poste, fait pour être lu de loin.
+   Poste en bandeau noir, table en très gros, quantités en blanc sur noir, notes en gras,
+   allergie en bandeau, doubles traits ; pas de prix. */
+const CANAL = { salle:'SUR PLACE', emporter:'A EMPORTER', livraison:'LIVRAISON' };
+function grosTitre(c){ return c.type === 'salle' ? 'TABLE ' + c.table : '#' + c.num; }
 function bonCuisine(cfg, imp, c, lignes, envoi, poste){
-  const b = new Bon(imp.largeur);
+  const L = imp.largeur || 48;
   const P = (cfg.postes || []).find(p=>p.id === poste);
-  b.align('c').taille(2, 2).gras(true).ln(qui(c)).taille(1, 1);
-  b.ln((P ? P.nom.toUpperCase() : poste) + '  -  N° ' + c.num + (envoi > 1 ? '  (suite ' + envoi + ')' : ''));
-  b.gras(false).ln(heure(new Date().toISOString()) + '  ' + (c.serveur || '') + (c.couverts ? '  ' + c.couverts + ' couv.' : ''));
-  b.align('l').trait('=');
-  let n = 0;
-  for(const l of lignes){
-    const parts = l.parts.filter(p=>p.poste === poste);
-    if(!parts.length) continue;
-    n++;
-    b.taille(1, 2).gras(true);
-    if(parts.length === 1 && parts[0].n === l.nom) b.bloc(l.qte + ' x ' + l.nom, imp.largeur);
-    else { b.bloc(l.qte + ' x ' + l.nom, imp.largeur); b.gras(false); for(const p of parts) b.bloc('   > ' + p.n, imp.largeur); }
-    b.taille(1, 1).gras(false);
-    for(const o of l.opts || []) b.ln('   + ' + o.n);
-    if(l.note) b.gras(true).bloc('   !! ' + l.note, imp.largeur).gras(false);
-  }
-  if(!n) return null;
-  if(c.note) b.trait().gras(true).bloc('NOTE : ' + c.note).gras(false);
-  b.trait('=').avance(3).couper();
+  const items = [];
+  for(const l of lignes){ const parts = l.parts.filter(p=>p.poste === poste); if(parts.length) items.push({ l, parts }); }
+  if(!items.length) return null;
+  const b = new Bon(L);
+  b.align('c').gras(true).ln(((cfg.resto || {}).nom || 'Allo Sushi').toUpperCase() + '  -  ' + (CANAL[c.type] || '')).gras(false);
+  b.bandeau(P ? P.nom.toUpperCase() : String(poste).toUpperCase(), 2, 2);
+  b.align('c').taille(3, 3).gras(true).ln(grosTitre(c)).taille(1, 1);
+  if(envoi > 1) b.inverse(true).ln('  SUITE ' + envoi + '  ').inverse(false);
+  b.align('l').gras(true).lr(heure(new Date().toISOString()), c.serveur ? 'Serveur : ' + c.serveur : '').gras(false);
+  const d2 = c.type === 'salle' ? (c.couverts ? c.couverts + ' pers.' : '') : ((c.client && c.client.nom) || '');
+  b.lr('Commande #' + c.num, d2);
+  if(c.type === 'livraison' && c.pretPour) b.lr('', 'Prête pour ' + heure(c.pretPour));
+  b.trait('=');
+  items.forEach(({ l, parts }, i)=>{
+    if(i) b.ln('- '.repeat(Math.floor(L / 2)));
+    const q = ' ' + l.qte + ' ';
+    const larg = Math.floor(L / 2) - q.length - 1;
+    const morceaux = require('./impression').couperTexte(l.nom, larg);
+    b.taille(2, 2).gras(true).inverse(true).txt(q).inverse(false).ln(' ' + morceaux[0]);
+    for(const m of morceaux.slice(1)) b.ln(' '.repeat(q.length + 1) + m);
+    b.taille(1, 1);
+    const retrait = (t, pre)=>{ require('./impression').couper(t, L - 7).forEach((m, k)=>b.ln((k ? '       ' : '     ' + pre + ' ') + m)); };
+    if(!(parts.length === 1 && parts[0].n === l.nom)) { b.gras(false); for(const p of parts) retrait(p.n, '-'); }
+    b.gras(true);
+    for(const o of l.opts || []) retrait(o.n, '+');
+    if(l.note){ b.taille(1, 2); retrait(l.note, '>'); b.taille(1, 1); }
+    b.gras(false);
+  });
+  b.trait('=');
+  const allergie = (c.client && c.client.allergie) || c.allergie;
+  if(allergie){ b.bandeau('ALLERGIE : ' + allergie, 1, 2); }
+  if(c.note) b.gras(true).bloc('NOTE : ' + c.note, L).gras(false);
+  if(c.suite) b.align('c').gras(true).ln('-- Suite à venir : ' + c.suite + ' --').gras(false);
+  b.align('c').ln('bon n° ' + c.num + (envoi > 1 ? '-' + envoi : '')).avance(3).couper();
   return b.buffer();
 }
 
@@ -149,4 +168,4 @@ function test(imp){
   return b.buffer();
 }
 
-module.exports = { bonCuisine, bonAnnulation, ticket, bonPart, rapportZ, test };
+module.exports = { grosTitre, bonCuisine, bonAnnulation, ticket, bonPart, rapportZ, test };

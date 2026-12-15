@@ -30,7 +30,15 @@ class Bon {
   ln(t){ return this.txt((t || '') + '\n'); }
   align(a){ return this.raw([ESC, 0x61, a === 'c' ? 1 : a === 'r' ? 2 : 0]); }
   gras(on){ return this.raw([ESC, 0x45, on ? 1 : 0]); }
-  taille(w, h){ return this.raw([GS, 0x21, ((w - 1) << 4) | (h - 1)]); }
+  taille(w, h){ this.w = w || 1; return this.raw([GS, 0x21, ((w - 1) << 4) | (h - 1)]); }
+  inverse(on){ return this.raw([GS, 0x42, on ? 1 : 0]); }   // blanc sur noir
+  /* Bandeau noir sur toute la largeur, texte centré (taille w × h) */
+  bandeau(t, w, h){
+    w = w || 2; h = h || 2;
+    const L = Math.floor(this.l / w); t = String(t).slice(0, L);
+    const g = Math.floor((L - t.length) / 2);
+    return this.align('l').taille(w, h).gras(true).inverse(true).ln(' '.repeat(g) + t + ' '.repeat(L - g - t.length)).inverse(false).gras(false).taille(1, 1);
+  }
   trait(c){ return this.ln((c || '-').repeat(this.l)); }
   /* Ligne gauche + droite alignées (ex. « 2 x Box 1600 .......... 3 200 DA ») */
   lr(g, d, larg){
@@ -140,4 +148,4 @@ class FileImpression {
   annuler(id){ const i = this.file.findIndex(j=>j.id === id); if(i >= 0) this.file.splice(i, 1); this.onChange(); }
 }
 
-module.exports = { Bon, FileImpression, encoder, envoyer, couper, listerImprimantesWindows };
+module.exports = { couperTexte:couper, Bon, FileImpression, encoder, envoyer, couper, listerImprimantesWindows };
