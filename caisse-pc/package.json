@@ -5,6 +5,6 @@
   "description": "Caisse maison Allo Sushi : serveur local hors ligne pour le PC du restaurant (aucune dépendance)",
   "scripts": {
     "start": "node serveur/index.js",
-    "test": "node --test --test-force-exit tests/metier.test.js"
+    "test": "node --test --test-force-exit tests/*.test.js"
   }
 }

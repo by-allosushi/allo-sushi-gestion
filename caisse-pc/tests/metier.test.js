@@ -70,7 +70,7 @@ test('annulation après envoi : motif + accord, comptée dans le rapport', ()=>{
   c = M.ajouterLignes(caissier, c.id, [{ art:'a-4-crispy-chicken' }, { art:'a-nouille-boeuf' }]);
   c = M.envoyer(caissier, c.id);
   const lid = c.lignes[0].id;
-  assert.throws(()=>M.annulerLigne(caissier, { id:c.id, lid, motif:'' }), /Motif/);
+  assert.throws(()=>M.annulerLigne(caissier, { id:c.id, lid, motif:'' }), /Raison/);
   assert.throws(()=>M.annulerLigne(caissier, { id:c.id, lid, motif:'erreur' }), /ACCORD/);
   c = M.annulerLigne(caissier, { id:c.id, lid, motif:'erreur', accord:{ staff:admin.id, pin:'1234' } });
   assert.strictEqual(c.total, 1400);

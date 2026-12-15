@@ -1,7 +1,8 @@
 'use strict';
 /* Allo Sushi — Caisse maison : mise en page des bons imprimés (cuisine, addition, ticket client, rapport Z). */
 const { Bon } = require('./impression');
-const { money, heure, MODES, TYPES, NATURES } = require('./metier');
+const { money, heure } = require('./outils');
+const { MODES, TYPES, NATURES } = require('./constantes');
 
 const dt = (iso)=>{ const d = new Date(iso); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear() + ' ' + heure(iso); };
 const jourFr = (j)=>{ const p = String(j || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : j; };
