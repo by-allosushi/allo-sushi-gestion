@@ -1812,12 +1812,13 @@ function ss_relGrid2(kind, label){
     cols.push({ o, i, p, rest:x.rest, used, sold:ck_r(sold), cr:ck_r(cr), g:gy && used !== null && sold > 0 && used > 0 ? used / sold : null, rend:!gy && used !== null && used > 0 && cr > 0 ? cr / used * 100 : null });
     prev = x; if(x.rest !== null) lastRest = x.rest;
   });
+  (SS.relEc = SS.relEc || {})[kind] = { cols, u:'g' };
   const okc = cols.filter(Boolean); if(!okc.length) return '';
   const last = cols[cols.length - 1], i0 = okc.reduce((a, c)=>a + c.i, 0), p0 = okc.reduce((a, c)=>a + c.p, 0), s0 = okc.reduce((a, c)=>a + c.sold, 0), c0 = okc.reduce((a, c)=>a + c.cr, 0), rest = last ? last.rest : null;
   const used = rest === null || okc.some(c=>c.rest === null) ? null : ck_r(okc[0].o + i0 - rest - p0);
   const tot = { t:1, o:okc[0].o, i:i0, p:p0, rest, used, sold:ck_r(s0), cr:ck_r(c0), g:gy && used !== null && s0 > 0 && used > 0 ? used / s0 : null, rend:!gy && used !== null && used > 0 && c0 > 0 ? c0 / used * 100 : null };
   const rows = gy ? [['Veille', c=>fm(c.o)], ['Faite', c=>fm(c.i)], ['Perte', c=>neg(c.p)], ['Restante', c=>op(c.rest)], ['Utilisée (calc.)', c=>op(c.used)], ['Gyoza vendus', c=>fm(c.sold)], ['g par gyoza', c=>c.g === null ? '—' : ss_fmt(c.g)]]
-    : [['Veille', c=>fm(c.o)], ['Reçu', c=>fm(c.i)], ['Perte', c=>neg(c.p)], ['Restant', c=>op(c.rest)], ['Utilisé (calc.)', c=>op(c.used)], ['Crispy obtenu', c=>fm(c.cr)], ['Rendement', c=>c.rend === null ? '—' : ss_fmt(c.rend) + ' %']];
+    : [['Veille', c=>fm(c.o)], ['Reçu', c=>fm(c.i)], ['Perte', c=>neg(c.p)], ['Disponible', c=>fm(c.o + c.i - c.p)], ['Restant', c=>op(c.rest)], ['Différence', c=>c.rest === null || c.cr > 0 ? '—' : ss_crDiff(c)], ['Utilisé (calc.)', c=>op(c.used)], ['Crispy obtenu', c=>fm(c.cr)], ['Rendement', c=>c.rend === null ? '—' : ss_fmt(c.rend) + ' %']];
   return ss_relBuild(P, cols.concat([tot]), rows, false, ttl);
 }
 /* ---------- réparation : séparer matin et soir quand les pesées du soir ont écrasé celles du matin ---------- */
@@ -1911,15 +1912,29 @@ function ss_ppg(kind){   // prix d'un gramme au dernier achat ; nem : g de poule
   const kw = kind === 'esc' ? ss_nrm(ss_escName() || 'escalope') : kind === 'gam' ? ss_nrm(ss_gamName()) : kind === 'vh' ? ss_vhName() : kind === 'crev' ? ss_nrm(ss_crevName()) : ss_nrm(ss_salName());
   const x = kw ? (SS.prices || []).find(p=>p.n.indexOf(kw) >= 0) : null; return x ? x.ppg : null;
 }
+function ss_crDiff(c){   // poulet cru sans crispy : compté − disponible, en g et en %
+  const dis = c.o + c.i - c.p, d = ck_r(c.rest - dis); if(Math.abs(d) < 0.5) return '0';
+  return (d > 0 ? '+ ' : '− ') + ss_fg(Math.abs(d)) + (dis > 0 ? ' (' + (d > 0 ? '+ ' : '− ') + ss_fmt(Math.abs(d) / dis * 100) + ' %)' : '');
+}
+function ss_ecCru(c){   // ligne « Poulet cru » du cuisinier : données seulement (pas de tolérance)
+  if(!c || c.rest === null || c.rest === undefined) return { v:'<span style="color:var(--ss-mu)">pas encore compté</span>', n:'' };
+  const dis = ck_r(c.o + c.i - c.p), n = `Disponible ${ss_fg(dis)} (veille ${ss_fg(c.o)} + reçu ${ss_fg(c.i)}${c.p ? ' − perte ' + ss_fg(c.p) : ''}) · compté ${ss_fg(c.rest)}`;
+  if(c.cr > 0) return { v:`<span style="font-weight:700">Rendement ${c.rend === null ? '—' : esc(ss_fmt(c.rend)) + ' %'}</span>`, n:n + ` · utilisé ${ss_fg(c.used)} · crispy obtenu ${ss_fg(c.cr)}` };
+  const d = ck_r(c.rest - dis);
+  if(Math.abs(d) < 0.5) return { v:'<span style="color:var(--ss-gT);font-weight:700">✅ 0</span>', n:n + ' · rien utilisé' };
+  const pr = d < 0 ? ss_ppg('esc') : null, da = pr ? Math.round(Math.abs(d) * pr) : null;
+  return { v:`<span style="font-weight:700;${d < 0 ? 'color:var(--ss-rT)' : ''}">${esc(ss_crDiff(c))}${da !== null ? ' · − ' + esc(da.toLocaleString('fr-FR').replace(/ | /g, ' ')) + ' DA' : ''}</span>`, n:n + (d > 0 ? ' · plus que disponible' : ' · rien utilisé en crispy') };
+}
 function ss_ecHtmlCook(P){
-  const L = ((SS_EC[P] || {})[SS.ing] || []).filter(x=>x[2] !== 2);
+  const L = ((SS_EC[P] || {})[SS.ing] || []).filter(x=>x[2] !== 2 || x[0] === 'cru');
   if(!L.length) return '<div class="ss-empty">Pas d’écart suivi ici pour cet ingrédient.</div>';
   ss_prLoad(); let R; try{ R = ss_today(); ss_relPrep(R); }catch(e){ return '<div class="ss-empty">Calcul impossible pour l’instant (données en chargement).</div>'; }
   const S = ss_svcCur() || 's', X = ss_finSheets(P), mi = X.mA ? X.arch.findIndex(a=>a.id === X.mA.id) : -1; SS.relEc = {};
   const fm = (v)=>ss_rd(Math.abs(v)).toLocaleString('fr-FR', { maximumFractionDigits:1 }).replace(/ | /g, ' ');
   const rows = L.map(x=>{
-    try{ ss_relGrid(x[0], x[1]); }catch(e){}
+    try{ x[2] === 2 ? ss_relGrid2(x[0], x[1]) : ss_relGrid(x[0], x[1]); }catch(e){}
     const E = SS.relEc[x[0]], c = E ? (S === 'm' && mi >= 0 ? E.cols[mi] : E.cols[E.cols.length - 1]) : null, u = E ? E.u : 'g';
+    if(x[0] === 'cru'){ const q = ss_ecCru(c); return `<div style="padding:10px 0;border-top:1px solid var(--ss-ln2)"><div class="ss-kv" style="padding:0"><span>${esc(x[1])}</span><span>${q.v}</span></div>${q.n ? `<div class="ss-note" style="margin:4px 0 0">${esc(q.n)}</div>` : ''}</div>`; }
     let v;
     if(!c || c.ec === null || c.ec === undefined) v = '<span style="color:var(--ss-mu)">pas encore compté</span>';
     else if(Math.abs(c.ec) < 0.5) v = '<span style="color:var(--ss-gT);font-weight:700">✅ 0</span>';
