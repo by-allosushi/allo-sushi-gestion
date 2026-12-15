@@ -1916,33 +1916,30 @@ function ss_crDiff(c){   // poulet cru sans crispy : compté − disponible, en 
   const dis = c.o + c.i - c.p, d = ck_r(c.rest - dis); if(Math.abs(d) < 0.5) return '0';
   return (d > 0 ? '+ ' : '− ') + ss_fg(Math.abs(d)) + (dis > 0 ? ' (' + (d > 0 ? '+ ' : '− ') + ss_fmt(Math.abs(d) / dis * 100) + ' %)' : '');
 }
-function ss_ecCru(c){   // ligne « Poulet cru » du cuisinier : données seulement (pas de tolérance)
-  if(!c || c.rest === null || c.rest === undefined) return { v:'<span style="color:var(--ss-mu)">pas encore compté</span>', n:'' };
-  const dis = ck_r(c.o + c.i - c.p), n = `Disponible ${ss_fg(dis)} (veille ${ss_fg(c.o)} + reçu ${ss_fg(c.i)}${c.p ? ' − perte ' + ss_fg(c.p) : ''}) · compté ${ss_fg(c.rest)}`;
-  if(c.cr > 0) return { v:`<span style="font-weight:700">Rendement ${c.rend === null ? '—' : esc(ss_fmt(c.rend)) + ' %'}</span>`, n:n + ` · utilisé ${ss_fg(c.used)} · crispy obtenu ${ss_fg(c.cr)}` };
-  const d = ck_r(c.rest - dis);
-  if(Math.abs(d) < 0.5) return { v:'<span style="color:var(--ss-gT);font-weight:700">✅ 0</span>', n:n + ' · rien utilisé' };
-  const pr = d < 0 ? ss_ppg('esc') : null, da = pr ? Math.round(Math.abs(d) * pr) : null;
-  return { v:`<span style="font-weight:700;${d < 0 ? 'color:var(--ss-rT)' : ''}">${esc(ss_crDiff(c))}${da !== null ? ' · − ' + esc(da.toLocaleString('fr-FR').replace(/ | /g, ' ')) + ' DA' : ''}</span>`, n:n + (d > 0 ? ' · plus que disponible' : ' · rien utilisé en crispy') };
+const ss_daFmt = (v)=>(v > 0 ? '+ ' : v < 0 ? '− ' : '') + Math.abs(Math.round(v)).toLocaleString('fr-FR').replace(/ | /g, ' ') + ' DA';
+function ss_ecVal(q, u, pr, pct){   // « −75 g · −75 DA » : écart et sa valeur au prix du dernier achat (positif comme négatif)
+  if(q === null || q === undefined) return '<span style="color:var(--ss-mu)">pas encore compté</span>';
+  const z = Math.abs(q) < 0.5, fm = ss_rd(Math.abs(q)).toLocaleString('fr-FR', { maximumFractionDigits:1 }).replace(/ | /g, ' ');
+  if(z) return '<span style="color:var(--ss-gT);font-weight:700">✅ 0</span>';
+  return `<span style="font-weight:700;color:${q < 0 ? 'var(--ss-rT)' : 'var(--ss-tx)'}">${q > 0 ? '+ ' : '− '}${esc(fm)}${pct ? ' (' + esc(pct) + ')' : ''}${pr ? ' · ' + esc(ss_daFmt(q * pr)) : ''}</span>`;
 }
 function ss_ecHtmlCook(P){
   const L = ((SS_EC[P] || {})[SS.ing] || []).filter(x=>x[2] !== 2 || x[0] === 'cru');
   if(!L.length) return '<div class="ss-empty">Pas d’écart suivi ici pour cet ingrédient.</div>';
   ss_prLoad(); let R; try{ R = ss_today(); ss_relPrep(R); }catch(e){ return '<div class="ss-empty">Calcul impossible pour l’instant (données en chargement).</div>'; }
   const S = ss_svcCur() || 's', X = ss_finSheets(P), mi = X.mA ? X.arch.findIndex(a=>a.id === X.mA.id) : -1; SS.relEc = {};
-  const fm = (v)=>ss_rd(Math.abs(v)).toLocaleString('fr-FR', { maximumFractionDigits:1 }).replace(/ | /g, ' ');
   const rows = L.map(x=>{
     try{ x[2] === 2 ? ss_relGrid2(x[0], x[1]) : ss_relGrid(x[0], x[1]); }catch(e){}
     const E = SS.relEc[x[0]], c = E ? (S === 'm' && mi >= 0 ? E.cols[mi] : E.cols[E.cols.length - 1]) : null, u = E ? E.u : 'g';
-    if(x[0] === 'cru'){ const q = ss_ecCru(c); return `<div style="padding:10px 0;border-top:1px solid var(--ss-ln2)"><div class="ss-kv" style="padding:0"><span>${esc(x[1])}</span><span>${q.v}</span></div>${q.n ? `<div class="ss-note" style="margin:4px 0 0">${esc(q.n)}</div>` : ''}</div>`; }
     let v;
-    if(!c || c.ec === null || c.ec === undefined) v = '<span style="color:var(--ss-mu)">pas encore compté</span>';
-    else if(Math.abs(c.ec) < 0.5) v = '<span style="color:var(--ss-gT);font-weight:700">✅ 0</span>';
-    else if(c.ec > 0) v = `<span style="font-weight:700">+ ${esc(fm(c.ec))} ${esc(u)}</span>`;
-    else { const pr = ss_ppg(SS_ECP[x[0]]), da = pr ? Math.round(Math.abs(c.ec) * pr) : null; v = `<span style="color:var(--ss-rT);font-weight:700">− ${esc(fm(c.ec))} ${esc(u)}${da !== null ? ' · − ' + esc(da.toLocaleString('fr-FR').replace(/ | /g, ' ')) + ' DA' : ''}</span>`; }
-    return `<div class="ss-kv" style="padding:10px 0;border-top:1px solid var(--ss-ln2)"><span>${esc(x[1])}</span><span>${v}</span></div>`;
+    if(x[0] === 'cru'){   // poulet cru : sans crispy = compté − disponible ; avec crispy = son rendement
+      if(!c || c.rest === null || c.rest === undefined) v = ss_ecVal(null);
+      else if(c.cr > 0) v = `<span style="font-weight:700">rendement ${c.rend === null ? '—' : esc(ss_fmt(c.rend)) + ' %'}</span>`;
+      else { const dis = c.o + c.i - c.p, d = ck_r(c.rest - dis); v = ss_ecVal(d, 'g', ss_ppg('esc'), dis > 0 && Math.abs(d) >= 0.5 ? (d > 0 ? '+ ' : '− ') + ss_fmt(Math.abs(d) / dis * 100) + ' %' : ''); }
+    } else v = ss_ecVal(c ? c.ec : null, u, ss_ppg(SS_ECP[x[0]]));
+    return `<div class="ss-kv" style="padding:10px 0;border-top:1px solid var(--ss-ln2)"><span>${esc(x[1])} <span style="color:var(--ss-mu);font-size:12px">${esc(u)}</span></span><span>${v}</span></div>`;
   }).join('');
-  return `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:${S === 'm' ? '#FFCB66' : '#8FC8FF'}"></span><b>Ton écart · ${ss_svcI(S)} service du ${ss_svcN(S)}</b></div>${rows}<div class="ss-note" style="margin:10px 0 0">Écart = ce que tu as compté − ce qui devait rester d’après les ventes. Un manque est compté en DA au prix du dernier achat (Dépenses).</div></div>`;
+  return `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:${S === 'm' ? '#FFCB66' : '#8FC8FF'}"></span><b>Ton écart · ${ss_svcI(S)} service du ${ss_svcN(S)}</b></div>${rows}<div class="ss-note" style="margin:10px 0 0">Écart = ce que tu as compté − ce qui devait rester d’après les ventes. Valeur en DA au prix du dernier achat dans Dépenses.</div></div>`;
 }
 
 /* ---------- sushi ---------- */
