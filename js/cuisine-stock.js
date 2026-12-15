@@ -1776,7 +1776,7 @@ function ss_relGrid(id, label){
     return `<span data-lb="c${c.k}" onclick="ss_lotBub('c${c.k}')" style="border-bottom:1px dotted var(--ss-mu);cursor:pointer">${fm(c.i)}</span>`;
   };
   const rows = [['Veille', c=>fm(c.o)], [d[4], obt], [d[5], c=>neg(c.s)], ['Perte', c=>neg(c.p)], ['Théo·décl.', c=>fm(c.th) + ' · ' + (c.de === null ? '—' : fm(c.de))]];
-  if(cr) rows.push(['% jeté', c=>c.de === null || !(c.i > 0) ? '—' : ss_fmt(c.de / c.i * 100) + ' %']);
+  if(cr){ const lastK = cols.length - 1; rows.push(['% jeté', c=>{ if(c.de === null) return '—'; if(!c.t && c.k < lastK) return 'gardé'; const base = c.o + c.i; return base > 0 ? ss_fmt(c.de / base * 100) + ' %' : '—'; }]); }   // crispy restant à une relève = gardé pour la suivante, pas jeté ; % jeté = jeté ÷ (veille + obtenu)
   return ss_relBuild(P, cols.concat([tot]), rows, true, ttl);
 }
 function ss_relBuild(P, all, rows, withEc, ttl){
