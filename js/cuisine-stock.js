@@ -231,7 +231,7 @@ function ss_blur(el){
   const k = String(el.getAttribute('data-k') || '').split('|'); if(el.readOnly) return;
   const raw = String(el.value || '').trim(), v = raw === '' ? null : ck_num(raw); if(raw !== '' && (v === null || v < 0)){ el.value = ''; return; }
   if(el.getAttribute('data-def') !== null && raw === el.getAttribute('data-def')) return;   // valeur proposée non modifiée : rien à enregistrer
-  const D = SS.date, doc = ss_doc(D), now = ck_nowIso(), who = SS.who || '', byN = ss_name(who);
+  const D = SS.date, doc = ss_doc(D), now = ck_nowIso(), who = SS.who || '', byN = !who && ss_isAdm() ? 'Admin' : ss_name(who);
   if(k[0] === 'ev'){
     const id = k[1], f = k[2], e = (doc.ev || {})[id] || {}, old = e.f && e.f[f] !== undefined ? e.f[f] : null;
     if(old === v || (old === null && v === null)) return;
@@ -1200,7 +1200,7 @@ function ss_finSheets(P, D){
     s: has && lS === 's' ? { live:1, o:fo } : { live:1, o:{}, arch:has && lS === 'm' } };
 }
 function ss_finPut(P, S, f, v, el){   // enregistre une case de la fiche du service S ; renvoie false si rien n'a changé
-  const D = SS.date, now = ck_nowIso(), who = SS.who || '', byN = ss_name(who), adm = ss_isAdm(), X = ss_finSheets(P, D), T = X[S];
+  const D = SS.date, now = ck_nowIso(), who = SS.who || '', adm = ss_isAdm(), byN = !who && adm ? 'Admin' : ss_name(who), X = ss_finSheets(P, D), T = X[S];
   const fo = T.o || {}, old = fo.f && fo.f[f] !== undefined ? fo.f[f] : null;
   if(old === v || (old === null && v === null)) return false;
   if(fo.fa && fo.fa[f] && ss_locked(fo.fa[f])){ if(el) el.value = old === null ? '' : ss_fmt(old); return false; }
@@ -1223,7 +1223,7 @@ function ss_finHtml2(P, tpl, nn){   // admin : deux colonnes Matin | Soir, chacu
   return (tpl || SS_FIN[P]).map(sc=>{
     const ed = []; sc.r.forEach(r=>{ const a = (mo.fe || {})[r[0]], b = (so.fe || {})[r[0]]; if(a) ed.push(r[1] + ' (Matin) · ' + a.n + ' ' + ss_hm(a.a)); if(b) ed.push(r[1] + ' (Soir) · ' + b.n + ' ' + ss_hm(b.a)); });
     return `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:${sc.c}"></span><b>${esc(sc.t)}</b></div>${sc.n ? `<div class="ss-note" style="margin:0 0 6px">${esc(sc.n())}</div>` : ''}${hd}${sc.r.map(r=>`<div class="ss-row"><span class="ss-lab">${esc(r[1])}</span><div class="ss-pair">${ss_ifld(`fin|${P}|${r[0]}|m`, rf[r[0]], r[2], '')}${ss_ifld(`fin|${P}|${r[0]}|s`, lf[r[0]], r[2], '')}</div></div>`).join('')}${ed.length ? `<div class="ss-note" style="margin:8px 0 0">✎ Corrigé par Admin : ${esc(ed.join(' ; '))}</div>` : ''}</div>`;
-  }).join('') + (nn ? '' : '<div class="ss-note" style="padding:0 4px">Une seule fiche par service : tous les cuisiniers du même poste et du même service remplissent la même colonne. L’heure et le nom du cuisinier sont conservés quand tu corriges.</div>');
+  }).join('') + ss_finDet(P, Object.assign({ svc:'m' }, mo), ss_finLabs(P)) + ss_finDet(P, Object.assign({ svc:'s' }, so), ss_finLabs(P)) + (nn ? '' : '<div class="ss-note" style="padding:0 4px">Une seule fiche par service : tous les cuisiniers du même poste et du même service remplissent la même colonne. L’heure et le nom du cuisinier sont conservés quand tu corriges.</div>');
 }
 function ss_finHtml(P, tpl, nn){
   if(ss_isAdm() && SS.who) return ss_finHtml2(P, tpl, nn);
@@ -1235,7 +1235,7 @@ function ss_finHtml(P, tpl, nn){
   if(S === 's' && !has && X.mA) top += `<div class="ss-note" style="margin:0 2px 10px">Fin du matin enregistrée par ${esc(X.mA.o.byN || '—')} à ${esc(ss_hm(X.mA.o.at))}.</div>`;
   if(S === 'm' && X.has && X.lS === 's') top += `<div class="ss-banner ss-ban wa" style="margin-bottom:10px">Le service du soir a déjà commencé : tu modifies la fin du matin.</div>`;
   if(!nn && T.live && has && fo.by && String(fo.by) === String(SS.who)) bot = fo.done ? `<div class="ss-note" style="margin-top:8px">✓ Service terminé à ${esc(ss_hm(fo.done))}</div>` : `<button class="ss-cta" style="margin-top:6px" onclick="ss_finDone(${ck_a(P)})">✓ Terminer mon service</button><div class="ss-note" style="margin-top:6px">Facultatif : tes pesées sont déjà enregistrées avec l’heure.</div>`;
-  return top + (tpl || SS_FIN[P]).map(s=>`<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:${s.c}"></span><b>${esc(s.t)}</b></div>${s.n ? `<div class="ss-note" style="margin:0 0 6px">${esc(s.n())}</div>` : ''}${s.r.map(r=>ss_row(r[1], `fin|${P}|${r[0]}`, (fo.f || {})[r[0]], r[2], (fo.fa || {})[r[0]])).join('')}</div>`).join('') + (nn ? '' : '<div class="ss-note" style="padding:0 4px">Chaque case s’enregistre dès que tu passes à la suivante. Correction possible pendant 1 heure.</div>') + bot;
+  return top + (tpl || SS_FIN[P]).map(s=>`<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:${s.c}"></span><b>${esc(s.t)}</b></div>${s.n ? `<div class="ss-note" style="margin:0 0 6px">${esc(s.n())}</div>` : ''}${s.r.map(r=>ss_row(r[1], `fin|${P}|${r[0]}`, (fo.f || {})[r[0]], r[2], (fo.fa || {})[r[0]])).join('')}</div>`).join('') + (nn ? '' : '<div class="ss-note" style="padding:0 4px">Chaque case s’enregistre dès que tu passes à la suivante. Correction possible pendant 1 heure.</div>') + ss_finDet(P, fo, ss_finLabs(P)) + bot;
 }
 
 /* ---------- service du cuisinier : ☀️ matin / 🌙 soir, choisi à la connexion une fois par jour ---------- */
@@ -1272,8 +1272,41 @@ function ss_svcSplit(P, list, card, sumF, unit){   // list : du plus récent au 
   list.forEach(e=>{ g[ss_evSvc(e, cut)].push(e); });
   if(!g.s.length && !g.m.length) return list.map(card).join('');
   if(g[''].length){ const ts = g.s.map(tm).filter(x=>!isNaN(x)), t0 = ts.length ? Math.min.apply(null, ts) : Infinity; g[''].forEach(e=>{ (tm(e) >= t0 ? g.s : g.m).push(e); }); const srt = (a, b)=>(tm(b) || 0) - (tm(a) || 0); g.s.sort(srt); g.m.sort(srt); }
-  const hd = (S, L)=>{ const nm = [...new Set(L.map(e=>e.byN).filter(Boolean))].join(', '), tot = sumF ? L.reduce((a, e)=>a + (Number(sumF(e)) || 0), 0) : null; return `<div class="ss-sh" style="margin:14px 4px 8px"><span class="ss-dot" style="background:${S === 'm' ? '#FFCB66' : '#8FC8FF'}"></span><b>${ss_svcI(S)} Service du ${ss_svcN(S)}</b><span style="margin-left:auto;font-size:12.5px;color:var(--ss-mu);text-align:right">${esc(nm || '—')} · ${L.length}${tot !== null ? ' · ' + esc(ss_fg(tot, unit)) : ''}</span></div>`; };
-  return ['s', 'm'].map(S=>g[S].length ? hd(S, g[S]) + g[S].map(card).join('') : '').join('');
+  const hd = (S, L)=>{ const nm = [...new Set(L.map(e=>e.byN).filter(Boolean))].join(', '), tot = sumF ? L.reduce((a, e)=>a + (Number(sumF(e)) || 0), 0) : null, k = 'sv' + P + S + (L[0] ? L[0].t : ''), op = (SS.det || {})[k];
+    return `<div class="ss-sh" style="margin:14px 4px 8px"><span class="ss-dot" style="background:${S === 'm' ? '#FFCB66' : '#8FC8FF'}"></span><b>${ss_svcI(S)} Service du ${ss_svcN(S)}</b><button onclick="ss_detTog('${k}')" style="margin-left:auto;font-size:12.5px;color:var(--ss-tx);text-align:right;background:var(--ss-card);border:1px solid var(--ss-ln3);border-radius:10px;padding:3px 9px;cursor:pointer">${esc(nm || '—')} · ${L.length}${tot !== null ? ' · <b>' + esc(ss_fg(tot, unit)) + '</b>' : ''} ${op ? '▴' : '▾'}</button></div>` + (op ? ss_evDet(L, sumF, unit) : ''); };
+  return ['s', 'm'].map(S=>g[S].length ? hd(S, g[S]) + g[S].map(e=>card(e) + ss_evMoveBar(e, S)).join('') : '').join('');
+}
+/* ---------- détail des saisies (qui, quand, combien, corrections) ---------- */
+function ss_hList(h, lab){ return Object.keys(h || {}).sort().map(t=>h[t]).filter(x=>x && x.k !== undefined).map(x=>`✎ ${esc(x.w || '?')} ${esc(ss_hm(x.a))} : ${lab && lab[x.k] ? esc(lab[x.k]) + ' ' : ''}${esc(x.k === 'svc' ? (x.o === 'm' ? 'matin' : 'soir') : ss_fmt(x.o))} → ${esc(x.k === 'svc' ? (x.n === 'm' ? 'matin' : 'soir') : x.n === '' ? 'vide' : ss_fmt(x.n))}`); }
+function ss_detTog(k){ SS.det = SS.det || {}; SS.det[k] = !SS.det[k]; ss_render(); }
+function ss_evDet(L, sumF, unit){
+  return `<div class="ss-card" style="padding:8px 12px;margin:-2px 0 10px">${L.slice().sort((a, b)=>String(a.at || '').localeCompare(String(b.at || ''))).map(e=>{ const hs = ss_hList(e.h); return `<div style="padding:6px 0;border-top:1px solid var(--ss-ln2);font-size:13px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(ss_hm(e.at))} · <b>${esc(e.byN || '?')}</b>${e.no ? ' · ' + esc(e.no) : ''}</span><span style="font-weight:600">${sumF ? esc(ss_fg(Number(sumF(e)) || 0, unit)) : ''}</span></div>${hs.length ? `<div class="ss-note" style="margin:2px 0 0">${hs.join('<br>')}</div>` : ''}</div>`; }).join('')}</div>`;
+}
+function ss_evMove(id, S){   // admin : ranger une saisie dans l'autre service (suivi gardé dans h)
+  if(!ss_isAdm()) return; const D = SS.date, e = (ss_doc(D).ev || {})[id]; if(!e) return; const cut = ss_svcCut(e.p || ''), old = ss_evSvc(e, cut) || '';
+  ck_write('ss_' + D, { ssdate:D, ev:{ [id]:{ svc:S, h:{ [Date.now()]:{ k:'svc', o:old, n:S, w:'Admin', a:ck_nowIso() } } } } }); SS.dirty = true; ss_render();
+}
+const ss_evMoveBar = (e, S)=>ss_isAdm() ? `<div class="ss-note" style="margin:-6px 4px 12px;display:flex;justify-content:space-between;align-items:center">Rangé dans le service du ${ss_svcN(S)}<button class="ss-bt" style="height:28px;font-size:12px" onclick="ss_evMove(${ck_a(e.id)},'${S === 'm' ? 's' : 'm'}')">${ss_svcI(S === 'm' ? 's' : 'm')} Passer au ${S === 'm' ? 'soir' : 'matin'}</button></div>` : '';
+function ss_finDet(P, fo, labs){
+  const f = (fo || {}).f || {}, fa = fo.fa || {}, fb = fo.fb || {}, ks = Object.keys(f).filter(k=>f[k] !== null && f[k] !== undefined && labs[k]);
+  if(!ks.length && !Object.keys(fo.h || {}).length) return '';
+  const k0 = 'fin' + P + (fo.svc || ''), open = (SS.det || {})[k0];
+  return `<button class="ss-bt" style="width:100%;margin:4px 0 8px" onclick="ss_detTog('${k0}')">📋 ${open ? 'Masquer' : 'Voir'} le détail${ss_isAdm() && fo.svc ? ' du ' + ss_svcN(fo.svc) : ''} (qui, quand)</button>` + (open ? `<div class="ss-card" style="padding:8px 12px">${ks.map(k=>`<div style="padding:5px 0;border-top:1px solid var(--ss-ln2);font-size:13px;display:flex;justify-content:space-between;gap:8px"><span>${esc(labs[k])}</span><span><b>${esc(ss_fmt(f[k]))}</b> · ${esc(((fb[k] || {}).n) || '?')} ${esc(ss_hm(fa[k]))}</span></div>`).join('')}${(()=>{ const hs = ss_hList(fo.h, labs); return hs.length ? `<div class="ss-note" style="margin:6px 0 0">Corrections :<br>${hs.join('<br>')}</div>` : ''; })()}</div>` : '');
+}
+/* ---------- alerte admin : Fin manquante ----------
+   un poste dont un cuisinier a choisi le soir (svcLog) doit avoir une Fin du soir ; un cuisinier qui fait matin et soir choisit « matin » et fait une seule Fin */
+function ss_admAlert(){
+  const D = SS.date, doc = ss_doc(D), log = doc.svcLog || {}, past = D < ck_service0(), out = [];
+  ['Wok', 'Sushi'].forEach(P=>{
+    const role = P === 'Wok' ? 'wok' : 'sushi', X = ss_finSheets(P, D), last = {};
+    Object.keys(log).sort().forEach(t=>{ const x = log[t]; if(x && x.w) last[x.w] = x; });
+    const cooks = (S)=>Object.keys(last).filter(w=>last[w].a === S && ss_roles(w).indexOf(role) >= 0).map(w=>last[w].n || ss_name(w));
+    const nm = P === 'Wok' ? 'Chaud' : 'Sushi', mDone = ss_finHas(X.m.o), sDone = ss_finHas(X.s.o);
+    if(cooks('s').length && !sDone) out.push(`🌙 ${nm} : Fin du soir ${past ? 'manquante' : 'pas encore faite'} (${esc(cooks('s').join(', '))})`);
+    if(cooks('m').length && !mDone && (past || cooks('s').length || sDone)) out.push(`☀️ ${nm} : Fin du matin ${past ? 'manquante' : 'pas encore faite'} (${esc(cooks('m').join(', '))})`);
+    if(past && !mDone && !sDone && !cooks('m').length && !cooks('s').length && ss_evs(doc).some(e=>e.p === P)) out.push(`${nm} : aucune Fin ce jour-là`);
+  });
+  return out.length ? `<div class="ss-ban ${past ? 'er' : 'wa'}" style="margin-bottom:10px">${out.join('<br>')}</div>` : '';
 }
 /* ---------- admin : fusion des Fins en double (ancien fonctionnement : un 2e cuisinier du même service créait une relève) ---------- */
 function ss_finLabs(P){ const lab = {}, L = [SS_FIN[P]]; if(P === 'Wok') L.push(SS_FIN_GA, SS_FIN_VH); else L.push(SS_FIN_AV, SS_FIN_SAL, SS_FIN_CRS); L.forEach(t=>(t || []).forEach(sec=>sec.r.forEach(r=>{ lab[r[0]] = sec.t.replace(/^\d+ · /, '') + ' · ' + r[1]; }))); return lab; }
@@ -1868,7 +1901,7 @@ function ss_adminHtml(){
   SS.bk = "try{showModule('home')}catch(e){}";
   let h = `<div class="ss-hd"><button class="ss-bt ss-bk" onclick="${SS.bk}">‹</button><div class="ss-av ad">AD</div><div class="ss-grow"><div class="ss-ttl">SOP Stock cuisine</div><div class="ss-sub">Admin</div></div><button class="ss-bt ss-otbtn" onclick="ss_otOpen()">📖 Outils</button></div>`;
   h += `<div class="ss-card" style="padding:10px"><div style="display:flex;gap:8px;align-items:center"><button class="ss-bt" onclick="ss_dd(-1)">‹</button><input type="date" class="ss-inp" value="${esc(SS.date)}" onchange="ss_setD(this.value)"><button class="ss-bt" onclick="ss_dd(1)">›</button></div><div style="display:flex;gap:3px;margin-top:8px;flex-wrap:nowrap">${[['stock', '📊 Stock'], ['aide', '🔪 Aide'], ['wok', '🥘 Chaud'], ['sushi', '🍣 Sushi'], ['mag', '📦 Magasin']].map(x=>`<button class="ss-bt" style="flex:1;min-width:0;padding:9px 0;font-size:10.5px;white-space:nowrap;overflow:hidden" onclick="SS.who='admin';SS.view='${x[0]}';ss_render()">${x[1]}</button>`).join('')}</div></div>` + ss_ban() + ss_seg(tabs, SS.at, 'ss_setAt');
-  return h + (SS.at === 'jour' ? ss_admJour(R) : SS.at === 'jrn' ? ss_admJrn() : SS.at === 'poids' ? ss_admPoids() : SS.at === 'fic' ? ss_admFiches() : SS.at === 'res' ? ss_admRes() : SS.at === 'mag' ? ss_admMag() : ss_admReg());
+  return h + (SS.at === 'jour' ? ss_admAlert() + ss_admDup() + ss_admJour(R) : SS.at === 'jrn' ? ss_admJrn() : SS.at === 'poids' ? ss_admPoids() : SS.at === 'fic' ? ss_admFiches() : SS.at === 'res' ? ss_admRes() : SS.at === 'mag' ? ss_admMag() : ss_admReg());
 }
 const ss_setAt = (v)=>{ SS.at = v; SS.rf = ''; if(v === 'reg') SS.users = null; if(v === 'poids') ss_loadHist(); ss_render(); };
 function ss_setD(v){ if(ck_okDate(v)){ SS.adate = v; ss_render(); } }
@@ -2057,6 +2090,6 @@ function ss_admReg(){
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Gamba dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().gamName || 'gamba')}" onblur="ss_setGamName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont à valider par le cuisinier Chaud, en Réception.</div></div>`;
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#FF9A8C"></span><b>Saumon dans Dépenses</b></div><span class="ss-lab">Mot cherché dans le nom de l’article</span><input class="ss-inp" value="${esc(ss_cfgNow().salName || 'saumon')}" onblur="ss_setSalName(this.value)"><div class="ss-note" style="margin-top:8px">Les achats dont le nom contient ce mot sont comptés comme saumon.</div></div>`;
   h += `<div class="ss-card"><div class="ss-sh"><span class="ss-dot" style="background:#8FC8FF"></span><b>Début du service du jour</b></div><span class="ss-lab">Avant cette heure (0 à 10), les saisies comptent pour la veille</span><input class="ss-inp" inputmode="numeric" value="${esc(String(ss_cut()))}" onblur="ss_setCut(this.value)"></div>`;
-  h += ss_admGram() + ss_admGramSel() + ss_admMgBoissonAdd() + ss_admMgCfg() + ss_admIvCfg() + ss_admDup() + ss_admRelFix() + ss_ver();
+  h += ss_admGram() + ss_admGramSel() + ss_admMgBoissonAdd() + ss_admMgCfg() + ss_admIvCfg() + ss_admRelFix() + ss_ver();
   return h;
 }
