@@ -1091,8 +1091,9 @@ function ss_ingBar(P, lv){
 function ss_wokHtml(){
   if((SS.ing === 'inv' && !ss_ivList('Wok').length) || SS.ing === 'avo') SS.ing = 'poulet';
   const lv = SS.wt === 'farce' ? 'svc' : SS.wt;
-  let h = ss_top('Chaud', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['farce', 'Service'], ['fin', 'Fin']], SS.wt, 'ss_setWt') + ss_ingBar('Wok', lv);
+  let h = ss_top('Chaud', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['farce', 'Service'], ['fin', 'Fin'], ['ec', 'Écart']], SS.wt, 'ss_setWt') + ss_ingBar('Wok', lv === 'ec' ? 'fin' : lv);
   if(SS.ing === 'inv') return h + ss_ivHtml('Wok');
+  if(SS.wt === 'ec') return h + ss_ecHtml('Wok');
   if(SS.ing === 'sal') return h + (SS.wt === 'farce' ? ss_saSvc('Wok') : '<div class="ss-empty">Rien à faire ici pour le saumon.<br>Tout se passe en Service.</div>');
   if(SS.ing === 'gam') return h + (SS.wt === 'rec' ? ss_gaRec() : SS.wt === 'farce' ? ss_gaSvc() : ss_gaFin());
   if(SS.ing === 'vh') return h + (SS.wt === 'rec' ? ss_vhRec() : SS.wt === 'farce' ? ss_vhSvc() : ss_vhFin());
@@ -1884,12 +1885,24 @@ function ss_admCrev(C){
   return h;
 }
 
+/* ---------- onglet « Écart » des cuisiniers : les mêmes tableaux par relève que l'admin, en lecture seule, pour l'ingrédient choisi ---------- */
+const SS_EC = { Wok:{ poulet:[['wok', 'Poulet wok'], ['hac', 'Poulet à hacher'], ['fn', 'Farce de nem'], ['nem', 'Nems'], ['gyo', 'Farce de gyoza', 2]], gam:[['gamB', 'Gamba brute'], ['gamD', 'Gamba décortiquée'], ['gamN', 'Nems gamba']], vh:[['vh', 'Viande hachée'], ['gyb', 'Farce de gyoza bœuf', 2]] },
+  Sushi:{ poulet:[['cru', 'Poulet cru', 2], ['crispy', 'Poulet crispy']], crev:[['crevB', 'Crevette brute'], ['crevD', 'Crevette décortiquée'], ['crevC', 'Crevette crispy']], sal:[['salF', 'Saumon filets'], ['salN', 'Saumon nettoyé']] } };
+function ss_ecHtml(P){
+  const L = (SS_EC[P] || {})[SS.ing];
+  if(!L) return '<div class="ss-empty">Pas d’écart suivi ici pour cet ingrédient.</div>';
+  let R; try{ R = ss_today(); ss_relPrep(R); }catch(e){ return '<div class="ss-empty">Calcul impossible pour l’instant (données en chargement).</div>'; }
+  const body = L.map(x=>{ try{ return x[2] === 2 ? ss_relGrid2(x[0], x[1]) : ss_relGrid(x[0], x[1]); }catch(e){ return ''; } }).join('');
+  return `<div class="ss-card">${body}<div class="ss-note" style="margin:10px 0 0">Une colonne par service (☀️ matin, 🌙 soir) et le total de la journée. Écart = ce que tu as compté − ce qui devait rester d’après les ventes. 0 en vert : tout va bien. + : il reste plus que prévu. − : il manque. Les chiffres se mettent à jour à chaque saisie et à chaque vente.</div></div>`;
+}
+
 /* ---------- sushi ---------- */
 function ss_sushiHtml(){
   if(SS.ing === 'gam' || SS.ing === 'vh' || (SS.ing === 'inv' && !ss_ivList('Sushi').length)) SS.ing = 'poulet';
-  if(SS.ing === 'avo') return ss_top('Sushi', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['cuis', 'Service'], ['fin', 'Fin']], SS.st, 'ss_setSt') + ss_ingBar('Sushi', SS.st === 'cuis' ? 'svc' : SS.st) + (SS.st === 'rec' ? ss_avRec() : SS.st === 'fin' ? ss_avFin() : ss_avSvc());
-  let h = ss_top('Sushi', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['cuis', 'Service'], ['fin', 'Fin']], SS.st, 'ss_setSt') + ss_ingBar('Sushi', SS.st === 'cuis' ? 'svc' : SS.st);
+  if(SS.ing === 'avo') return ss_top('Sushi', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['cuis', 'Service'], ['fin', 'Fin'], ['ec', 'Écart']], SS.st, 'ss_setSt') + ss_ingBar('Sushi', SS.st === 'cuis' ? 'svc' : SS.st === 'ec' ? 'fin' : SS.st) + (SS.st === 'ec' ? ss_ecHtml('Sushi') : SS.st === 'rec' ? ss_avRec() : SS.st === 'fin' ? ss_avFin() : ss_avSvc());
+  let h = ss_top('Sushi', ck_frDate(SS.date), ss_isAdm() ? "SS.who=null;SS.view='';ss_render()" : '') + ss_ban() + ss_seg([['rec', 'Réception'], ['cuis', 'Service'], ['fin', 'Fin'], ['ec', 'Écart']], SS.st, 'ss_setSt') + ss_ingBar('Sushi', SS.st === 'cuis' ? 'svc' : SS.st === 'ec' ? 'fin' : SS.st);
   if(SS.ing === 'inv') return h + ss_ivHtml('Sushi');
+  if(SS.st === 'ec') return h + ss_ecHtml('Sushi');
   if(SS.ing === 'sal') return h + (SS.st === 'rec' ? ss_saRec() : SS.st === 'fin' ? ss_finHtml('Sushi', SS_FIN_SAL) : ss_saSvc('Sushi'));
   if(SS.ing === 'crev') return h + (SS.st === 'rec' ? ss_crRec('Sushi') : SS.st === 'fin' ? ss_crFin() : ss_crSvc('Sushi'));
   if(SS.st === 'rec') return h + ss_recHtml('Sushi');
