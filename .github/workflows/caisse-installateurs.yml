@@ -114,5 +114,6 @@ jobs:
           L'application trouve toute seule la caisse sur le Wi-Fi du resto.
           NOTES
           sed -i 's/^          //' notes.md
+          gh release delete caisse-essai-ci --repo "$GITHUB_REPOSITORY" --cleanup-tag -y || true   # ancien essai, plus utile
           gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag -y || true
           gh release create "$TAG" sortie/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TITRE" --notes-file notes.md $PRE
