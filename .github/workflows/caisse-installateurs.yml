@@ -40,13 +40,20 @@ jobs:
         with: { node-version: 22 }
       - name: Préparer
         working-directory: caisse-pc/bureau
-        run: npm install --no-audit --no-fund
+        shell: bash
+        run: npm install --no-audit --no-fund 2>&1 | tee -a ../../journal.txt; test ${PIPESTATUS[0]} -eq 0
       - name: Setup.exe 64 bits
         working-directory: caisse-pc/bureau
-        run: npx electron-builder --win --x64 --publish never
+        shell: bash
+        run: npx electron-builder --win --x64 --publish never 2>&1 | tee -a ../../journal.txt; test ${PIPESTATUS[0]} -eq 0
       - name: Setup.exe 32 bits
         working-directory: caisse-pc/bureau
-        run: npx electron-builder --win --ia32 --publish never
+        shell: bash
+        run: npx electron-builder --win --ia32 --publish never 2>&1 | tee -a ../../journal.txt; test ${PIPESTATUS[0]} -eq 0
+      - name: Journal en cas d'erreur
+        if: failure()
+        shell: bash
+        run: tail -c 6000 journal.txt | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log('::error title=journal windows::'+d.replace(/%/g,'%25').replace(/\r/g,'').replace(/\n/g,'%0A')))"
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -60,14 +67,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - name: Préparer
         working-directory: caisse-pc/android
         run: |
-          npm install --no-audit --no-fund
-          npx cap add android
-          cp MainActivity.java android/app/src/main/java/dz/allosushi/caisse/MainActivity.java
+          set -o pipefail
+          { npm install --no-audit --no-fund && npx cap add android && cp MainActivity.java android/app/src/main/java/dz/allosushi/caisse/MainActivity.java; } 2>&1 | tee -a ../../journal.txt
       - name: Icône et écran de démarrage
         working-directory: caisse-pc/android
         continue-on-error: true
@@ -75,12 +81,14 @@ jobs:
       - name: APK
         working-directory: caisse-pc/android
         run: |
-          npx cap sync android
+          set -o pipefail
+          { npx cap sync android && cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon; } 2>&1 | tee -a ../../journal.txt
           cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
           V=$(node -p "require('../package.json').version")
           cp app/build/outputs/apk/debug/app-debug.apk "../Allo-Sushi-Caisse-$V.apk"
+      - name: Journal en cas d'erreur
+        if: failure()
+        run: tail -c 6000 journal.txt | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log('::error title=journal android::'+d.replace(/%/g,'%25').replace(/\r/g,'').replace(/\n/g,'%0A')))"
       - uses: actions/upload-artifact@v4
         with:
           name: android
