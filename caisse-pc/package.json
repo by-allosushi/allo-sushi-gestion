@@ -1,6 +1,6 @@
 {
   "name": "allo-sushi-caisse",
-  "version": "2.0.6",
+  "version": "2.0.7",
   "private": true,
   "description": "Caisse maison Allo Sushi : serveur local hors ligne pour le PC du restaurant (aucune dépendance)",
   "scripts": {
