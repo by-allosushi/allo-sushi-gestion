@@ -435,13 +435,13 @@ G.systeme = ()=>{
 const RUBRIQUES_G = {
   stock:{ ic:'📦', t:'Stock', onglets:[['sopstock', '📦', 'SOP Stock']] },
   rh:{ ic:'👥', t:'RH', onglets:[['pointage', '⏱️', 'Pointage et paie'], ['paie', '💵', 'Ma fiche de paie'], ['users', '🔐', 'Comptes de gestion']] },
-  finances:{ ic:'💰', t:'Finances', onglets:[['depenses', '🧾', 'Dépenses'], ['dettes', '📒', 'Carnet privé']] }
+  finances:{ ic:'💰', t:'Finances', onglets:[['depenses', '🧾', 'Dépenses'], ['caissemaison', '📡', 'Tableau à distance'], ['dettes', '📒', 'Carnet privé']] }
 };
 const gPerm = ()=>S.moi ? ls.get('gperm-' + S.moi.id, null) : null;   // droits de gestion du compte relié (gardés après la 1re connexion)
 function gOngletPermis(k){
   const g = gPerm(); if(!g) return false;
   if(k === 'users') return !!g.isAdmin;
-  if(k === 'dettes') return !!g.dettes;
+  if(k === 'dettes') return !!g.dettes; if(k === 'caissemaison') k = 'restopro';
   return !!g.isAdmin || !!(g.permissions || {})[k];
 }
 const gOnglets = (r)=>RUBRIQUES_G[r].onglets.filter(([k])=>gOngletPermis(k));

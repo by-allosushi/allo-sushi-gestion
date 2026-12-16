@@ -10,7 +10,7 @@ const MODULE_DEFS = [
   { key:'pointage', label:'Pointage',  ic:'⏱️', desc:'Heures, anomalies & paie' },
   { key:'sopstock', label:'SOP Stock cuisine', ic:'📦', desc:'Stock du poulet : découpe, Wok, Sushi, écarts' },
   { key:'restopro', label:'CA Resto Pro', ic:'📈', desc:'Chiffre d’affaires & remises' },
-  { key:'caissemaison', label:'Caisse maison', ic:'🍣', desc:'Rapports Z de la nouvelle caisse' },
+  { key:'caissemaison', label:'Tableau à distance', ic:'📡', desc:'Chiffres du resto en direct + rapports Z' },
   { key:'paie',     label:'Ma fiche de paie', ic:'💵', desc:'Ma paie de la semaine' },
 ];
 let session = null; // { username, isAdmin, permissions:{caisse,pointage} }
