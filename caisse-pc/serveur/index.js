@@ -264,6 +264,8 @@ function demarrer(opts){
   route('gestion/salle', 'gestion', (moi, b)=>M.enregistrerSalle(moi, b));
   route('gestion/qr', 'gestion', (moi, b)=>b.refaire ? M.refaireQR(moi, b) : M.qrTables(moi));
   route('gestion/staff', 'gestion', (moi, b)=>M.enregistrerStaff(moi, b));
+  route('rh/liste', 'gestion', (moi)=>M.staffRH(moi));
+  route('rh/checklist', null, (moi, b)=>M.validerChecklist(moi, b));
   route('gestion/staff-liste', 'gestion', ()=>store.liste('staff').map(s=>({ id:s.id, nom:s.nom, role:s.role, actif:s.actif !== false, droits:s.droits || {}, remiseMax:s.remiseMax,
     langue:s.langue || 'fr', poste:s.poste || '', tel:s.tel || '', formation:!!s.formation, gest:s.gest || {}, pinProvisoire:!!s.pinProvisoire, vuLe:s.vuLe || null })));
   route('gestion/test-imprimante', 'gestion', (moi, b)=>{

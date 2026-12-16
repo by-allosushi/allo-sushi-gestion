@@ -351,6 +351,7 @@ Object.assign(A, {
       '<div class="ligne-chk"><span class="f1">' + T('Taille du texte') + '</span><div class="cats">' + ['A', 'A+', 'A++'].map((x, i)=>'<span class="cat ' + (taille === i ? 'on' : '') + '" data-a="taille" data-v="' + i + '">' + x + '</span>').join('') + '</div></div>' +
       '<div class="ligne-chk"><span class="f1">' + T('Son') + '</span><div class="cats"><span class="cat ' + (!ls.get('muet', false) ? 'on' : '') + '" data-a="muet" data-v="0">🔊</span><span class="cat ' + (ls.get('muet', false) ? 'on' : '') + '" data-a="muet" data-v="1">🔇</span></div></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn c" data-a="changerCode">🔑 ' + T('Changer mon code') + '</button>' +
+      ((S.moi.taches || []).length || (S.moi.checklist || []).length ? '<button class="btn c" data-a="mesTaches">📋 ' + T('Mes tâches') + '</button>' : '') +
       (S.moi.role === 'admin' ? '<button class="btn vi" data-a="formationMoi">🎓 ' + (S.moi.formation ? T('Arrêter la formation') : T('Mode formation')) + '</button>' : '') +
       (droit('commande') ? '<button class="btn c" data-a="tabletteClient">📱 ' + T('Tablette client') + '</button>' : '') +
       (droit('encaisser') ? '<button class="btn c" data-a="ouvrirEcranClient">🖥 ' + T('Écran client') + '</button>' : '') +
@@ -460,6 +461,7 @@ Object.assign(A, {
 /* Après la connexion : code provisoire à changer, message du jour, ouverture du service */
 async function apresConnexion(){
   if(S.moi.changerPin) await A.changerCode(true);
+  if(window.checklistDebut) await checklistDebut();
   const mj = S.cfg.messageJour;
   if(mj && mj.texte && mj.jour === S.service.jour && ls.get('mj-vu-' + S.moi.id, '') !== mj.le){
     await new Promise((ok)=>ouvrir(entete('📢 ' + T('Message du jour'), esc(mj.par) + ' · ' + hhmm(mj.le)) + '<div class="mb"><p style="font-size:19px;font-weight:700;white-space:pre-wrap">' + esc(mj.texte) + '</p></div><div class="mf"><button class="btn r g f1" data-a="fermer">' + T('Bien reçu') + '</button></div>', '', { fin:ok }));

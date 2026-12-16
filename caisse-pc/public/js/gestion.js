@@ -3,7 +3,7 @@
 
 const ONGLETS = [
   ['resto', '🎨', 'Restaurant et tickets'], ['message', '📢', 'Message du jour'], ['carte', '🍣', 'Carte et prix'], ['salle', '🪑', 'Plan de salle'], ['qr', '📱', 'QR et tablettes'],
-  ['personnel', '👥', 'Personnel et droits'], ['postes', '🔥', 'Postes cuisine'], ['imprimantes', '🖨', 'Imprimantes'], ['livraison', '🛵', 'Zones et livreurs'],
+  ['postes', '🔥', 'Postes cuisine'], ['imprimantes', '🖨', 'Imprimantes'], ['livraison', '🛵', 'Zones et livreurs'],
   ['promos', '🏷', 'Promos et happy hour'], ['fidelite', '⭐', 'Fidélité et objectifs'], ['enligne', '📥', 'Commandes des clients'], ['service', '✅', 'Check-list, frigos, emballages'],
   ['synchro', '☁️', 'Internet / Firebase'], ['sauvegarde', '💾', 'Sauvegarde'], ['historique', '🕘', 'Historique des actions'], ['systeme', '🖥', 'État du système']
 ];
@@ -255,7 +255,7 @@ Object.assign(A, {
   async gsOk(){
     const m = mGs(); m.lire(); const s = m.gs.s;
     const r = await act('gestion/staff', { id:s.id, nom:s.nom, tel:s.tel, role:s.role, poste:s.poste || '', langue:s.langue, actif:s.actif, formation:s.formation, droits:s.droits, gest:s.gest || {}, remiseMax:s.remiseMax, pin:s.pinTape || undefined }, T('Employé enregistré'));
-    if(r){ fermer(); S.ui.staffL = null; if(s.id === S.moi.id) await recharger(true); rendre(); }
+    if(r){ fermer(); S.ui.staffL = null; S.ui.rhL = null; if(s.id === S.moi.id) await recharger(true); rendre(); }
   }
 });
 
@@ -464,7 +464,7 @@ G.systeme = ()=>{
    mêmes données Firebase que les téléphones. */
 const RUBRIQUES_G = {
   stock:{ ic:'📦', t:'Stock', onglets:[['sopstock', '📦', 'SOP Stock'], ['fiches', '📋', 'Fiches techniques'], ['stocks', '🏬', 'Stock par lieu'], ['achats', '🛒', 'Achats']] },
-  rh:{ ic:'👥', t:'RH', onglets:[['planning', '🗓️', 'Planning'], ['pointage', '⏱️', 'Pointage et paie'], ['paie', '💵', 'Ma fiche de paie'], ['dossiers', '🗂️', 'Dossiers du personnel'], ['users', '🔐', 'Comptes de gestion']] },
+  rh:{ ic:'👥', t:'RH', onglets:[['rhEmployes', '👥', 'Employés'], ['rhAcces', '🔐', 'Accès'], ['pointage', '💰', 'Paie et pointage'], ['planning', '🗓️', 'Planning'], ['paie', '💵', 'Ma fiche de paie'], ['users', '🌐', 'Comptes de gestion (téléphones)']] },
   qualite:{ ic:'🧼', t:'HACCP', onglets:[['haccp', '🧼', 'HACCP']] },
   finances:{ ic:'💰', t:'Finances', onglets:[['depenses', '🧾', 'Dépenses'], ['caissemaison', '📡', 'Tableau à distance'], ['rentab', '📊', 'Rentabilité'], ['dettes', '📒', 'Carnet privé']] }
 };
@@ -482,6 +482,7 @@ function gPerm(){
   return { isAdmin:false, permissions:perms, dettes:false, appareil:true };
 }
 function gOngletPermis(k){
+  if(typeof NATIF_G !== 'undefined' && NATIF_G[k]) return droit('gestion');   // fiche RH du logiciel : gérant (droit Gestion)
   const g = gPerm(); if(!g) return false;
   if(k === 'users' || k === 'dossiers' || k === 'rentab') return !!g.isAdmin;
   if(k === 'planning') return true;   // tout le monde voit le planning
@@ -504,7 +505,8 @@ function rendreG(r){
   const aide = r ? '' : '<div class="bloc" style="margin-bottom:8px"><b>' + T(perso ? 'Reliez votre compte de gestion' : 'Reliez cet appareil (une seule fois)') + '</b><div class="mut">' +
     T(perso ? 'Votre compte personnel : Comptes de gestion et Carnet privé.' : 'Connectez ici le compte de l\'appareil créé dans Comptes de gestion. Il faut internet cette fois seulement ; ensuite chaque employé entre avec son PIN, même hors ligne.') + '</div>' +
     (S.moi.role === 'admin' ? '<button class="btn c sm" style="margin-top:8px" data-a="gLier" data-v="' + (perso ? 'appareil' : 'perso') + '">' + T(perso ? 'Relier l\'appareil à la place' : 'Relier mon compte personnel') + '</button>' : '') + '</div>';
-  return '<div class="col" style="flex:1;min-height:0;display:flex;flex-direction:column">' + aide + barre + '<div id="place-gweb" style="flex:1;min-height:200px;display:flex;align-items:center;justify-content:center"><div class="mut">' + T('Chargement…') + '</div></div></div>';
+  if(typeof NATIF_G !== 'undefined' && NATIF_G[o]) return '<div class="col" style="flex:1;min-width:0">' + barre + '<div class="f1 scroll" data-scroll="rh-' + o + '">' + NATIF_G[o].rendre() + '</div></div>';
+  return '<div class="col" style="flex:1;min-height:0;display:flex;flex-direction:column">' + (r && !gPerm() ? '' : aide) + barre + '<div id="place-gweb" style="flex:1;min-height:200px;display:flex;align-items:center;justify-content:center"><div class="mut">' + T('Chargement…') + '</div></div></div>';
 }
 const cadresG = {};   // 'appareil' (un seul, rechargé à chaque changement d'employé) + un par compte personnel
 function cadreGestion(){

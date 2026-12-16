@@ -28,6 +28,10 @@ const CFG_DEFAUT = ()=>({
 
 // Droits de l'app de gestion donnés dans la fiche employé (Stock, Dépenses, Pointage, Fiche de paie, Tableau à distance) + code pointeuse
 const GEST_DROITS = ['sopstock', 'depenses', 'pointage', 'paie', 'restopro', 'achats', 'stocks', 'planning', 'haccp', 'fiches'];
+/* fiche RH de l'employé (identité et informations administratives) */
+const FICHE_CHAMPS = { prenom:40, nomFamille:40, naissance:10, lieuNaissance:60, adresse:200, cni:30, nss:30, embauche:10, contrat:20, finContrat:10, situation:20, urgenceNom:60, urgenceTel:20, rib:40, notes:500 };
+function fichePropre(f){ const o = {}; for(const [k, n] of Object.entries(FICHE_CHAMPS)) if(f && f[k] != null && String(f[k]).trim() !== '') o[k] = txt(f[k], n); return o; }
+function listePropre(l){ return (Array.isArray(l) ? l : String(l || '').split('\n')).map(t=>txt(t, 120)).filter(Boolean).slice(0, 40); }
 function gestPropre(g){
   const o = {}; for(const k of GEST_DROITS) o[k] = !!(g && g[k]);
   const ec = g && g.empCode != null ? String(g.empCode).replace(/\D/g, '').slice(0, 6) : '';
@@ -127,7 +131,7 @@ class Metier {
   }
   moiPublic(st){
     return { id:st.id, nom:st.nom, role:st.role, droits:this.droitsDe(st), gest:st.role === 'admin' ? Object.assign(gestPropre({ sopstock:1, depenses:1, pointage:1, paie:1, restopro:1, achats:1, stocks:1, planning:1, haccp:1, fiches:1 }), { empCode:(st.gest || {}).empCode || '' }) : (st.gest || {}), langue:st.langue || 'fr', poste:st.poste || '', formation:!!st.formation,
-      changerPin:!!st.pinProvisoire, remiseMax:st.remiseMax != null ? st.remiseMax : this.cfg().remiseMax };
+      changerPin:!!st.pinProvisoire, taches:st.taches || [], checklist:st.checklist || [], checklistFaite:!!this.s.get('checklists', st.id + '_' + this.jourCourant()), remiseMax:st.remiseMax != null ? st.remiseMax : this.cfg().remiseMax };
   }
   verifierPin(staffId, pin){
     const st = this.s.get('staff', staffId);
@@ -171,7 +175,9 @@ class Metier {
     const id = x.id || 'e-' + rid(4);
     const old = this.s.get('staff', id) || {};
     const nom = txt(x.nom, 40); if(!nom) err('Nom obligatoire');
-    const role = ROLES[x.role] ? x.role : 'serveur';
+    const role = ROLES[x.role] ? x.role : (old.role || 'serveur');
+    // un seul accès administrateur : le gérant (décision du 16/12)
+    if(role === 'admin' && old.role !== 'admin' && this.s.liste('staff').some(s=>s.id !== id && s.role === 'admin' && s.actif !== false)) err('Il n\'y a qu\'un seul administrateur : le gérant. Choisissez un autre rôle et donnez les droits utiles.');
     if(old.role === 'admin' && (role !== 'admin' || x.actif === false) && this.s.liste('staff').filter(s=>s.role === 'admin' && s.actif !== false).length <= 1) err('Il faut garder au moins un gérant administrateur');
     const st = Object.assign({}, old, { id, nom, role, actif:x.actif !== false, droits:x.droits || old.droits || {},
       remiseMax:x.remiseMax != null && x.remiseMax !== '' ? entier(x.remiseMax) : null,
@@ -179,7 +185,10 @@ class Metier {
       poste:x.poste != null ? txt(x.poste, 20) : (old.poste || ''),
       tel:x.tel != null ? telPropre(x.tel) : (old.tel || ''),
       formation:x.formation != null ? !!x.formation : !!old.formation,
-      gest:x.gest != null ? gestPropre(x.gest) : (old.gest || {}) });
+      gest:x.gest != null ? gestPropre(x.gest) : (old.gest || {}),
+      fiche:x.fiche != null ? fichePropre(x.fiche) : (old.fiche || {}),
+      taches:x.taches != null ? listePropre(x.taches) : (old.taches || []),
+      checklist:x.checklist != null ? listePropre(x.checklist) : (old.checklist || []) });
     if(x.pin){
       const pin = String(x.pin);
       if(!/^\d{4,6}$/.test(pin)) err('Le code PIN doit avoir 4 à 6 chiffres');
@@ -195,7 +204,30 @@ class Metier {
     if(st.actif === false) for(const [j, v] of Object.entries(this.s.col('jetons'))) if(v.staff === id) this.s.del('jetons', j);
     this.diffuser('staff', this.staffPublic());
     this.syncEquipe();
+    this.syncFiche(st);
     return { id };
+  }
+  /* copie de la fiche RH dans Firebase (lue par le gérant seulement) : sauvegarde et consultation à distance */
+  syncFiche(st){ this.versSync('rh_fiches', st.id, { nom:st.nom, role:st.role, poste:st.poste || '', tel:st.tel || '', actif:st.actif !== false, empCode:(st.gest || {}).empCode || '', fiche:st.fiche || {}, taches:st.taches || [], checklist:st.checklist || [], maj:nowISO() }); }
+  /* liste RH complète (gérant / droit Gestion) */
+  staffRH(moi){
+    this.exiger(moi, 'gestion');
+    const jour = this.jourCourant();
+    return this.s.liste('staff').map(st=>{ const c = this.s.get('checklists', st.id + '_' + jour);
+      return { id:st.id, nom:st.nom, role:st.role, poste:st.poste || '', tel:st.tel || '', actif:st.actif !== false, langue:st.langue || 'fr', formation:!!st.formation, pinProvisoire:!!st.pinProvisoire, vuLe:st.vuLe || '',
+        droits:st.droits || {}, remiseMax:st.remiseMax, gest:st.gest || {}, fiche:st.fiche || {}, taches:st.taches || [], checklist:st.checklist || [], checklistJour:c || null }; })
+      .sort((a, b)=>(b.actif - a.actif) || a.nom.localeCompare(b.nom, 'fr'));
+  }
+  /* check-list de début de service : cochée par l'employé à sa première connexion du jour */
+  validerChecklist(moi, x){
+    const st = this.s.get('staff', moi.id) || err('Employé inconnu');
+    const jour = this.jourCourant(), liste = st.checklist || [];
+    const faits = liste.map((t, i)=>({ t, ok:!!(x.faits || [])[i] }));
+    const v = { staff:st.id, nom:st.nom, jour, le:nowISO(), faits, complet:faits.every(f=>f.ok), note:txt(x.note, 300) };
+    this.s.set('checklists', st.id + '_' + jour, v);
+    this.versSync('rh_checklists', st.id + '_' + jour, v);
+    if(!v.complet) this.action(moi, 'Check-list de début de service incomplète : ' + faits.filter(f=>!f.ok).map(f=>f.t).join(', '));
+    return { ok:true, complet:v.complet };
   }
   /* L'employé choisit son propre code (obligatoire après un code provisoire) */
   changerPin(moi, x){

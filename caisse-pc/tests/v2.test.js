@@ -352,3 +352,17 @@ test('Livreurs : lien secret, liste du jour envoyée, « livré » depuis le té
   assert.ok(envois.some(e=>e[0] === 'pos_livreurs' && e[1] === jeton && e[2].revoque));
   assert.notStrictEqual(M.lienLivreur(admin, lv.id).jeton, jeton);
 });
+
+test('RH : un seul administrateur, fiche employé, check-list du début de service', ()=>{
+  const { M, admin, serveur, syncs } = nouveau();
+  assert.throws(()=>M.enregistrerStaff(admin, { nom:'Autre', role:'admin', pin:'9876' }), /seul administrateur/);
+  M.enregistrerStaff(admin, Object.assign({}, M.staffRH(admin).find(x=>x.id === serveur.id), { fiche:{ prenom:'Amina', naissance:'1999-03-02' }, checklist:'Tenue propre\nMains lavées', taches:['Vitrine'] }));
+  const f = M.staffRH(admin).find(x=>x.id === serveur.id);
+  assert.strictEqual(f.fiche.prenom, 'Amina'); assert.deepStrictEqual(f.checklist, ['Tenue propre', 'Mains lavées']);
+  assert.ok(syncs.some(e=>e[0] === 'rh_fiches' && e[1] === serveur.id));
+  assert.throws(()=>M.staffRH(serveur));   // la liste RH est réservée au gérant
+  const r = M.validerChecklist(serveur, { faits:[true, false] });
+  assert.strictEqual(r.complet, false);
+  assert.strictEqual(M.staffRH(admin).find(x=>x.id === serveur.id).checklistJour.complet, false);
+  assert.ok(syncs.some(e=>e[0] === 'rh_checklists'));
+});
