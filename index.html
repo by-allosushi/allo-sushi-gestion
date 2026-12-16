@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="Allo Sushi" />
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261215-caisse2">
+<link rel="stylesheet" href="css/style.css?v=20261216-horsligne1">
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -172,21 +172,31 @@
 </div><!-- /app-shell -->
 
 <script>
-const APP_VERSION = '20261215-caisse2';   // à changer à chaque mise en ligne (même valeur dans les ?v= ci-dessous)
+const APP_VERSION = '20261216-horsligne1';   // à changer à chaque mise en ligne (même valeur dans les ?v= ci-dessous)
 </script>
-<script src="js/socle.js?v=20261215-caisse2"></script>
-<script src="js/connexion.js?v=20261215-caisse2"></script>
-<script src="js/caisse.js?v=20261215-caisse2"></script>
-<script src="js/pointage-paie.js?v=20261215-caisse2"></script>
-<script src="js/fiche-paie.js?v=20261215-caisse2"></script>
-<script src="js/carnet.js?v=20261215-caisse2"></script>
-<script src="js/restopro.js?v=20261215-caisse2"></script>
-<script src="js/caisse-maison.js?v=20261215-caisse2"></script>
-<script src="js/depenses.js?v=20261215-caisse2"></script>
-<script src="js/cuisine-stock.js?v=20261215-caisse2"></script>
+<script src="js/socle.js?v=20261216-horsligne1"></script>
+<script src="js/connexion.js?v=20261216-horsligne1"></script>
+<script src="js/caisse.js?v=20261216-horsligne1"></script>
+<script src="js/pointage-paie.js?v=20261216-horsligne1"></script>
+<script src="js/fiche-paie.js?v=20261216-horsligne1"></script>
+<script src="js/carnet.js?v=20261216-horsligne1"></script>
+<script src="js/restopro.js?v=20261216-horsligne1"></script>
+<script src="js/caisse-maison.js?v=20261216-horsligne1"></script>
+<script src="js/depenses.js?v=20261216-horsligne1"></script>
+<script src="js/cuisine-stock.js?v=20261216-horsligne1"></script>
 <script>
 /* démarrage : vérifie la connexion puis ouvre l'application */
 initAuth();
+/* ouverture sans internet : l'app garde une copie de ses fichiers dans l'appareil (sw-gestion.js) */
+(function(){   // bandeau « hors ligne » : les saisies sont gardées et envoyées au retour d'internet
+  const b = document.createElement('div');
+  b.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:9999;background:#b45309;color:#fff;padding:8px 14px;border-radius:12px;font:600 14px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0004;display:none;text-align:center;max-width:92vw';
+  b.textContent = 'Hors ligne : vos saisies sont gardées et seront envoyées au retour d\u2019internet';
+  document.body.appendChild(b);
+  const maj = ()=>{ b.style.display = navigator.onLine ? 'none' : 'block'; };
+  addEventListener('online', maj); addEventListener('offline', maj); maj();
+})();
+if('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw-gestion.js').catch(e=>console.warn('Mode hors ligne indisponible', e && e.message));
 </script>
 </body>
 </html>

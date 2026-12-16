@@ -437,12 +437,13 @@ VUES.gestionWeb = {
   montre:()=>S.moi.role !== 'cuisine' || S.vue === 'gestionWeb',
   rendre(){
     return '<div id="place-gweb" style="flex:1;align-self:stretch;min-height:200px;display:flex;align-items:center;justify-content:center">' +
-      (navigator.onLine ? '<div class="mut">' + T('Chargement…') + '</div>' : '<div class="vide">📡 ' + T('Il faut internet pour l\'app de gestion') + '<br><button class="btn c" style="margin-top:10px" data-a="rechargerGestion">↻ ' + T('Réessayer') + '</button></div>') + '</div>';
+      '<div class="mut">' + T('Chargement…') + '</div></div>';
   }
 };
 let cadreG = null;
 function cadreGestion(){
-  const place = S.vue === 'gestionWeb' && navigator.onLine && document.getElementById('place-gweb');
+  // hors ligne aussi : l'app de gestion garde une copie d'elle-même (sw-gestion.js) après une première ouverture avec internet
+  const place = S.vue === 'gestionWeb' && document.getElementById('place-gweb');
   if(!place){ if(cadreG) cadreG.style.display = 'none'; return; }
   if(!cadreG){
     cadreG = document.createElement('iframe');
@@ -455,7 +456,6 @@ function cadreGestion(){
   Object.assign(cadreG.style, { display:'block', left:r.left + 'px', top:r.top + 'px', width:r.width + 'px', height:r.height + 'px' });
 }
 addEventListener('resize', ()=>cadreGestion());
-addEventListener('online', ()=>{ if(S.vue === 'gestionWeb') rendre(); });
 Object.assign(A, {
   rechargerGestion(){ if(cadreG){ cadreG.remove(); cadreG = null; } rendre(); }
 });
