@@ -432,7 +432,8 @@ function rendreConnexion(){
     const st = C.staff && a.staff.find(s=>s.id === C.staff);
     d = '<h2>' + (st ? esc(st.nom) : T('Qui êtes-vous ?')) + '</h2><div class="noms">' + a.staff.map(s=>'<div class="bloc ' + (s.id === C.staff ? 'on' : '') + '" data-a="choisirNom" data-v="' + s.id + '"><div class="av" style="' + (s.role === 'cuisine' ? 'background:#3F3F46' : '') + '">' + esc(s.nom[0]) + '</div><b style="font-size:14px">' + esc(s.nom) + '</b><div class="mut" style="font-size:12px">' + roleNom(s.role) + '</div></div>').join('') + '</div>';
     if(st) d += '<div class="points">' + [0, 1, 2, 3, 4, 5].slice(0, Math.max(4, C.pin.length)).map(i=>'<i class="' + (i < C.pin.length ? 'p' : '') + '"></i>').join('') + '</div>' +
-      '<div class="pave">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, '✓'].map(k=>'<div class="' + (k === '✓' ? 'ok' : '') + '" data-a="pin" data-v="' + k + '">' + k + '</div>').join('') + '</div>';
+      '<div class="pave">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, '✓'].map(k=>'<div class="' + (k === '✓' ? 'ok' : '') + '" data-a="pin" data-v="' + k + '">' + k + '</div>').join('') + '</div>' +
+      (st.role === 'admin' ? '<p style="text-align:center;margin-top:10px"><a class="mut" style="cursor:pointer;text-decoration:underline" data-a="codeOublie">' + T('Code oublié ?') + '</a></p>' : '');
   }
   const reprise = a && a.reprise && a.reprise.ouvertes && Date.now() - Date.parse(a.reprise.le) < 600000 ? '<span class="pil att">↻ ' + T('Caisse redémarrée') + ' ' + hhmm(a.reprise.le) + ' · ' + a.reprise.ouvertes + ' ' + T('commande(s) retrouvée(s)') + '</span>' : '';
   $('#app').innerHTML = '<div class="cnx"><div class="g"><img src="' + attr(logo) + '" alt=""><div style="font-size:15px;color:#bbb">' + esc((a && a.resto) || 'Allo Sushi') + ' · ' + T('Gestion') + '</div>' + reprise + '<div class="mut" style="color:#777">' + (a ? T('Version') + ' ' + esc(a.version) : '') + '</div></div><div class="d"><img src="' + attr(logo) + '" alt="" class="seul-tel" style="width:100px;border-radius:18px;background:#fff">' + d + '</div></div>';
@@ -459,6 +460,20 @@ Object.assign(A, {
   }
 });
 
+/* Code admin oublié : vérifié par le compte administrateur de l'app de gestion (internet nécessaire) */
+A.codeOublie = ()=>{
+  ouvrir(entete('🔑 ' + T('Code oublié ?'), T('Seul le gérant peut refaire son code, avec son compte de gestion en ligne')) + '<div class="mb">' +
+    champ('so-u', T('Nom d\'utilisateur de la gestion'), '', { ph:'ex. : soufyane' }) + champ('so-p', T('Mot de passe de la gestion'), '', { type:'password' }) +
+    champ('so-pin', T('Nouveau code PIN (4 à 6 chiffres)'), '', { type:'password', ph:'••••' }) +
+    '<p class="mut">' + T('Il faut internet pour cette vérification. Les employés qui oublient leur code demandent au gérant (RH › Accès).') + '</p></div>' +
+    '<div class="mf"><button class="btn r g f1" data-a="codeOublieOk">' + T('Refaire mon code') + '</button></div>');
+};
+A.codeOublieOk = async ()=>{
+  try{
+    const r = await api('secours-admin', { utilisateur:v('so-u'), motdepasse:v('so-p'), pin:v('so-pin') });
+    fermer(); toast(T('Code refait : entrez avec votre nouveau code')); S.cnx = { staff:r.id, pin:'' }; rendreConnexion();
+  }catch(e){ toast(e.message, true); }
+};
 /* Après la connexion : code provisoire à changer, message du jour, ouverture du service */
 async function apresConnexion(){
   if(S.moi.changerPin) await A.changerCode(true);

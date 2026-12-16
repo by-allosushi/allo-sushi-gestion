@@ -142,6 +142,33 @@ function demarrer(opts){
   route('accueil', false, ()=>({ staff:M.staffPublic(), aucunAdmin:M.aucunAdmin(), resto:(M.cfg().resto || {}).nom, logo:((M.cfg().theme || {}).logo) || '', version:VERSION, reprise:M.reprise }));
   route('premier-admin', false, (_, b)=>{ const { id } = M.premierAdmin(b.nom, b.pin); return M.connexion(id, b.pin, b.appareil); });
   route('connexion', false, (_, b)=>M.connexion(b.staff, b.pin, b.appareil));
+  /* Code admin oublié : on prouve qu'on est l'administrateur de l'app de gestion en ligne (nom d'utilisateur + mot de passe Firebase).
+     Personne d'autre ne peut reprendre l'accès gérant. Internet nécessaire. 5 essais par quart d'heure. */
+  const essaisSecours = [];
+  route('secours-admin', false, async (_, b)=>{
+    const now = Date.now(); while(essaisSecours.length && now - essaisSecours[0] > 900000) essaisSecours.shift();
+    if(essaisSecours.length >= 5) throw new ErreurMetier('Trop d\'essais : réessayez dans 15 minutes', 429);
+    essaisSecours.push(now);
+    const pin = String(b.pin || ''); if(!/^\d{4,6}$/.test(pin)) throw new ErreurMetier('Le nouveau code doit avoir 4 à 6 chiffres');
+    const uname = String(b.utilisateur || '').trim().toLowerCase(), pwd = String(b.motdepasse || '');
+    if(!uname || !pwd) throw new ErreurMetier('Nom d\'utilisateur et mot de passe obligatoires');
+    const projet = ((M.cfg().sync || {}).projet) || 'allo-sushi-project', key = ((M.cfg().sync || {}).apiKey) || 'AIzaSyAy-IYGVxejJI9uN_qJDGcY0of-vY6AwIg';
+    const base = 'https://firestore.googleapis.com/v1/projects/' + projet + '/databases/(default)/documents/';
+    const safe = uname.replace(/[^a-z0-9]/g, c=>'-' + c.charCodeAt(0).toString(16) + '-');
+    let v = 0;
+    try{ const r = await fetch(base + 'auth_index/' + encodeURIComponent(uname)); if(r.ok){ const j = await r.json(); const f = (j.fields || {}).v || {}; v = Number(f.integerValue || f.doubleValue || 0) || 0; } }
+    catch(e){ throw new ErreurMetier('Pas d\'internet : il faut internet pour cette vérification'); }
+    const r1 = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + key, { method:'POST', headers:{ 'Content-Type':'application/json' },
+      body:JSON.stringify({ email:safe + (v ? '.v' + v : '') + '@allo-sushi.app', password:pwd, returnSecureToken:true }) });
+    const j1 = await r1.json();
+    if(!r1.ok) throw new ErreurMetier('Nom d\'utilisateur ou mot de passe de gestion incorrect');
+    const auth = { headers:{ Authorization:'Bearer ' + j1.idToken } };
+    const r2 = await fetch(base + 'roles/' + j1.localId, auth); const j2 = r2.ok ? await r2.json() : {};
+    const userId = (((j2.fields || {}).userId) || {}).stringValue;
+    const r3 = userId ? await fetch(base + 'app_users/' + encodeURIComponent(userId), auth) : null; const j3 = r3 && r3.ok ? await r3.json() : {};
+    if(!(((j3.fields || {}).isAdmin) || {}).booleanValue) throw new ErreurMetier('Ce compte n\'est pas administrateur de la gestion');
+    return M.secoursAdmin(pin, userId);
+  });
   route('deconnexion', null, (moi, b, jeton)=>{ M.deconnexion(jeton); return { ok:true }; });
   route('moi/pin', null, (moi, b)=>M.changerPin(moi, b));
   route('init', null, (moi)=>({ moi:M.moiPublic(moi), cfg:M.cfgPublic(), carte:M.carte(), cmds:M.cmdsActives(), staff:M.staffPublic(), etat:etatSysteme(), ref,

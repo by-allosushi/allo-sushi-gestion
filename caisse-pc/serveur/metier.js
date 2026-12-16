@@ -229,6 +229,15 @@ class Metier {
     if(!v.complet) this.action(moi, 'Check-list de début de service incomplète : ' + faits.filter(f=>!f.ok).map(f=>f.t).join(', '));
     return { ok:true, complet:v.complet };
   }
+  /* Code admin oublié : appelé seulement après la vérification du compte administrateur en ligne (index.js) */
+  secoursAdmin(pin, compte){
+    const st = this.s.liste('staff').find(x=>x.role === 'admin' && x.actif !== false) || err('Aucun administrateur');
+    if(!this.pinLibre(pin, st.id)) err('Ce code est déjà pris par un employé : choisissez-en un autre');
+    const sel = rid(8);
+    this.s.set('staff', st.id, Object.assign({}, st, { pin:{ sel, hash:hashPin(pin, sel) }, pinProvisoire:false }));
+    this.action(st, 'Code administrateur refait (code oublié), vérifié par le compte de gestion ' + compte);
+    return { ok:true, nom:st.nom, id:st.id };
+  }
   /* L'employé choisit son propre code (obligatoire après un code provisoire) */
   changerPin(moi, x){
     const st = this.s.get('staff', moi.id);

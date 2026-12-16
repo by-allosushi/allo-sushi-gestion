@@ -372,3 +372,11 @@ test('deux caisses : le ticket sort sur l\'imprimante de la bonne caisse', ()=>{
   assert.match(src, /caisse-salle/); assert.match(src, /caisse-comptoir/);
   assert.match(src, /impCaisse\(d && d\.cmd \? d\.cmd\.type/);
 });
+
+test('code admin oublié : le code du gérant est refait (après vérification en ligne)', ()=>{
+  const { M, admin } = nouveau();
+  assert.throws(()=>M.secoursAdmin('4444', 'g'), /déjà pris/);
+  const r = M.secoursAdmin('8642', 'gerant');
+  assert.strictEqual(r.id, admin.id);
+  assert.ok(M.connexion(admin.id, '8642', 'test').jeton);
+});
