@@ -94,6 +94,11 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isSync();
     }
+    // Équipe (liste unique des employés, envoyée par le logiciel du PC) : lue par tous les comptes activés
+    match /pos_staff/{docId} {
+      allow read: if isSync() || active();
+      allow write: if isSync();
+    }
     match /pos_meta/{docId} {
       allow read: if docId == 'enligne' || isSync() || (active() && (isAdmin() || hasPerm('restopro')));
       allow write: if isSync();

@@ -234,10 +234,11 @@ A.gStaff = (id)=>{
       '<p class="titre" style="margin-top:12px">' + T('Gestion (Stock, RH, Finances)') + '</p>' +
       (s.role !== 'admin' ? GEST_DROITS_UI.map(([k, t])=>'<label class="ligne-chk"><input type="checkbox" id="gs-g-' + k + '" ' + ((s.gest || {})[k] ? 'checked' : '') + '><span class="f1">' + esc(T(t)) + '</span></label>').join('') : '') +
       champ('gs-emp', T('Code pointeuse (n° de l\'employé)'), (s.gest || {}).empCode || '', { type:'number' }) +
-      '<p class="mut">' + T('Sert pour sa fiche de paie et ses accès SOP Stock.') + '</p>' + '</div></div></div>' +
+      '<p class="mut">' + T('Sert pour sa fiche de paie et ses accès SOP Stock.') + '</p>' +
+      champ('gs-compte', T('Compte de gestion sur son téléphone (nom d\'utilisateur)'), (s.gest || {}).compte || '', { ph:'ex. : mejdoub' }) + '</div></div></div>' +
       '<div class="mf"><button class="btn r g f1" data-a="gsOk">' + T('Enregistrer') + '</button></div>';
   };
-  const lire = ()=>{ const s = ui.s; s.gest = Object.assign({}, s.gest || {}); for(const [k] of GEST_DROITS_UI){ const c = v('gs-g-' + k); if(c !== undefined) s.gest[k] = c; } { const e = v('gs-emp'); if(e !== undefined) s.gest.empCode = e; } s.nom = v('gs-nom'); s.tel = v('gs-tel'); s.actif = v('gs-actif'); s.formation = v('gs-form'); s.pinTape = v('gs-pin'); const r = v('gs-rmax'); if(r !== undefined) s.remiseMax = r === '' ? null : num(r); };
+  const lire = ()=>{ const s = ui.s; s.gest = Object.assign({}, s.gest || {}); for(const [k] of GEST_DROITS_UI){ const c = v('gs-g-' + k); if(c !== undefined) s.gest[k] = c; } { const e = v('gs-emp'); if(e !== undefined) s.gest.empCode = e; } { const c = v('gs-compte'); if(c !== undefined) s.gest.compte = c; } s.nom = v('gs-nom'); s.tel = v('gs-tel'); s.actif = v('gs-actif'); s.formation = v('gs-form'); s.pinTape = v('gs-pin'); const r = v('gs-rmax'); if(r !== undefined) s.remiseMax = r === '' ? null : num(r); };
   const m = ouvrir(dessin(), 'large'); m.gs = ui; m.redessiner = ()=>{ lire(); majModale(dessin(), m); const p = $('#gs-pin'); if(p && ui.s.pinTape) p.value = ui.s.pinTape; }; m.lire = lire;
 };
 const mGs = ()=>PILE.find(x=>x.gs);

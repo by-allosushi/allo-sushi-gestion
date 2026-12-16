@@ -424,6 +424,14 @@ async function au_appareilCompte(btn){
   }catch(e){ alert("Échec : " + au_errMsg(e)); }
   finally{ if(btn){ btn.disabled = false; btn.textContent = label; } }
 }
+/* Liste unique des employés : la fiche employé du logiciel (pos_staff/equipe) indique quel compte de gestion est le sien */
+let uu_equipe = null;
+function uu_employeDe(u){
+  if(uu_equipe === null){ uu_equipe = []; db.collection('pos_staff').doc('equipe').onSnapshot(s=>{ uu_equipe = (s.exists && s.data().liste) || []; if(activeModule === 'users') uu_render(); }, ()=>{}); }
+  if(u.appareil) return ' <span style="font-size:11px;color:var(--ink-muted)">📱 appareil</span>';
+  const e = uu_equipe.find(x=>x.compte && x.compte === u.id) || (u.empCode != null && u.empCode !== '' ? uu_equipe.find(x=>x.empCode && String(x.empCode) === String(u.empCode)) : null);
+  return e ? ' <span style="font-size:11px;color:var(--ink-muted)">👤 ' + esc(e.nom) + (e.actif ? '' : ' (inactif)') + '</span>' : (uu_equipe.length ? ' <span style="font-size:11px;color:var(--amber)">pas relié à un employé du logiciel</span>' : '');
+}
 function au_showTemp(userId, pwd){
   prompt(`Mot de passe temporaire pour « ${userId} » (copiez-le et donnez-le à la personne).\nÀ sa prochaine connexion, elle choisira son propre mot de passe.`, pwd);
 }
@@ -664,7 +672,7 @@ function uu_render(){
       </div>` + (m.key === 'paie' ? uu_empSelect(u) : '') + (m.key === 'depenses' ? uu_depPermRows(u, perms) : '') + (m.key === 'caisse' ? `<div class="perm-row"><span>↳ Caisse : accès limité (début de caisse, sorties, retenu)</span><label class="switch"><input type="checkbox" ${perms.caisseLim?'checked':''} ${u.isAdmin?'disabled':''} onchange="uu_togglePerm('${u.id}','caisseLim',this.checked)"><span class="slider"></span></label></div>` : '')).join('');
     return `<div class="user-card">
       <div class="uh">
-        <div class="uname">${esc(u.username||u.id)}${u.isAdmin?'<span class="badge-admin">Admin</span>':''}</div>
+        <div class="uname">${esc(u.username||u.id)}${u.isAdmin?'<span class="badge-admin">Admin</span>':''}${uu_employeDe(u)}</div>
         <div style="display:flex;gap:6px;">
           ${au_statusBadge(u)}
           <button class="btn ghost small b-neutral" onclick="uu_resetPassword('${u.id}')">${au_accessLabel(u)}</button>

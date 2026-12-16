@@ -31,7 +31,9 @@ const GEST_DROITS = ['sopstock', 'depenses', 'pointage', 'paie', 'restopro'];
 function gestPropre(g){
   const o = {}; for(const k of GEST_DROITS) o[k] = !!(g && g[k]);
   const ec = g && g.empCode != null ? String(g.empCode).replace(/\D/g, '').slice(0, 6) : '';
-  o.empCode = ec; return o;
+  o.empCode = ec;
+  o.compte = g && g.compte ? String(g.compte).trim().toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 40) : '';
+  return o;
 }
 
 class Metier {
@@ -76,6 +78,7 @@ class Metier {
     // reprise après coupure : on note le redémarrage (l'écran l'annonce) ; les commandes ouvertes sont intactes sur le disque
     const ouvertes = this.s.liste('cmd').filter(x=>x.statut === 'ouverte' || x.statut === 'a_valider').length;
     this.reprise = { le:nowISO(), ouvertes };
+    try{ this.syncEquipe(); }catch(e){}
     this.s.set('meta', 'demarrage', this.reprise);
   }
   cfg(){ return this.s.get('cfg', 'general'); }
@@ -191,6 +194,7 @@ class Metier {
     this.s.set('staff', id, st);
     if(st.actif === false) for(const [j, v] of Object.entries(this.s.col('jetons'))) if(v.staff === id) this.s.del('jetons', j);
     this.diffuser('staff', this.staffPublic());
+    this.syncEquipe();
     return { id };
   }
   /* L'employé choisit son propre code (obligatoire après un code provisoire) */
@@ -283,6 +287,11 @@ class Metier {
     this.diffuser('carte', this.carte()); this.syncCarte();
   }
   posteDe(art){ if(art.poste) return art.poste; const c = this.s.get('cats', art.cat); return c ? c.poste : ''; }
+  /* L'équipe (liste unique des employés, fiche du logiciel) envoyée à Firebase : planning, RH, HACCP de la gestion la lisent */
+  syncEquipe(){
+    this.versSync('pos_staff', 'equipe', { liste:this.s.liste('staff').map(st=>({ id:st.id, nom:st.nom, role:st.role, poste:st.poste || '', actif:st.actif !== false,
+      tel:st.tel || '', empCode:(st.gest || {}).empCode || '', compte:(st.gest || {}).compte || '' })), maj:nowISO() });
+  }
   syncCarte(){ this.versSync('pos_carte', 'carte', { cats:this.s.liste('cats'), arts:this.s.liste('arts').filter(a=>!a.supprime).map(a=>{ const b = Object.assign({}, a); delete b.prixAnciens; return b; }), maj:nowISO() }); }
 
   /* Prix du moment : plat du jour, puis happy hour */
