@@ -2,7 +2,7 @@
 /* Traductions de l'application du personnel (arabe, anglais). La langue est fixée par le gérant dans la fiche de chaque employé.
    Clé = texte français. Ce qui manque reste en français. Mis à jour avec : node outils/i18n-cles.js (liste des textes à traduire). */
 window.I18N = {
-  ar:{"Aucun bon en attente":"لا توجد طلبات في الانتظار","Bon":"وصل","Bons":"الوصولات","Bons en cuisine":"وصولات المطبخ","Ce bon est prêt ou a été retiré":"هذا الوصل جاهز أو تم حذفه","Ouvrir la commande":"فتح الطلب","Tous les postes":"كل الأقسام","en préparation":"قيد التحضير","envoyé à":"أُرسل على","Changer de caisse":"تغيير الصندوق",
+  ar:{"App de gestion":"تطبيق التسيير","Il faut internet pour l'app de gestion":"تطبيق التسيير يحتاج إلى الإنترنت","Aucun bon en attente":"لا توجد طلبات في الانتظار","Bon":"وصل","Bons":"الوصولات","Bons en cuisine":"وصولات المطبخ","Ce bon est prêt ou a été retiré":"هذا الوصل جاهز أو تم حذفه","Ouvrir la commande":"فتح الطلب","Tous les postes":"كل الأقسام","en préparation":"قيد التحضير","envoyé à":"أُرسل على","Changer de caisse":"تغيير الصندوق",
     "ALLERGIE":"حساسية",
     "Accord":"موافقة",
     "Accord d'un responsable":"موافقة مسؤول",
@@ -827,7 +827,7 @@ window.I18N = {
     "Œuf":"بيض",
     "⭐ En haut de la liste":"⭐ في أعلى القائمة",
     "1 point tous les … DA":"نقطة كل … دج"},
-  en:{"Aucun bon en attente":"No ticket waiting","Bon":"Ticket","Bons":"Tickets","Bons en cuisine":"Kitchen tickets","Ce bon est prêt ou a été retiré":"This ticket is ready or was removed","Ouvrir la commande":"Open the order","Tous les postes":"All stations","en préparation":"in preparation","envoyé à":"sent at","Changer de caisse":"Change till",
+  en:{"App de gestion":"Management app","Il faut internet pour l'app de gestion":"The management app needs internet","Aucun bon en attente":"No ticket waiting","Bon":"Ticket","Bons":"Tickets","Bons en cuisine":"Kitchen tickets","Ce bon est prêt ou a été retiré":"This ticket is ready or was removed","Ouvrir la commande":"Open the order","Tous les postes":"All stations","en préparation":"in preparation","envoyé à":"sent at","Changer de caisse":"Change till",
     "ALLERGIE":"ALLERGY",
     "Accord":"Approval",
     "Accord d'un responsable":"Manager approval",

@@ -350,6 +350,7 @@ Object.assign(A, {
       (droit('commande') ? '<button class="btn c" data-a="tabletteClient">📱 ' + T('Tablette client') + '</button>' : '') +
       (droit('encaisser') ? '<button class="btn c" data-a="ouvrirEcranClient">🖥 ' + T('Écran client') + '</button>' : '') +
       '<button class="btn c" data-a="ouvrirTV">📺 ' + T('Écran TV') + '</button>' +
+      '<button class="btn c" data-a="ouvrirGestion">🌐 ' + T('App de gestion') + '</button>' +
       (/; wv\)/.test(navigator.userAgent) ? '<button class="btn c" data-a="changerCaisse">🔁 ' + T('Changer de caisse') + '</button>' : '') + '</div>' +
       '<p class="mut" style="margin-top:14px">' + T('Version') + ' ' + esc((S.etat || {}).version || '') + ((S.etat || {}).adresses ? ' · ' + T('Adresse') + ' : ' + S.etat.adresses.map(a=>'http://' + a + ':' + S.etat.port).join(' ') : '') + '</p></div>' +
       '<div class="mf"><button class="btn r g f1" data-a="deconnexion">⏻ ' + T('Se déconnecter') + '</button></div>');
@@ -360,6 +361,7 @@ Object.assign(A, {
   async formationMoi(){ const r = await act('formation', { actif:!S.moi.formation }); if(r){ fermer(); await recharger(); toast(S.moi.formation ? T('Mode formation activé') : T('Mode formation arrêté')); } },
   async deconnexion(){ try{ await api('deconnexion'); }catch(e){} fermerTout(); deconnecte(); },
   ouvrirTV(){ window.open('tv', '_blank'); },
+  ouvrirGestion(){ if(!navigator.onLine) return toast(T('Il faut internet pour l\'app de gestion'), true); window.open('https://by-allosushi.github.io/allo-sushi-gestion/', '_blank'); },
   changerCaisse(){ location.href = 'http://localhost/?changer=1'; },   // application Android : retour à la recherche de la caisse
   /* Cette tablette devient la tablette d'une table : les clients commandent eux-mêmes (33) */
   tabletteClient(){

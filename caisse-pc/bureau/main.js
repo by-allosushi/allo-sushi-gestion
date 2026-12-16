@@ -113,6 +113,8 @@ function creerFenetre(){
   });
   fenetre.webContents.setWindowOpenHandler(({ url })=>{
     if(/\/(tv|ecran)(\?|$)/.test(url)) return { action:'allow', overrideBrowserWindowOptions:{ autoHideMenuBar:true, icon:ICONE, width:1100, height:700, title:NOM } };
+    // l'app de gestion en ligne s'ouvre dans sa propre fenêtre du programme (la connexion Google/Firebase y reste gardée)
+    if(/^https:\/\/by-allosushi\.github\.io\/allo-sushi-gestion\//.test(url)) return { action:'allow', overrideBrowserWindowOptions:{ autoHideMenuBar:true, icon:ICONE, width:1280, height:820, title:'Allo Sushi · Gestion' } };
     if(/^https?:/.test(url)) shell.openExternal(url);
     return { action:'deny' };
   });
