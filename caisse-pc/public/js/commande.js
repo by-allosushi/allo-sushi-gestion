@@ -397,10 +397,15 @@ Object.assign(A, {
   },
   async zoneCmd(z){ if(await act('cmd/maj', { id:S.cmdId, zone:z })){ fermer(); A.livraisonReglages(); } },
   async livraisonOk(){ if(await act('cmd/maj', { id:S.cmdId, fraisLivraison:num($('#lv-frais').value), paieAvec:num($('#lv-avec').value) }, T('C\'est noté'))) fermerTout(); },
-  async livreurCmd(id){
-    const c = cmdCourante();
-    if(!await confirmer(T('Le livreur part maintenant avec la commande #{n} ?', { n:c.num }), T('Oui, il part'))) return;
-    if(await act('cmd/depart', { id:c.id, livreur:id }, T('Bonne route !'))) fermerTout();
+  livreurCmd(id){
+    const c = cmdCourante(), frais = c.fraisLivraison || 0, cmdSeule = Math.max(0, (c.total || 0) - frais);
+    ouvrir(entete('🛵 ' + T('Le livreur part maintenant avec la commande #{n} ?', { n:c.num })) + '<div class="mb"><p>' + T('Qui paie la commande ?') + '</p>' +
+      '<button class="btn c g p" style="width:100%;margin-bottom:8px;text-align:left;display:block;white-space:normal;height:auto;padding:12px" data-a="livreurPart" data-v="' + id + '|caisse"><b>💵 ' + T('Il rend tout à la caisse') + '</b><div class="mut">' + T('Il encaisse le client et rapporte') + ' ' + money(c.total || 0) + '</div></button>' +
+      '<button class="btn c g p" style="width:100%;text-align:left;display:block;white-space:normal;height:auto;padding:12px" data-a="livreurPart" data-v="' + id + '|avance"><b>🤝 ' + T('Il paie la commande maintenant') + ' (' + money(cmdSeule) + ')</b><div class="mut">' + T('Il garde ensuite ce que paie le client, livraison comprise') + '</div></button></div>');
+  },
+  async livreurPart(v){
+    const [id, mode] = String(v).split('|'), c = cmdCourante();
+    if(await act('cmd/depart', { id:c.id, livreur:id, avance:mode === 'avance' }, T('Bonne route !'))) fermerTout();
   }
 });
 

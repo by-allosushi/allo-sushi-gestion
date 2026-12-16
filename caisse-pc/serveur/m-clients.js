@@ -34,7 +34,7 @@ module.exports = {
       .sort((a, b)=>String(a.sortie.le).localeCompare(String(b.sortie.le)))
       .map(c=>{ const cl = c.client || {}, z = zones.find(x=>x.id === c.zone);
         return { id:c.id, num:c.num, nom:cl.nom || '', tel:cl.tel || '', adresse:cl.adresse || '', zone:z ? z.nom : '', note:c.note || '', allergie:c.allergie || '',
-          total:c.total || 0, dejaPaye:c.statut === 'payee' ? c.total : (c.paye || 0), payee:c.statut === 'payee', depart:c.sortie.le,
+          total:c.total || 0, avance:c.avanceLivreur ? c.avanceLivreur.montant : 0, dejaPaye:c.statut === 'payee' ? c.total : (c.paye || 0), payee:c.statut === 'payee', depart:c.sortie.le,
           livre:c.livre ? { le:c.livre.le, encaisse:c.livre.encaisse, mode:c.livre.mode } : null,
           articles:c.lignes.filter(l=>l.statut !== 'annule' && l.statut !== 'brouillon').map(l=>l.qte + ' ' + l.nom).join(', ').slice(0, 400) }; });
     this.versSyncBrut('pos_livreurs', lv.jeton, { nom:lv.nom, jour, parCourse:lv.parCourse || 0, courses, resto:(this.cfg().resto || {}).nom || 'Allo Sushi', maj:nowISO() });
@@ -63,6 +63,8 @@ module.exports = {
     if(c.type !== 'livraison') err('Ce n\'est pas une livraison');
     const lv = this.s.get('livreurs', x.livreur) || err('Choisissez le livreur');
     c.livreur = lv.nom; c.livreurId = lv.id; c.departLe = nowISO();
+    // le livreur a payé la commande (sans la livraison) en partant : il garde ensuite tout ce que paie le client
+    c.avanceLivreur = x.avance ? { montant:Math.max(0, this.total(c) - entier(c.fraisLivraison)), le:nowISO() } : null;
     const le = nowISO();
     for(const l of c.lignes) if(l.statut === 'envoye') for(const p of l.parts){ if(p.statut !== 'servi'){ p.statut = 'servi'; p.serviLe = le; if(!p.pretLe) p.pretLe = le; } }
     c.sortie = { le, par:moi.nom, envoi:c.envois }; c.appel = null;

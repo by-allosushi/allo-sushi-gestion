@@ -60,7 +60,7 @@ const AR = { 'Livrées':'تم التوصيل', 'En route':'في الطريق', '
   'Client absent':'الزبون غائب', 'Adresse introuvable':'العنوان غير موجود', 'Client ne répond pas':'الزبون لا يرد', 'Commande refusée':'الطلب مرفوض', 'Autre':'آخر', 'Envoyer':'إرسال',
   'Hors ligne : dernière liste reçue à':'بدون إنترنت: آخر قائمة على', 'Mis à jour à':'تم التحديث على', 'en attente d\'envoi':'في انتظار الإرسال',
   'Lien invalide ou retiré. Demandez un nouveau lien au restaurant.':'الرابط غير صالح. اطلب رابطا جديدا من المطعم.', 'Ouvrez le lien reçu du restaurant.':'افتح الرابط الذي أرسله المطعم.',
-  'Vos courses':'توصيلاتك', 'Allergie':'حساسية', 'Note':'ملاحظة', 'Je suis en bas':'أنا تحت', 'Problème signalé':'تم الإبلاغ عن مشكلة', 'courses':'توصيلات' };
+  'Vos courses':'توصيلاتك', 'À rendre à la caisse':'للإرجاع إلى الصندوق', 'payée par vous':'دفعتها أنت', 'Allergie':'حساسية', 'Note':'ملاحظة', 'Je suis en bas':'أنا تحت', 'Problème signalé':'تم الإبلاغ عن مشكلة', 'courses':'توصيلات' };
 const T = (s)=>langue === 'ar' ? (AR[s] || s) : s;
 const esc = (s)=>String(s == null ? '' : s).replace(/[&<>"']/g, c=>({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const da = (n)=>'<bdi dir="ltr">' + Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/\s/g, ' ') + ' DA</bdi>';
@@ -115,14 +115,16 @@ function rendre(msg){
   if(msg || !D){ app.innerHTML = '<div class="vide">' + esc(msg || '…') + '</div>'; return; }
   document.getElementById('nom').textContent = '🛵 ' + (D.nom || '');
   const C = D.courses || [], faites = C.filter(c=>c.livre || c.payee || localLivre(c));
-  const encaisse = C.reduce((s, c)=>{ const l = c.livre || localLivre(c); return s + (l ? Number(l.encaisse) || 0 : 0); }, 0);
-  let h = '<div class="resume"><div><b>' + faites.length + '</b><span>' + T('Livrées') + '</span></div><div><b>' + (C.length - faites.length) + '</b><span>' + T('En route') + '</span></div><div><b>' + da(encaisse) + '</b><span>' + T('Encaissé') + '</span></div></div>';
-  if(D.parCourse) h += '<div class="etat" style="text-align:center">' + T('Vos courses') + ' : ' + C.length + ' × ' + da(D.parCourse) + ' = <b>' + da(C.length * D.parCourse) + '</b></div>';
+  // à rendre = argent encaissé pour les commandes que la caisse n'a pas reçues d'avance ; les courses sont payées pour celles-là seulement
+  const rendre_ = C.filter(c=>!c.avance).reduce((s, c)=>{ const l = c.livre || localLivre(c); return s + (l ? Number(l.encaisse) || 0 : 0); }, 0);
+  const nbCaisse = C.filter(c=>!c.avance).length;
+  let h = '<div class="resume"><div><b>' + faites.length + '</b><span>' + T('Livrées') + '</span></div><div><b>' + (C.length - faites.length) + '</b><span>' + T('En route') + '</span></div><div><b>' + da(rendre_) + '</b><span>' + T('À rendre à la caisse') + '</span></div></div>';
+  if(D.parCourse && nbCaisse) h += '<div class="etat" style="text-align:center">' + T('Vos courses') + ' : ' + nbCaisse + ' × ' + da(D.parCourse) + ' = <b>' + da(nbCaisse * D.parCourse) + '</b></div>';
   if(!C.length) h += '<div class="vide">' + T('Aucune livraison pour le moment') + '</div>';
   const ordre = C.slice().sort((a, b)=>(!!(a.livre || a.payee || localLivre(a)) - !!(b.livre || b.payee || localLivre(b))));
   for(const c of ordre){
     const l = c.livre || localLivre(c), fait = !!(l || c.payee), carte = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((c.adresse || '') + ' ' + (c.zone || '') + ' Mostaganem');
-    h += '<div class="carte ' + (fait ? 'fait' : '') + '"><div class="num">N° ' + esc(c.num) + ' · ' + hh(c.depart) + (c.zone ? ' · ' + esc(c.zone) : '') + '</div>' +
+    h += '<div class="carte ' + (fait ? 'fait' : '') + '"><div class="num">N° ' + esc(c.num) + ' · ' + hh(c.depart) + (c.zone ? ' · ' + esc(c.zone) : '') + (c.avance ? ' · 🤝 ' + T('payée par vous') + ' ' + da(c.avance) : '') + '</div>' +
       '<div class="adr">' + esc(c.adresse || '—') + '</div><div class="mut">' + esc(c.nom) + ' · ' + esc(c.tel) + '</div>' +
       (c.allergie ? '<div class="alerte allergie">⚠ ' + T('Allergie') + ' : ' + esc(c.allergie) + '</div>' : '') + (c.note ? '<div class="alerte">' + T('Note') + ' : ' + esc(c.note) + '</div>' : '') +
       '<div class="mut" style="margin-top:6px">' + esc(c.articles) + '</div>' +
