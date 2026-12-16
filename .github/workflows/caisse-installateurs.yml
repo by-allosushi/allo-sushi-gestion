@@ -75,6 +75,9 @@ jobs:
         run: |
           set -o pipefail
           { npm install --no-audit --no-fund && npx cap add android && cp MainActivity.java android/app/src/main/java/dz/allosushi/caisse/MainActivity.java; } 2>&1 | tee -a ../../journal.txt
+      - name: App de gestion dans l'APK
+        working-directory: caisse-pc
+        run: node outils/integrer-gestion.js --apk
       - name: Icône et écran de démarrage
         working-directory: caisse-pc/android
         continue-on-error: true
