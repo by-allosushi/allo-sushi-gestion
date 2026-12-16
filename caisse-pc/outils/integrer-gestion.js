@@ -28,7 +28,7 @@ let h = fs.readFileSync(path.join(RACINE, 'index.html'), 'utf8');
 const remplacer = (re, par, nom)=>{ if(!re.test(h)) throw new Error('index.html : « ' + nom + ' » introuvable'); h = h.replace(re, par); };
 remplacer(/<script src="https:\/\/www\.gstatic\.com\/firebasejs\/[\d.]+\/firebase-(app|auth|firestore)-compat\.js"><\/script>/g, (m, n)=>'<script src="../vendor/firebase/firebase-' + n + '-compat.js"></script>', 'Firebase');
 remplacer(/<script async src="https:\/\/cdn\.jsdelivr\.net\/npm\/xlsx@[^"]+"><\/script>/, '<script async src="../vendor/xlsx.full.min.js"></script>', 'Excel');
-h = h.replace(/<link[^>]+fonts\.googleapis\.com[^>]*>\s*/g, '').replace(/<link rel="preconnect"[^>]*>\s*/g, '');
+h = h.replace(/<link rel="manifest"[^>]*>\s*/g, '').replace(/<link[^>]+fonts\.googleapis\.com[^>]*>\s*/g, '').replace(/<link rel="preconnect"[^>]*>\s*/g, '');
 if(APK){
   // APK : l'app de gestion normale (comptes personnels), avec un bouton pour revenir au choix Caisse / Gestion
   remplacer(/<\/body>/, '<a href="../index.html?changer=1" style="position:fixed;left:10px;bottom:10px;z-index:50;background:#374151;color:#fff;border-radius:12px;padding:8px 12px;font:600 13px system-ui;text-decoration:none;opacity:.85">⇄ Caisse</a>\n</body>', 'fin de page');
