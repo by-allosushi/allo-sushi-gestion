@@ -474,7 +474,8 @@ function cadreGestion(){
     f.style.cssText = 'position:fixed;border:0;background:var(--fond);z-index:5';
     document.body.appendChild(f);
   } else {
-    try{ const w = f.contentWindow; if(w.session && w.activeModule !== mod) w.showModule(mod); }catch(e){}
+    // session et activeModule sont des « let » de la gestion : lus avec eval (même origine)
+    try{ const w = f.contentWindow; if(w.eval('typeof session !== "undefined" && !!session && activeModule') !== mod && w.eval('!!session')) w.showModule(mod); }catch(e){}
   }
   const b = place.getBoundingClientRect();
   Object.assign(f.style, { display:'block', left:b.left + 'px', top:b.top + 'px', width:b.width + 'px', height:b.height + 'px' });
