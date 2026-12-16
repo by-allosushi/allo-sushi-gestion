@@ -83,6 +83,9 @@ jobs:
       - name: App de gestion dans l'APK
         working-directory: caisse-pc
         run: node outils/integrer-gestion.js --apk
+      - name: Numéro de version dans l'APK
+        working-directory: caisse-pc/android
+        run: sed -i "s/__VERSION__/$(node -p "require('./package.json').version")/" www/index.html
       - name: Icône et écran de démarrage
         working-directory: caisse-pc/android
         continue-on-error: true

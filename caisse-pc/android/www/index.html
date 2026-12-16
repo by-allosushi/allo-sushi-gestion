@@ -20,6 +20,7 @@ input{font:inherit;font-size:20px;padding:14px;border-radius:14px;border:1px sol
 <div class="boite">
   <img src="icone.png" alt="">
   <h1>Allo Sushi — Gestion</h1>
+  <div id="maj" hidden></div>
   <div class="liste"><button id="gestion" class="g">🗂 Gestion : stock, RH, finances, tableau à distance<br><span class="mut" style="font-weight:500">partout, même sans le Wi-Fi du resto</span></button></div>
   <p class="mut" style="margin:4px 0 0"><b>🖥️ Caisse</b> (seulement sur le Wi-Fi du resto) :</p>
   <p class="mut" id="etat">Recherche de la caisse sur le Wi-Fi…</p>
@@ -34,6 +35,18 @@ input{font:inherit;font-size:20px;padding:14px;border-radius:14px;border:1px sol
 </div>
 <script>
 const PORT = 8080;
+const VERSION_APK = '__VERSION__';   // remplacé à la fabrication
+// nouvelle version de l'APK sur GitHub ? (bouton de téléchargement ; Android demande ensuite d'installer)
+(async ()=>{
+  try{
+    if(!/^\d/.test(VERSION_APK)) return;
+    const n = (v)=>v.split('.').map(Number), plus = (a, b)=>{ const x = n(a), y = n(b); for(let i = 0; i < 3; i++) if(x[i] !== y[i]) return x[i] > y[i]; return false; };
+    const l = await (await fetch('https://api.github.com/repos/by-allosushi/allo-sushi-gestion/releases?per_page=15', { cache:'no-store' })).json();
+    let best = null;
+    for(const r of l){ const m = /^caisse-v(\d+\.\d+\.\d+)(-essai)?$/.exec(r.tag_name || ''); const a = m && (r.assets || []).find(x=>/\.apk$/.test(x.name)); if(a && (!best || plus(m[1], best.v))) best = { v:m[1], url:a.browser_download_url }; }
+    if(best && plus(best.v, VERSION_APK)){ const d = document.getElementById('maj'); d.hidden = false; d.innerHTML = '<a href="' + best.url + '" style="display:block;background:#2563eb;color:#fff;border-radius:14px;padding:14px;font-weight:700;text-decoration:none;margin:12px 0">⬆ Nouvelle version ' + best.v + ' : télécharger et installer</a>'; }
+  }catch(e){}
+})();
 const $ = (s)=>document.querySelector(s);
 const esc = (s)=>String(s == null ? '' : s).replace(/[&<>"]/g, c=>({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 const memo = { get:()=>localStorage.getItem('caisse-adresse') || '', set:(v)=>localStorage.setItem('caisse-adresse', v) };

@@ -9,6 +9,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const http = require('http');
+const https = require('https');
 
 const NOM = 'Allo Sushi Gestion';
 // le dossier des réglages garde son ancien nom : mode principal/secondaire et connexions de gestion conservés après la mise à jour
@@ -149,6 +150,7 @@ function majTray(){
     ...(adr.length ? [{ label:'Adresse pour les tablettes :', enabled:false }, ...adr.map(a=>({ label:'   ' + a, click:()=>shell.openExternal(a) }))] : []),
     { label:'Écran TV (commandes prêtes)', click:()=>shell.openExternal(urlCaisse() + 'tv') },
     { type:'separator' },
+    majDispo ? { label:majEnCours ? 'Mise à jour en cours…' : '⬆ Installer la version ' + majDispo.version, enabled:!majEnCours, click:()=>proposerMaj() } : { label:'Rechercher une mise à jour (version ' + app.getVersion() + ')', click:()=>chercherMaj(true) },
     { label:'Démarrer avec Windows', type:'checkbox', checked:auto, click:(m)=>{ cfg.auto = m.checked; ecrireCfg(); app.setLoginItemSettings({ openAtLogin:m.checked }); } },
     { label:'Changer de mode (principale / secondaire)…', click:()=>{ montrer(); accueil(); } },
     ...(cfg.mode === 'principal' ? [{ label:'Ouvrir le dossier des données', click:()=>shell.openPath(DONNEES) }] : []),
@@ -158,6 +160,68 @@ function majTray(){
       quitter = true; app.quit();
     } }
   ]));
+}
+
+/* ---------- mise à jour automatique ----------
+   Cherche sur GitHub (releases « caisse-vX.Y.Z » ou « caisse-vX.Y.Z-essai ») une version plus récente ; ne l'installe
+   qu'avec l'accord de la personne devant le PC (jamais en plein service sans le demander). Le Setup garde les données. */
+const DEPOT = 'by-allosushi/allo-sushi-gestion';
+let majDispo = null, majEnCours = false;
+const vNum = (v)=>String(v).split('.').map(n=>parseInt(n, 10) || 0);
+const plusRecente = (a, b)=>{ const x = vNum(a), y = vNum(b); for(let i = 0; i < 3; i++){ if(x[i] !== y[i]) return x[i] > y[i]; } return false; };
+function getJSON(url){
+  return new Promise((ok, ko)=>{
+    https.get(url, { headers:{ 'User-Agent':'allo-sushi-gestion', 'Accept':'application/vnd.github+json' }, timeout:15000 }, (r)=>{
+      if(r.statusCode >= 300 && r.statusCode < 400 && r.headers.location){ r.resume(); return getJSON(r.headers.location).then(ok, ko); }
+      let d = ''; r.on('data', c=>d += c); r.on('end', ()=>{ try{ ok(JSON.parse(d)); }catch(e){ ko(e); } });
+    }).on('error', ko).on('timeout', function(){ this.destroy(new Error('délai dépassé')); });
+  });
+}
+function telecharger(url, dest, progres){
+  return new Promise((ok, ko)=>{
+    https.get(url, { headers:{ 'User-Agent':'allo-sushi-gestion' }, timeout:30000 }, (r)=>{
+      if(r.statusCode >= 300 && r.statusCode < 400 && r.headers.location){ r.resume(); return telecharger(r.headers.location, dest, progres).then(ok, ko); }
+      if(r.statusCode !== 200){ r.resume(); return ko(new Error('HTTP ' + r.statusCode)); }
+      const total = Number(r.headers['content-length']) || 0; let recu = 0;
+      const f = fs.createWriteStream(dest);
+      r.on('data', c=>{ recu += c.length; if(total && progres) progres(recu / total); });
+      r.pipe(f); f.on('finish', ()=>f.close(()=>ok(dest))); f.on('error', ko);
+    }).on('error', ko).on('timeout', function(){ this.destroy(new Error('délai dépassé')); });
+  });
+}
+async function chercherMaj(manuel){
+  try{
+    const l = await getJSON('https://api.github.com/repos/' + DEPOT + '/releases?per_page=15');
+    let best = null;
+    for(const r of Array.isArray(l) ? l : []){
+      const m = /^caisse-v(\d+\.\d+\.\d+)(-essai)?$/.exec(r.tag_name || ''); if(!m || r.draft) continue;
+      const exe = (r.assets || []).find(a=>/Setup-.*x64\.exe$/.test(a.name)); if(!exe) continue;
+      if(!best || plusRecente(m[1], best.version) || (m[1] === best.version && !m[2])) best = { version:m[1], url:exe.browser_download_url, taille:exe.size, notes:r.body || '' };
+    }
+    majDispo = best && plusRecente(best.version, app.getVersion()) ? best : null;
+    majTray();
+    if(majDispo && (manuel || cfg.majVue !== majDispo.version)){ cfg.majVue = majDispo.version; ecrireCfg(); proposerMaj(); }
+    else if(manuel) dialog.showMessageBox({ type:'info', title:NOM, message:'Le logiciel est à jour (version ' + app.getVersion() + ').' });
+  }catch(e){ if(manuel) dialog.showMessageBox({ type:'warning', title:NOM, message:'Impossible de vérifier les mises à jour', detail:'Vérifiez internet. (' + e.message + ')' }); }
+}
+async function proposerMaj(){
+  if(!majDispo || majEnCours) return;
+  const r = await dialog.showMessageBox(fenetre && fenetre.isVisible() ? fenetre : null, { type:'info', buttons:['Installer maintenant', 'Plus tard'], defaultId:1, cancelId:1, title:NOM,
+    message:'Nouvelle version disponible : ' + majDispo.version + ' (vous avez ' + app.getVersion() + ')',
+    detail:'Les données sont gardées. ' + (cfg.mode === 'principal' ? 'La caisse s\'arrête environ 1 minute pendant l\'installation : faites-le hors service. ' : '') + 'Windows peut demander l\'autorisation d\'installer.' });
+  if(r.response !== 0) return;
+  majEnCours = true; majTray();
+  try{
+    const dest = path.join(os.tmpdir(), 'Allo-Sushi-Gestion-Setup-' + majDispo.version + '.exe');
+    await telecharger(majDispo.url, dest, (p)=>{ if(tray) tray.setToolTip(NOM + ' — téléchargement de la mise à jour ' + Math.round(p * 100) + ' %'); if(fenetre) fenetre.setProgressBar(p); });
+    if(fenetre) fenetre.setProgressBar(-1);
+    if(majDispo.taille && fs.statSync(dest).size !== majDispo.taille) throw new Error('fichier incomplet');
+    require('child_process').spawn(dest, ['/S', '--force-run'], { detached:true, stdio:'ignore' }).unref();
+    quitter = true; setTimeout(()=>app.quit(), 1500);
+  }catch(e){
+    majEnCours = false; majTray(); if(fenetre) fenetre.setProgressBar(-1);
+    dialog.showMessageBox({ type:'error', title:NOM, message:'La mise à jour a échoué', detail:e.message + '\nRéessayez plus tard depuis l\'icône près de l\'horloge.' });
+  }
 }
 
 /* ---------- échanges avec la page d'accueil ---------- */
@@ -195,6 +259,7 @@ app.whenReady().then(async ()=>{
   }
   majTray();
   setInterval(majTray, 60000);   // l'adresse IP peut changer
+  if(!DEV){ setTimeout(()=>chercherMaj(false), 60 * 1000); setInterval(()=>chercherMaj(false), 6 * 3600 * 1000); }   // vérifie au démarrage puis toutes les 6 h
 });
 app.on('window-all-closed', (e)=>{ if(cfg.mode !== 'principal' || quitter) app.quit(); });
 app.on('before-quit', ()=>{ quitter = true; if(caisse){ try{ caisse.arreter(); }catch(e){} } });
