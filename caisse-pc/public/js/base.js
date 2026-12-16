@@ -257,11 +257,11 @@ document.addEventListener('keydown', (e)=>{
 const VUES = {};   // nom -> { ic, t, montre(), rendre() }
 function vuesNav(){
   const ordre = {
-    admin:['tableau', 'salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'clients', 'cloture', 'gestion'],
-    responsable:['salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'tableau', 'clients', 'cloture'],
-    caissier:['salle', 'comptoir', 'passe', 'bons', 'resas', 'clients', 'cloture'],
-    serveur:['salle', 'passe', 'bons', 'resas'],
-    cuisine:['cuisine']
+    admin:['tableau', 'salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'clients', 'cloture', 'gestion', 'gestionWeb'],
+    responsable:['salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'tableau', 'clients', 'cloture', 'gestionWeb'],
+    caissier:['salle', 'comptoir', 'passe', 'bons', 'resas', 'clients', 'cloture', 'gestionWeb'],
+    serveur:['salle', 'passe', 'bons', 'resas', 'gestionWeb'],
+    cuisine:['cuisine', 'gestionWeb']
   }[S.moi.role] || ['salle'];
   return ordre.filter(v=>VUES[v] && (!VUES[v].montre || VUES[v].montre()));
 }
@@ -286,6 +286,7 @@ function rendre(){
   $$('#app [data-scroll]').forEach(el=>{ if(scrolls[el.dataset.scroll] != null) el.scrollTop = scrolls[el.dataset.scroll]; });
   if(focusId){ const el = document.getElementById(focusId); if(el){ el.focus(); try{ if(sel != null) el.setSelectionRange(sel, sel); }catch(e){} } }
   if(V.apres) V.apres();
+  if(window.cadreGestion) cadreGestion();
   bandeaux();
 }
 function haut(nav, actif, V){
@@ -361,7 +362,7 @@ Object.assign(A, {
   async formationMoi(){ const r = await act('formation', { actif:!S.moi.formation }); if(r){ fermer(); await recharger(); toast(S.moi.formation ? T('Mode formation activé') : T('Mode formation arrêté')); } },
   async deconnexion(){ try{ await api('deconnexion'); }catch(e){} fermerTout(); deconnecte(); },
   ouvrirTV(){ window.open('tv', '_blank'); },
-  ouvrirGestion(){ if(!navigator.onLine) return toast(T('Il faut internet pour l\'app de gestion'), true); window.open('https://by-allosushi.github.io/allo-sushi-gestion/', '_blank'); },
+  ouvrirGestion(){ fermerTout(); S.vue = 'gestionWeb'; rendre(); },
   changerCaisse(){ location.href = 'http://localhost/?changer=1'; },   // application Android : retour à la recherche de la caisse
   /* Cette tablette devient la tablette d'une table : les clients commandent eux-mêmes (33) */
   tabletteClient(){

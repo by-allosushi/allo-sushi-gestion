@@ -427,3 +427,35 @@ G.systeme = ()=>{
     '<tr><td>' + T('Bons arabes en image') + '</td><td>' + (e.images ? '✓' : T('non (seulement dans le programme Windows)')) + '</td></tr>' +
     '<tr><td>Firebase</td><td>' + (e.sync && e.sync.actif ? (e.sync.enLigne ? '🟢' : '🔴 ' + esc(e.sync.err || '')) + ' · ' + (e.sync.enAttente || 0) + ' ' + T('en attente') : T('non activé')) + '</td></tr></table></div>';
 };
+
+/* ===================== APP DE GESTION EN LIGNE, DANS LA CAISSE =====================
+   La rubrique « Gestion » affiche l'app de gestion (Dépenses, Pointage et paie, SOP Stock, Carnet, Utilisateurs…) dans la fenêtre
+   de la caisse. Mêmes données Firebase, même connexion que d'habitude. Le cadre est gardé ouvert quand on change de rubrique. */
+const URL_GESTION = 'https://by-allosushi.github.io/allo-sushi-gestion/';
+VUES.gestionWeb = {
+  ic:'🗂', t:'Gestion', cls:'gweb',
+  montre:()=>S.moi.role !== 'cuisine' || S.vue === 'gestionWeb',
+  rendre(){
+    return '<div id="place-gweb" style="flex:1;align-self:stretch;min-height:200px;display:flex;align-items:center;justify-content:center">' +
+      (navigator.onLine ? '<div class="mut">' + T('Chargement…') + '</div>' : '<div class="vide">📡 ' + T('Il faut internet pour l\'app de gestion') + '<br><button class="btn c" style="margin-top:10px" data-a="rechargerGestion">↻ ' + T('Réessayer') + '</button></div>') + '</div>';
+  }
+};
+let cadreG = null;
+function cadreGestion(){
+  const place = S.vue === 'gestionWeb' && navigator.onLine && document.getElementById('place-gweb');
+  if(!place){ if(cadreG) cadreG.style.display = 'none'; return; }
+  if(!cadreG){
+    cadreG = document.createElement('iframe');
+    cadreG.src = URL_GESTION; cadreG.title = 'Gestion';
+    cadreG.setAttribute('allow', 'clipboard-write');
+    cadreG.style.cssText = 'position:fixed;border:0;background:#fff;z-index:5';
+    document.body.appendChild(cadreG);
+  }
+  const r = place.getBoundingClientRect();
+  Object.assign(cadreG.style, { display:'block', left:r.left + 'px', top:r.top + 'px', width:r.width + 'px', height:r.height + 'px' });
+}
+addEventListener('resize', ()=>cadreGestion());
+addEventListener('online', ()=>{ if(S.vue === 'gestionWeb') rendre(); });
+Object.assign(A, {
+  rechargerGestion(){ if(cadreG){ cadreG.remove(); cadreG = null; } rendre(); }
+});
