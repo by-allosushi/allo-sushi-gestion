@@ -28,4 +28,4 @@ Légende : ☐ à faire · ◐ en cours · ☑ fait
 
 ## D. En ligne
 - ☐ 15. Site internet + QR (code prêt : pos_enligne ; règles à publier avec accord ; nom de domaine = gérant)
-- ☐ 16. Application des livreurs
+- ☑ 16. Application des livreurs : livreur.html (GitHub Pages, lien secret par livreur, FR/AR, hors ligne) ; caisse › Réglages › Livraison › 📱 Application ; pos_livreurs + pos_livreur_evt (règles à publier)

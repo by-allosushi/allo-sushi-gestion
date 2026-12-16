@@ -53,7 +53,7 @@ const BASE = 'https://firestore.googleapis.com/v1/projects/' + PROJET + '/databa
 const ls = { get:(k, d)=>{ try{ const v = localStorage.getItem('livreur-' + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } }, set:(k, v)=>{ try{ localStorage.setItem('livreur-' + k, JSON.stringify(v)); }catch(e){} } };
 let jeton = (location.hash || '').slice(1).replace(/[^A-Za-z0-9]/g, '');
 if(jeton) ls.set('jeton', jeton); else jeton = ls.get('jeton', '');
-let D = ls.get('donnees', null), file = ls.get('file', []), langue = ls.get('langue', 'fr'), majLe = ls.get('majLe', '');
+let D = ls.get('donnees', null), file = ls.get('file', []), envoyes = ls.get('envoyes', []), langue = ls.get('langue', 'fr'), majLe = ls.get('majLe', '');
 const AR = { 'Livrées':'تم التوصيل', 'En route':'في الطريق', 'Encaissé':'المحصّل', 'Appeler':'اتصال', 'Carte':'الخريطة', 'Livré':'تم التوصيل', 'Problème':'مشكلة',
   'À encaisser':'للتحصيل', 'Déjà payé':'مدفوع مسبقا', 'Livrée à':'وُصّلت على', 'encaissé':'محصّل', 'Aucune livraison pour le moment':'لا توجد توصيلات حاليا',
   'Montant encaissé (DA)':'المبلغ المحصّل (دج)', 'Paiement':'الدفع', 'Espèces':'نقدا', 'Valider':'تأكيد', 'Annuler':'إلغاء', 'Quel problème ?':'ما المشكلة؟',
@@ -63,7 +63,7 @@ const AR = { 'Livrées':'تم التوصيل', 'En route':'في الطريق', '
   'Vos courses':'توصيلاتك', 'Allergie':'حساسية', 'Note':'ملاحظة', 'Je suis en bas':'أنا تحت', 'Problème signalé':'تم الإبلاغ عن مشكلة', 'courses':'توصيلات' };
 const T = (s)=>langue === 'ar' ? (AR[s] || s) : s;
 const esc = (s)=>String(s == null ? '' : s).replace(/[&<>"']/g, c=>({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-const da = (n)=>Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/\s/g, ' ') + ' DA';
+const da = (n)=>'<bdi dir="ltr">' + Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/\s/g, ' ') + ' DA</bdi>';
 const hh = (iso)=>{ const d = new Date(iso); return isNaN(d) ? '' : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const telInt = (t)=>{ let x = String(t || '').replace(/\D/g, ''); if(x.startsWith('0')) x = '213' + x.slice(1); return x; };
 /* lecture du format Firestore REST */
@@ -87,6 +87,7 @@ async function charger(manuel){
     if(!r.ok) throw new Error(r.status);
     D = val({ mapValue:{ fields:(await r.json()).fields || {} } });
     if(D.revoque){ D = null; ls.set('donnees', null); rendre(T('Lien invalide ou retiré. Demandez un nouveau lien au restaurant.')); return; }
+    const ids = (D.courses || []).filter(c=>!c.livre && !c.payee).map(c=>c.id); envoyes = envoyes.filter(m=>ids.includes(m.cmd)); ls.set('envoyes', envoyes);
     majLe = new Date().toISOString(); ls.set('donnees', D); ls.set('majLe', majLe); rendre();
   }catch(e){ rendre(); }
 }
@@ -97,15 +98,15 @@ async function envoyerFile(){
     try{
       const fields = {}; for(const [k, x] of Object.entries(m)) fields[k] = fs(x);
       const r = await fetch(BASE + 'pos_livreur_evt?key=' + CLE, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ fields }) });
-      if(!r.ok && r.status !== 400 && r.status !== 403) reste.push(m);
+      if(!r.ok && r.status !== 400 && r.status !== 403) reste.push(m); else if(r.ok && m.quoi === 'livre') envoyes.push(m);
     }catch(e){ reste.push(m); }
   }
-  file = reste; ls.set('file', file);
+  file = reste; ls.set('file', file); ls.set('envoyes', envoyes);
 }
 function envoyer(m){ file.push(Object.assign({ jeton, statut:'nouveau', le:new Date().toISOString() }, m)); ls.set('file', file); rendre(); envoyerFile().then(()=>setTimeout(()=>charger(), 4000)); }
 
 const aEncaisser = (c)=>Math.max(0, (c.total || 0) - (c.dejaPaye || 0));
-const localLivre = (c)=>file.find(m=>m.cmd === c.id && m.quoi === 'livre');
+const localLivre = (c)=>file.find(m=>m.cmd === c.id && m.quoi === 'livre') || envoyes.find(m=>m.cmd === c.id);
 function rendre(msg){
   document.documentElement.dir = langue === 'ar' ? 'rtl' : 'ltr'; document.documentElement.lang = langue;
   document.getElementById('langue').textContent = langue === 'ar' ? 'Français' : 'عربي';

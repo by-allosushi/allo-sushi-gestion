@@ -326,3 +326,29 @@ test('CRM : groupes de clients (anniversaire, perdus, nouveaux) et pause après 
   const reg = M.crmEnregistrerReglages(admin, { perduJours:30, offre:'-10 %' });
   assert.strictEqual(reg.perduJours, 30); assert.strictEqual(reg.offre, '-10 %'); assert.ok(reg.modeles.anniv.includes('{nom}'));
 });
+
+test('Livreurs : lien secret, liste du jour envoyée, « livré » depuis le téléphone, lien refait', ()=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'caisse-liv-'));
+  const s = new Stockage(dir), envois = [];
+  const M = new Metier(s, { imprimer:()=>{}, versSync:(c, id, v)=>envois.push([c, id, v]) });
+  M.premierAdmin('Gérant', '1234');
+  const admin = s.liste('staff')[0];
+  const lv = M.enregistrerLivreur(admin, { nom:'Hamid', tel:'0555111222', parCourse:200 });
+  assert.ok(!lv.jeton && !M.livreurs()[0].jeton);   // le code ne circule pas dans la caisse
+  const { jeton } = M.lienLivreur(admin, lv.id);
+  assert.strictEqual(jeton.length, 24);
+  M.ouvrirService(admin, { billets:{ 1000:1 } });
+  const art = M.carte().arts.find(a=>!a.formule || !a.formule.length);
+  let c = M.creerCmd(admin, { type:'livraison', client:{ tel:'0661000000', nom:'Client', adresse:'Cité 5 juillet' } });
+  c = M.ajouterLignes(admin, c.id, [{ art:art.id, qte:1 }]); c = M.envoyer(admin, c.id, {});
+  M.departLivraison(admin, { id:c.id, livreur:lv.id });
+  const doc = envois.filter(e=>e[0] === 'pos_livreurs' && e[1] === jeton).pop()[2];
+  assert.strictEqual(doc.courses.length, 1); assert.strictEqual(doc.courses[0].adresse, 'Cité 5 juillet');
+  assert.strictEqual(M.evtLivreur({ jeton:'X'.repeat(24), cmd:c.id, quoi:'livre', encaisse:100 }), null);   // faux code : ignoré
+  const r = M.evtLivreur({ jeton, cmd:c.id, quoi:'livre', encaisse:1500, mode:'especes' });
+  assert.strictEqual(r.livre.encaisse, 1500);
+  assert.ok(envois.filter(e=>e[0] === 'pos_livreurs' && e[1] === jeton).pop()[2].courses[0].livre);
+  M.enregistrerLivreur(admin, Object.assign({}, M.livreurs()[0], { nouveauLien:true }));
+  assert.ok(envois.some(e=>e[0] === 'pos_livreurs' && e[1] === jeton && e[2].revoque));
+  assert.notStrictEqual(M.lienLivreur(admin, lv.id).jeton, jeton);
+});

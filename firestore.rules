@@ -203,6 +203,22 @@ service cloud.firestore {
       allow list: if isSync();
       allow write: if isSync();
     }
+    // Application des livreurs : chaque livreur lit SES livraisons du jour avec le code secret de son lien (pas de liste possible)
+    match /pos_livreurs/{jeton} {
+      allow get: if jeton.size() == 24;
+      allow list: if false;
+      allow write: if isSync();
+    }
+    // « Livré » / « problème » envoyés par le téléphone du livreur : relevés et vérifiés par la caisse du PC
+    match /pos_livreur_evt/{docId} {
+      allow create: if request.resource.data.keys().hasOnly(['jeton', 'cmd', 'quoi', 'encaisse', 'mode', 'note', 'statut', 'le'])
+        && request.resource.data.jeton is string && request.resource.data.jeton.size() == 24
+        && request.resource.data.cmd is string && request.resource.data.cmd.size() < 60
+        && request.resource.data.quoi in ['livre', 'probleme']
+        && request.resource.data.statut == 'nouveau'
+        && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 200));
+      allow read, update, delete: if isSync();
+    }
     // Demande de mise à jour et état de la synchro : CA Resto Pro et programme du PC
     match /restopro_meta/{docId} {
       allow read, write: if isSync() || (active() && (isAdmin() || hasPerm('restopro')));
