@@ -218,3 +218,65 @@ window.surMajCmd = (c, avant, duDirect)=>{
   const t = (c.type === 'salle' ? T('Table') + ' ' + c.table : (c.type === 'livraison' ? T('Livraison') : T('Emporter')) + ' ' + c.num) + ' : ' + nouv.map(l=>l.qte + ' ' + (LANGUE === 'ar' && l.nom_ar ? l.nom_ar : l.nom)).join(', ');
   parler(t);
 };
+
+/* ===================== BONS EN CUISINE (caisse, serveur) =====================
+   Liste en lecture seule des bons en attente / en préparation, tous postes, avec le détail d'un bon au toucher. */
+function tousLesBons(){
+  const out = [];
+  for(const p of (S.cfg.postes || [])) for(const b of bonsPoste(p.id)) if(!b.fini){ b.poste = p.id; b.etat = b.encours ? 'encours' : 'attente'; out.push(b); }
+  return out.sort((a, b)=>a.le.localeCompare(b.le));
+}
+const titreBon = (c)=>c.type === 'salle' ? T('Table') + ' ' + esc(c.table) : (c.type === 'livraison' ? '🛵 ' : '🛍 ') + '#' + c.num + (c.client && c.client.nom ? ' ' + esc(c.client.nom) : '');
+const nomItem = (x)=>esc(LANGUE === 'ar' && x.l.nom_ar && x.p.n === x.l.nom ? x.l.nom_ar : x.p.n);
+VUES.bons = {
+  ic:'🧾', t:'Bons en cuisine', tc:'Bons', montre:()=>droit('commande') || droit('encaisser'),
+  badge:()=>tousLesBons().length,
+  rendre(){
+    const f = S.ui.fBons || 'tous', fp = S.ui.fPoste || '';
+    let l = tousLesBons();
+    const nb = { tous:l.length, attente:l.filter(b=>b.etat === 'attente').length, encours:l.filter(b=>b.etat === 'encours').length, miens:l.filter(b=>b.c.serveurId === S.moi.id).length };
+    if(f === 'miens') l = l.filter(b=>b.c.serveurId === S.moi.id); else if(f !== 'tous') l = l.filter(b=>b.etat === f);
+    if(fp) l = l.filter(b=>b.poste === fp);
+    const btn = (k, t)=>'<span class="cat ' + (f === k ? 'on' : '') + '" data-a="fBons" data-v="' + k + '">' + T(t) + ' (' + nb[k] + ')</span>';
+    const postes = (S.cfg.postes || []).map(p=>'<span class="cat ' + (fp === p.id ? 'on' : '') + '" data-a="fPosteBons" data-v="' + p.id + '">' + esc(nomPoste(p.id)) + '</span>').join('');
+    const cartes = l.map(b=>{
+      const c = b.c, age = minDepuis(b.le), retard = age > delaiPoste(b.poste);
+      const items = b.items.map(x=>'<div class="lig" style="padding:2px 0' + (x.p.statut === 'pret' || x.p.statut === 'servi' ? ';opacity:.45;text-decoration:line-through' : '') + '"><span><b>' + x.l.qte + '×</b> ' + nomItem(x) + '</span></div>').join('');
+      return '<div class="bloc" style="cursor:pointer;border:2px solid ' + (retard ? 'var(--rouge)' : b.etat === 'encours' ? '#2563EB' : 'var(--bord)') + '" data-a="voirBon" data-v="' + c.id + '|' + b.envoi + '|' + b.poste + '">' +
+        '<div class="lig"><b style="font-size:18px">' + titreBon(c) + (b.envoi > 1 ? ' · ' + T('suite') + ' ' + b.envoi : '') + '</b><span class="tag ' + (b.etat === 'encours' ? 'b' : 'o') + '">' + (b.etat === 'encours' ? '🔥 ' + T('en préparation') : '⏳ ' + T('en attente')) + '</span></div>' +
+        '<div class="mut">' + esc(nomPoste(b.poste)) + ' · ' + T('envoyé à') + ' ' + hhmm(b.le) + ' · <b style="color:' + (retard ? 'var(--rouge)' : 'inherit') + '">' + age + ' min</b>' + (b.cuisinierNom ? ' · 👨‍🍳 ' + esc(b.cuisinierNom) : '') + '</div>' +
+        (c.allergie ? '<div class="tag r" style="margin-top:6px">⚠ ' + esc(c.allergie) + '</div>' : '') + '<div style="margin-top:6px">' + items + '</div></div>';
+    }).join('');
+    return '<div class="col scroll" style="flex:1" data-scroll="bons"><h2 style="margin:0">🧾 ' + T('Bons en cuisine') + '</h2>' +
+      '<div class="cats">' + btn('tous', 'Tous') + btn('attente', 'En attente') + btn('encours', 'En préparation') + (S.moi.role === 'serveur' ? btn('miens', 'Mes tables') : '') + '</div>' +
+      ((S.cfg.postes || []).length > 1 ? '<div class="cats"><span class="cat ' + (fp ? '' : 'on') + '" data-a="fPosteBons" data-v="">' + T('Tous les postes') + '</span>' + postes + '</div>' : '') +
+      '<div class="grille" style="grid-template-columns:repeat(' + (estTel() ? 1 : 3) + ',1fr)">' + (cartes || '<div class="vide" style="grid-column:1/-1">' + T('Aucun bon en attente') + '</div>') + '</div></div>';
+  },
+  chaqueMinute(){ rendreBientot(); }
+};
+Object.assign(A, {
+  fBons(v){ S.ui.fBons = v; rendre(); },
+  fPosteBons(v){ S.ui.fPoste = v; rendre(); },
+  voirBon(v){
+    const [id, envoi, poste] = v.split('|');
+    const dessiner = ()=>{
+      const b = bonsPoste(poste).find(x=>x.c.id === id && String(x.envoi) === envoi);
+      if(!b) return entete(T('Bon')) + '<div class="mb"><div class="vide">' + T('Ce bon est prêt ou a été retiré') + '</div></div>';
+      const c = b.c;
+      const etat = (s)=>({ attente:'⏳ ' + T('en attente'), encours:'🔥 ' + T('en préparation'), pret:'✓ ' + T('prêt'), servi:T('servi') }[s] || s);
+      const items = b.items.map(x=>{
+        const opts = (x.l.opts || []).map(o=>'+ ' + esc(LANGUE === 'ar' && o.n_ar ? o.n_ar : o.n)).join(' · ');
+        return '<div style="padding:8px 0;border-bottom:1px solid var(--bord)"><div class="lig"><span style="font-size:17px"><b>' + x.l.qte + '×</b> ' + nomItem(x) + '</span><span class="tag ' + (x.p.statut === 'encours' ? 'b' : x.p.statut === 'attente' ? 'o' : 'v') + '">' + etat(x.p.statut) + '</span></div>' +
+          (opts ? '<div class="mut">' + opts + '</div>' : '') + (x.l.note ? '<div class="mut">✎ ' + esc(x.l.note) + '</div>' : '') + (x.p.refaire ? '<div class="mut">🔁 ' + T('à refaire') + '</div>' : '') + '</div>';
+      }).join('');
+      const peut = cmdAccessible(c);
+      return entete('🧾 ' + titreBon(c) + (b.envoi > 1 ? ' · ' + T('suite') + ' ' + b.envoi : '')) + '<div class="mb">' +
+        '<div class="mut">' + esc(nomPoste(poste)) + ' · ' + T('envoyé à') + ' ' + hhmm(b.le) + ' (' + minDepuis(b.le) + ' min)' + (c.serveur ? ' · ' + esc(c.serveur) : '') + (b.cuisinierNom ? ' · 👨‍🍳 ' + esc(b.cuisinierNom) : '') + '</div>' +
+        (c.allergie ? '<div class="bloc" style="border:2px solid var(--rouge);margin-top:8px"><b>⚠ ' + T('ALLERGIE') + ' : ' + esc(c.allergie) + '</b></div>' : '') +
+        '<div style="margin-top:6px">' + items + '</div>' + (c.note ? '<div class="mut" style="margin-top:8px">🗒 ' + esc(c.note) + '</div>' : '') +
+        (peut ? '<button class="btn n" style="width:100%;margin-top:12px" data-a="ouvrirCmd" data-v="' + c.id + '">' + T('Ouvrir la commande') + ' ›</button>' : '') + '</div>';
+    };
+    ouvrir(dessiner(), '', { maj:dessiner });
+  }
+});
+const cmdAccessible = (c)=>droit('encaisser') || c.serveurId === S.moi.id || droit('commande');

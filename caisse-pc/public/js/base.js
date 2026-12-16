@@ -257,10 +257,10 @@ document.addEventListener('keydown', (e)=>{
 const VUES = {};   // nom -> { ic, t, montre(), rendre() }
 function vuesNav(){
   const ordre = {
-    admin:['tableau', 'salle', 'comptoir', 'passe', 'cuisine', 'resas', 'clients', 'cloture', 'gestion'],
-    responsable:['salle', 'comptoir', 'passe', 'cuisine', 'resas', 'tableau', 'clients', 'cloture'],
-    caissier:['salle', 'comptoir', 'passe', 'resas', 'clients', 'cloture'],
-    serveur:['salle', 'passe', 'resas'],
+    admin:['tableau', 'salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'clients', 'cloture', 'gestion'],
+    responsable:['salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'tableau', 'clients', 'cloture'],
+    caissier:['salle', 'comptoir', 'passe', 'bons', 'resas', 'clients', 'cloture'],
+    serveur:['salle', 'passe', 'bons', 'resas'],
     cuisine:['cuisine']
   }[S.moi.role] || ['salle'];
   return ordre.filter(v=>VUES[v] && (!VUES[v].montre || VUES[v].montre()));
