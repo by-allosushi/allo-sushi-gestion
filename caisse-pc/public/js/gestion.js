@@ -214,6 +214,7 @@ G.personnel = ()=>{
   return '<div class="bloc"><div class="lig"><p class="titre" style="margin:0">' + T('Personnel') + '</p><button class="btn r sm" data-a="gStaff">+ ' + T('Employé') + '</button></div><table><tr><th>' + T('Nom') + '</th><th>' + T('Rôle') + '</th><th class="masque-tel">' + T('Langue') + '</th><th class="masque-tel">' + T('Dernière connexion') + '</th><th></th></tr>' +
     ui.staffL.sort((a, b)=>(b.actif - a.actif) || a.nom.localeCompare(b.nom)).map(s=>'<tr style="' + (s.actif ? '' : 'opacity:.5') + '"><td><b>' + esc(s.nom) + '</b>' + (s.formation ? ' <span class="tag vi">🎓</span>' : '') + (s.pinProvisoire ? ' <span class="tag o">' + T('code provisoire') + '</span>' : '') + '</td><td>' + roleNom(s.role) + (s.poste ? ' · ' + esc(nomPoste(s.poste)) : '') + '</td><td class="masque-tel">' + esc((S.ref.LANGUES || {})[s.langue] || s.langue) + '</td><td class="masque-tel mut">' + (s.vuLe ? jourFr(s.vuLe.slice(0, 10)) + ' ' + hhmm(s.vuLe) : '—') + '</td><td class="d"><button class="btn c sm" data-a="gStaff" data-v="' + s.id + '">✎</button></td></tr>').join('') + '</table></div>';
 };
+const GEST_DROITS_UI = [['sopstock', '📦 SOP Stock'], ['depenses', '🧾 Dépenses'], ['pointage', '⏱️ Pointage et paie'], ['paie', '💵 Ma fiche de paie'], ['restopro', '📡 Tableau à distance']];
 A.gStaff = (id)=>{
   const s0 = id ? JSON.parse(JSON.stringify(S.ui.staffL.find(x=>x.id === id))) : { nom:'', role:'serveur', langue:'fr', actif:true, droits:{} };
   const ui = { s:s0 };
@@ -229,10 +230,14 @@ A.gStaff = (id)=>{
       '<div><label class="l">' + T('Langue de l\'application') + '</label><div class="choix">' + Object.entries(S.ref.LANGUES).map(([k, t])=>'<div class="ch ' + (s.langue === k ? 'on' : '') + '" data-a="gsLangue" data-v="' + k + '">' + esc(t) + '</div>').join('') + '</div>' +
       '<p class="mut" style="margin-top:6px">' + T('Choisie ici par le gérant : quand l\'employé se connecte, tout s\'affiche dans cette langue.') + '</p>' +
       (s.role !== 'admin' ? '<p class="titre" style="margin-top:12px">' + T('Droits') + '</p>' + Object.entries(S.ref.DROITS).map(([k, t])=>{ const val = s.droits && s.droits[k] != null ? s.droits[k] : base.includes(k); return '<label class="ligne-chk"><input type="checkbox" data-c="gsDroit" data-v="' + k + '" ' + (val ? 'checked' : '') + '><span class="f1">' + esc(T(t)) + '</span>' + (s.droits && s.droits[k] != null && s.droits[k] !== base.includes(k) ? '<span class="tag o">' + T('modifié') + '</span>' : '') + '</label>'; }).join('') +
-        champ('gs-rmax', T('Remise maximale (%) — vide = réglage général'), s.remiseMax == null ? '' : s.remiseMax, { type:'number' }) : '<p class="mut">' + T('Le gérant a tous les droits.') + '</p>') + '</div></div></div>' +
+        champ('gs-rmax', T('Remise maximale (%) — vide = réglage général'), s.remiseMax == null ? '' : s.remiseMax, { type:'number' }) : '<p class="mut">' + T('Le gérant a tous les droits.') + '</p>') +
+      '<p class="titre" style="margin-top:12px">' + T('Gestion (Stock, RH, Finances)') + '</p>' +
+      (s.role !== 'admin' ? GEST_DROITS_UI.map(([k, t])=>'<label class="ligne-chk"><input type="checkbox" id="gs-g-' + k + '" ' + ((s.gest || {})[k] ? 'checked' : '') + '><span class="f1">' + esc(T(t)) + '</span></label>').join('') : '') +
+      champ('gs-emp', T('Code pointeuse (n° de l\'employé)'), (s.gest || {}).empCode || '', { type:'number' }) +
+      '<p class="mut">' + T('Sert pour sa fiche de paie et ses accès SOP Stock.') + '</p>' + '</div></div></div>' +
       '<div class="mf"><button class="btn r g f1" data-a="gsOk">' + T('Enregistrer') + '</button></div>';
   };
-  const lire = ()=>{ const s = ui.s; s.nom = v('gs-nom'); s.tel = v('gs-tel'); s.actif = v('gs-actif'); s.formation = v('gs-form'); s.pinTape = v('gs-pin'); const r = v('gs-rmax'); if(r !== undefined) s.remiseMax = r === '' ? null : num(r); };
+  const lire = ()=>{ const s = ui.s; s.gest = Object.assign({}, s.gest || {}); for(const [k] of GEST_DROITS_UI){ const c = v('gs-g-' + k); if(c !== undefined) s.gest[k] = c; } { const e = v('gs-emp'); if(e !== undefined) s.gest.empCode = e; } s.nom = v('gs-nom'); s.tel = v('gs-tel'); s.actif = v('gs-actif'); s.formation = v('gs-form'); s.pinTape = v('gs-pin'); const r = v('gs-rmax'); if(r !== undefined) s.remiseMax = r === '' ? null : num(r); };
   const m = ouvrir(dessin(), 'large'); m.gs = ui; m.redessiner = ()=>{ lire(); majModale(dessin(), m); const p = $('#gs-pin'); if(p && ui.s.pinTape) p.value = ui.s.pinTape; }; m.lire = lire;
 };
 const mGs = ()=>PILE.find(x=>x.gs);
@@ -243,7 +248,7 @@ Object.assign(A, {
   gsDroit(val, el){ const m = mGs(); const s = m.gs.s; const base = ((S.ref.DROITS_ROLES || {})[s.role] || []).includes(el.dataset.v); s.droits = s.droits || {}; if(val === base) delete s.droits[el.dataset.v]; else s.droits[el.dataset.v] = val; },
   async gsOk(){
     const m = mGs(); m.lire(); const s = m.gs.s;
-    const r = await act('gestion/staff', { id:s.id, nom:s.nom, tel:s.tel, role:s.role, poste:s.poste || '', langue:s.langue, actif:s.actif, formation:s.formation, droits:s.droits, remiseMax:s.remiseMax, pin:s.pinTape || undefined }, T('Employé enregistré'));
+    const r = await act('gestion/staff', { id:s.id, nom:s.nom, tel:s.tel, role:s.role, poste:s.poste || '', langue:s.langue, actif:s.actif, formation:s.formation, droits:s.droits, gest:s.gest || {}, remiseMax:s.remiseMax, pin:s.pinTape || undefined }, T('Employé enregistré'));
     if(r){ fermer(); S.ui.staffL = null; if(s.id === S.moi.id) await recharger(true); rendre(); }
   }
 });
@@ -430,14 +435,25 @@ G.systeme = ()=>{
 
 /* ===================== RUBRIQUES DE GESTION (Stock, RH, Finances) =====================
    Le code de l'app de gestion est DANS le logiciel (public/gestion/, copié par outils/integrer-gestion.js) : mêmes écrans,
-   mêmes données Firebase que les téléphones. Chaque employé du logiciel garde sa propre connexion Firebase sur l'appareil
-   (une seule fois : son nom d'utilisateur et son mot de passe de la gestion) ; ses droits de gestion décident des rubriques. */
+   mêmes données Firebase que les téléphones. */
 const RUBRIQUES_G = {
   stock:{ ic:'📦', t:'Stock', onglets:[['sopstock', '📦', 'SOP Stock']] },
   rh:{ ic:'👥', t:'RH', onglets:[['pointage', '⏱️', 'Pointage et paie'], ['paie', '💵', 'Ma fiche de paie'], ['users', '🔐', 'Comptes de gestion']] },
   finances:{ ic:'💰', t:'Finances', onglets:[['depenses', '🧾', 'Dépenses'], ['caissemaison', '📡', 'Tableau à distance'], ['dettes', '📒', 'Carnet privé']] }
 };
-const gPerm = ()=>S.moi ? ls.get('gperm-' + S.moi.id, null) : null;   // droits de gestion du compte relié (gardés après la 1re connexion)
+/* Deux façons d'entrer dans la gestion :
+   1. APPAREIL relié une seule fois (par le gérant, à l'installation) : chaque employé entre ensuite avec son PIN seul,
+      même sans internet ; ses droits = fiche employé › Gestion, limités aux droits du compte de l'appareil.
+   2. Compte PERSONNEL relié sur l'appareil (gérant : Comptes de gestion, Carnet privé). */
+window.gPerso = ()=>{ const g = S.moi ? ls.get('gperm-' + S.moi.id, null) : null; return g && !g.aucun ? g : null; };
+const gApp = ()=>ls.get('gapp', null);   // compte de l'appareil : { perms } gardé après la liaison
+function gPerm(){
+  const p = gPerso(); if(p) return p;
+  const a = gApp(); if(!a || !S.moi) return null;
+  const g = S.moi.gest || {}, perms = {};
+  for(const k of Object.keys(a.perms || {})) perms[k] = !!a.perms[k] && !!g[k];
+  return { isAdmin:false, permissions:perms, dettes:false, appareil:true };
+}
 function gOngletPermis(k){
   const g = gPerm(); if(!g) return false;
   if(k === 'users') return !!g.isAdmin;
@@ -448,31 +464,33 @@ const gOnglets = (r)=>RUBRIQUES_G[r].onglets.filter(([k])=>gOngletPermis(k));
 for(const [r, def] of Object.entries(RUBRIQUES_G)){
   VUES[r] = { ic:def.ic, t:def.t, cls:'gweb', montre:()=>gOnglets(r).length > 0, rendre(){ return rendreG(r); } };
 }
-// avant la première connexion à la gestion sur cet appareil : une seule rubrique pour relier son compte
-VUES.gestionWeb = { ic:'🔗', t:'Gestion', cls:'gweb', montre:()=>!!S.moi && (!gPerm() || S.vue === 'gestionWeb'), rendre(){ return rendreG(null); } };
+// appareil pas encore relié (ou gérant qui relie son compte personnel) : une rubrique pour la liaison
+VUES.gestionWeb = { ic:'🔗', t:'Gestion', cls:'gweb', montre:()=>!!S.moi && ((!gApp() && !gPerso() && S.moi.role === 'admin') || S.vue === 'gestionWeb'), rendre(){ return rendreG(null); } };
+const cleCadre = ()=>S.ui.gLier === 'appareil' ? 'appareil' : (S.ui.gLier === 'perso' || gPerso()) ? S.moi.id : 'appareil';
 function rendreG(r){
   const ong = r ? gOnglets(r) : [];
   const o = r ? (ong.find(([k])=>k === S.ui.gOnglet) || ong[0] || [])[0] : 'home';
   S.ui.gOnglet = o;
   const barre = ong.length > 1 ? '<div class="cats" style="margin:0 0 8px">' + ong.map(([k, ic, t])=>'<span class="cat ' + (k === o ? 'on' : '') + '" data-a="gSous" data-v="' + k + '">' + ic + ' ' + T(t) + '</span>').join('') + '</div>' : '';
-  const aide = r ? '' : '<div class="bloc" style="margin-bottom:8px"><b>' + T('Reliez votre compte de gestion') + '</b><div class="mut">' + T('Une seule fois sur cet appareil : votre nom d\'utilisateur et votre mot de passe de l\'app de gestion. Ensuite, votre code PIN suffit.') + '</div>' +
-    (gPerm() ? '' : '<button class="btn c sm" style="margin-top:8px" data-a="gAucun">' + T('Je n\'ai pas de compte de gestion') + '</button>') + '</div>';
+  const perso = cleCadre() !== 'appareil';
+  const aide = r ? '' : '<div class="bloc" style="margin-bottom:8px"><b>' + T(perso ? 'Reliez votre compte de gestion' : 'Reliez cet appareil (une seule fois)') + '</b><div class="mut">' +
+    T(perso ? 'Votre compte personnel : Comptes de gestion et Carnet privé.' : 'Connectez ici le compte de l\'appareil créé dans Comptes de gestion. Il faut internet cette fois seulement ; ensuite chaque employé entre avec son PIN, même hors ligne.') + '</div>' +
+    (S.moi.role === 'admin' ? '<button class="btn c sm" style="margin-top:8px" data-a="gLier" data-v="' + (perso ? 'appareil' : 'perso') + '">' + T(perso ? 'Relier l\'appareil à la place' : 'Relier mon compte personnel') + '</button>' : '') + '</div>';
   return '<div class="col" style="flex:1;min-height:0;display:flex;flex-direction:column">' + aide + barre + '<div id="place-gweb" style="flex:1;min-height:200px;display:flex;align-items:center;justify-content:center"><div class="mut">' + T('Chargement…') + '</div></div></div>';
 }
-const cadresG = {};   // un cadre par employé connecté sur cet appareil
+const cadresG = {};   // 'appareil' (un seul, rechargé à chaque changement d'employé) + un par compte personnel
 function cadreGestion(){
   const r = S.vue;
-  const place = (RUBRIQUES_G[r] || r === 'gestionWeb') && document.getElementById('place-gweb');
-  for(const [id, f] of Object.entries(cadresG)) if(!place || !S.moi || id !== S.moi.id) f.style.display = 'none';
+  const place = (RUBRIQUES_G[r] || r === 'gestionWeb') && S.moi && document.getElementById('place-gweb');
+  const cle = place ? cleCadre() : null;
+  for(const [id, f] of Object.entries(cadresG)) if(id !== cle) f.style.display = 'none';
   if(!place) return;
   const mod = S.ui.gOnglet || 'home';
-  let f = cadresG[S.moi.id];
-  if(!f){
-    f = cadresG[S.moi.id] = document.createElement('iframe');
-    f.src = 'gestion/index.html?u=' + encodeURIComponent(S.moi.id) + '&m=' + encodeURIComponent(mod);
-    f.title = T('Gestion');
-    f.style.cssText = 'position:fixed;border:0;background:var(--fond);z-index:5';
-    document.body.appendChild(f);
+  let f = cadresG[cle];
+  if(!f || f.dataset.e !== S.moi.id){
+    if(!f){ f = cadresG[cle] = document.createElement('iframe'); f.title = T('Gestion'); f.style.cssText = 'position:fixed;border:0;background:var(--fond);z-index:5'; document.body.appendChild(f); }
+    f.dataset.e = S.moi.id;
+    f.src = 'gestion/index.html?u=' + encodeURIComponent(cle) + '&e=' + encodeURIComponent(S.moi.id) + '&m=' + encodeURIComponent(mod);
   } else {
     // session et activeModule sont des « let » de la gestion : lus avec eval (même origine)
     try{ const w = f.contentWindow; if(w.eval('typeof session !== "undefined" && !!session && activeModule') !== mod && w.eval('!!session')) w.showModule(mod); }catch(e){}
@@ -481,22 +499,27 @@ function cadreGestion(){
   Object.assign(f.style, { display:'block', left:b.left + 'px', top:b.top + 'px', width:b.width + 'px', height:b.height + 'px' });
 }
 addEventListener('resize', ()=>cadreGestion());
-/* appelé par la gestion quand la connexion est ouverte : on garde ses droits pour afficher les bonnes rubriques */
+/* la gestion demande qui est l'employé connecté (compte de l'appareil) */
+window.gestionEmploye = (id)=>S.moi && S.moi.id === id ? { nom:S.moi.nom, gest:S.moi.gest || {} } : null;
+/* appelé par la gestion quand la connexion est ouverte : on garde les droits pour afficher les bonnes rubriques */
 window.gestionPrete = (app, session)=>{
   const id = String(app || '').replace(/^u-/, '');
-  if(!S.moi || id !== S.moi.id) return;
-  let dettes = false; try{ dettes = !!cadresG[id].contentWindow.hasDettesAccess(); }catch(e){}
   const avant = JSON.stringify(gPerm());
-  const g = { isAdmin:!!session.isAdmin, permissions:session.permissions || {}, dettes, nom:session.displayName || session.username };
-  ls.set('gperm-' + id, g);
-  if(avant !== JSON.stringify(g)){
+  if(id === 'appareil') ls.set('gapp', { perms:session.appareilPerms || {} });
+  else {
+    if(!S.moi || id !== S.moi.id) return;
+    let dettes = false; try{ dettes = !!cadresG[id].contentWindow.hasDettesAccess(); }catch(e){}
+    ls.set('gperm-' + id, { isAdmin:!!session.isAdmin, permissions:session.permissions || {}, dettes, nom:session.displayName || session.username });
+  }
+  if(avant !== JSON.stringify(gPerm())){
     if(S.vue === 'gestionWeb'){ const r = Object.keys(RUBRIQUES_G).find(x=>gOnglets(x).length); if(r){ S.vue = r; S.ui = {}; } }
     rendre();
   }
 };
+// à la déconnexion : les comptes personnels sont fermés ; le cadre de l'appareil est vidé (rechargé pour le prochain employé)
 function oublierCadresGestion(){ for(const [id, f] of Object.entries(cadresG)){ f.remove(); delete cadresG[id]; } }
 Object.assign(A, {
   gSous(v){ S.ui.gOnglet = v; rendre(); },
-  gAucun(){ ls.set('gperm-' + S.moi.id, { aucun:true }); S.vue = vuesNav()[0]; S.ui = {}; rendre(); },
+  gLier(v){ S.ui.gLier = v; rendre(); },
   rechargerGestion(){ oublierCadresGestion(); rendre(); }
 });

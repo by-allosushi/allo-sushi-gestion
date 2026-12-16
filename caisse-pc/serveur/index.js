@@ -259,7 +259,7 @@ function demarrer(opts){
   route('gestion/qr', 'gestion', (moi, b)=>b.refaire ? M.refaireQR(moi, b) : M.qrTables(moi));
   route('gestion/staff', 'gestion', (moi, b)=>M.enregistrerStaff(moi, b));
   route('gestion/staff-liste', 'gestion', ()=>store.liste('staff').map(s=>({ id:s.id, nom:s.nom, role:s.role, actif:s.actif !== false, droits:s.droits || {}, remiseMax:s.remiseMax,
-    langue:s.langue || 'fr', poste:s.poste || '', tel:s.tel || '', formation:!!s.formation, pinProvisoire:!!s.pinProvisoire, vuLe:s.vuLe || null })));
+    langue:s.langue || 'fr', poste:s.poste || '', tel:s.tel || '', formation:!!s.formation, gest:s.gest || {}, pinProvisoire:!!s.pinProvisoire, vuLe:s.vuLe || null })));
   route('gestion/test-imprimante', 'gestion', (moi, b)=>{
     const i = (M.cfg().imprimantes || []).find(x=>x.id === b.id); if(!i) throw new ErreurMetier('Imprimante inconnue (enregistrez d\'abord)');
     imp.ajouter(i.id, B.test(i), 'Test');

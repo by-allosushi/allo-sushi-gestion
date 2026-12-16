@@ -26,6 +26,14 @@ const CFG_DEFAUT = ()=>({
   sync:{ actif:false, apiKey:'', email:'', motdepasse:'', projet:'allo-sushi-project' }
 });
 
+// Droits de l'app de gestion donnés dans la fiche employé (Stock, Dépenses, Pointage, Fiche de paie, Tableau à distance) + code pointeuse
+const GEST_DROITS = ['sopstock', 'depenses', 'pointage', 'paie', 'restopro'];
+function gestPropre(g){
+  const o = {}; for(const k of GEST_DROITS) o[k] = !!(g && g[k]);
+  const ec = g && g.empCode != null ? String(g.empCode).replace(/\D/g, '').slice(0, 6) : '';
+  o.empCode = ec; return o;
+}
+
 class Metier {
   constructor(store, opts){
     this.s = store;
@@ -115,7 +123,7 @@ class Metier {
     return d;
   }
   moiPublic(st){
-    return { id:st.id, nom:st.nom, role:st.role, droits:this.droitsDe(st), langue:st.langue || 'fr', poste:st.poste || '', formation:!!st.formation,
+    return { id:st.id, nom:st.nom, role:st.role, droits:this.droitsDe(st), gest:st.role === 'admin' ? Object.assign(gestPropre({ sopstock:1, depenses:1, pointage:1, paie:1, restopro:1 }), { empCode:(st.gest || {}).empCode || '' }) : (st.gest || {}), langue:st.langue || 'fr', poste:st.poste || '', formation:!!st.formation,
       changerPin:!!st.pinProvisoire, remiseMax:st.remiseMax != null ? st.remiseMax : this.cfg().remiseMax };
   }
   verifierPin(staffId, pin){
@@ -167,7 +175,8 @@ class Metier {
       langue:LANGUES[x.langue] ? x.langue : (old.langue || 'fr'),
       poste:x.poste != null ? txt(x.poste, 20) : (old.poste || ''),
       tel:x.tel != null ? telPropre(x.tel) : (old.tel || ''),
-      formation:x.formation != null ? !!x.formation : !!old.formation });
+      formation:x.formation != null ? !!x.formation : !!old.formation,
+      gest:x.gest != null ? gestPropre(x.gest) : (old.gest || {}) });
     if(x.pin){
       const pin = String(x.pin);
       if(!/^\d{4,6}$/.test(pin)) err('Le code PIN doit avoir 4 à 6 chiffres');

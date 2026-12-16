@@ -23,6 +23,8 @@ service cloud.firestore {
     function me() { return get(/databases/$(database)/documents/app_users/$(myUserId())).data; }
     function hasPerm(p) { return me().get('permissions', {}).get(p, false) == true; }
     function myEmp() { return string(me().get('empCode', null)); }
+    // compte d'APPAREIL (PC, tablette du resto) : les employés y entrent par leur PIN dans le logiciel Allo Sushi Gestion
+    function appareil() { return active() && me().get('appareil', false) == true; }
     function isAdmin() {
       return active() && get(/databases/$(database)/documents/app_users/$(myUserId())).data.isAdmin == true;
     }
@@ -116,15 +118,16 @@ service cloud.firestore {
       allow read, write: if isSync() || (active() && (isAdmin() || hasPerm('restopro')));
     }
 
-    // Fiches de paie publiées : l'admin écrit ; chacun ne lit que SA fiche (et ceux qui ont le droit Pointage)
+    // Fiches de paie publiées : l'admin écrit ; chacun ne lit que SA fiche (et ceux qui ont le droit Pointage) ;
+    // un appareil du resto avec le droit « Ma fiche de paie » les lit (le logiciel n'affiche que celle de l'employé connecté par PIN)
     match /paie_fiches/{code} {
-      allow read: if active() && (isAdmin() || hasPerm('pointage') || (code != '_meta' && myEmp() == code));
+      allow read: if active() && (isAdmin() || hasPerm('pointage') || (code != '_meta' && (myEmp() == code || (appareil() && hasPerm('paie')))));
       allow write: if isAdmin();
     }
     // Suivi des consultations : l'employé note sa propre consultation ; seul l'admin lit
     match /paie_vues/{code} {
       allow read: if isAdmin();
-      allow write: if active() && myEmp() == code;
+      allow write: if active() && (myEmp() == code || (appareil() && hasPerm('paie')));
     }
     // Carnet (dettes et emprunts personnels) : réservé à soufyane
     match /dettes_perso/{docId} {
