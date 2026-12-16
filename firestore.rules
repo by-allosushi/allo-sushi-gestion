@@ -23,6 +23,8 @@ service cloud.firestore {
     function me() { return get(/databases/$(database)/documents/app_users/$(myUserId())).data; }
     function hasPerm(p) { return me().get('permissions', {}).get(p, false) == true; }
     function myEmp() { return string(me().get('empCode', null)); }
+    // compte d'APPAREIL (PC, tablette du resto) : les employés y entrent par leur PIN dans le logiciel Allo Sushi Gestion
+    function appareil() { return active() && me().get('appareil', false) == true; }
     function isAdmin() {
       return active() && get(/databases/$(database)/documents/app_users/$(myUserId())).data.isAdmin == true;
     }
@@ -80,35 +82,158 @@ service cloud.firestore {
     // Caisse maison (programme caisse-pc du PC du restaurant) : commandes, rapports Z, carte, signal de vie.
     // Écrits seulement par le compte du PC ; lus par l'administrateur et le droit « CA Resto Pro ».
     match /pos_commandes/{docId} {
-      allow read: if isSync() || (active() && (isAdmin() || hasPerm('restopro')));
+      allow read: if isSync() || (active() && (isAdmin() || hasPerm('restopro') || hasPerm('fiches') || hasPerm('stocks')));   // fiches techniques et stock : consommation d'après les ventes
       allow write: if isSync();
     }
     match /pos_jours/{docId} {
       allow read: if isSync() || (active() && (isAdmin() || hasPerm('restopro')));
       allow write: if isSync();
     }
+    // La carte et l'état « ouvert / épuisés » (pos_meta/enligne) sont lus par le futur site internet, sans compte.
     match /pos_carte/{docId} {
+      allow read: if true;
+      allow write: if isSync();
+    }
+    // Suivi des modifications : chacun note ses propres modifications ; seul l'administrateur lit ; rien ne s'efface
+    match /modifs/{docId} {
+      allow create: if active() && request.resource.data.par == myUserId() && request.resource.data.le == request.time;
+      allow read: if isAdmin();
+    }
+    // Planning : tout le monde le lit ; le gérant ou le droit « planning » le modifie
+    match /pl_semaines/{docId} {
+      allow read: if active();
+      allow write: if active() && (isAdmin() || hasPerm('planning'));
+    }
+    match /pl_config/{docId} {
+      allow read: if active();
+      allow write: if isAdmin();
+    }
+    // Dossiers du personnel (données personnelles) : gérant seul
+    match /rh_dossiers/{docId} {
+      allow read, write: if isAdmin();
+    }
+    // HACCP : températures, DLC, entretien
+    match /hc_config/{docId} {
+      allow read: if active() && (isAdmin() || hasPerm('haccp'));
+      allow write: if isAdmin();
+    }
+    match /hc_releves/{docId} {
+      allow read, create: if active() && (isAdmin() || hasPerm('haccp'));
+      allow update, delete: if isAdmin();
+    }
+    match /hc_dlc/{docId} {
+      allow read, create, update: if active() && (isAdmin() || hasPerm('haccp'));
+      allow delete: if isAdmin();
+    }
+    match /hc_entretien/{docId} {
+      allow read, create: if active() && (isAdmin() || hasPerm('haccp'));
+      allow update, delete: if isAdmin();
+    }
+    // Fiches techniques et food cost
+    match /ft_fiches/{docId} {
+      allow read, write: if active() && (isAdmin() || hasPerm('fiches'));
+    }
+    match /ft_config/{docId} {
+      allow read: if active() && (isAdmin() || hasPerm('fiches'));
+      allow write: if isAdmin();
+    }
+    // Stock par lieu et achats (droits « stocks » et « achats »)
+    function stk() { return active() && (isAdmin() || hasPerm('stocks') || hasPerm('achats')); }
+    function ach() { return active() && (isAdmin() || hasPerm('achats')); }
+    match /st_config/{docId} {
+      allow read: if stk();
+      allow write: if isAdmin();
+    }
+    match /st_articles/{docId} {
+      allow read: if stk() || (active() && hasPerm('fiches'));
+      allow write: if ach();
+    }
+    match /st_stock/{docId} {
+      allow read, write: if stk();
+    }
+    match /st_mouvements/{docId} {
+      allow read, create: if stk();
+      allow update, delete: if isAdmin();
+    }
+    match /st_inventaires/{docId} {
+      allow read, create: if stk();
+      allow update, delete: if isAdmin();
+    }
+    match /st_ventes/{docId} {
+      allow read, create: if stk();
+      allow update, delete: if isAdmin();
+    }
+    match /st_fournisseurs/{docId} {
+      allow read, create, update: if ach();
+      allow delete: if isAdmin();
+    }
+    match /st_bc/{docId} {
+      allow read, create, update: if ach();
+      allow delete: if isAdmin();
+    }
+    match /st_receptions/{docId} {
+      allow read, create: if ach();
+      allow update, delete: if isAdmin();
+    }
+    match /st_paiements/{docId} {
+      allow read, create: if ach();
+      allow update, delete: if isAdmin();
+    }
+    // Équipe (liste unique des employés, envoyée par le logiciel du PC) : lue par tous les comptes activés
+    match /pos_staff/{docId} {
       allow read: if isSync() || active();
       allow write: if isSync();
     }
     match /pos_meta/{docId} {
-      allow read: if isSync() || (active() && (isAdmin() || hasPerm('restopro')));
+      allow read: if docId == 'enligne' || isSync() || (active() && (isAdmin() || hasPerm('restopro')));
       allow write: if isSync();
+    }
+    // Commandes et réservations du site internet : déposées par le client (sans compte), lues par la caisse du PC.
+    match /pos_enligne/{docId} {
+      allow create: if request.resource.data.keys().hasOnly(['id', 'type', 'nom', 'tel', 'adresse', 'zone', 'heure', 'items', 'note', 'allergie', 'pers', 'jour', 'statut', 'le'])
+        && request.resource.data.type in ['livraison', 'emporter', 'resa']
+        && request.resource.data.statut == 'nouvelle'
+        && request.resource.data.tel is string && request.resource.data.tel.size() >= 9 && request.resource.data.tel.size() <= 20
+        && (!('items' in request.resource.data) || (request.resource.data.items is list && request.resource.data.items.size() <= 60));
+      allow read, update, delete: if isSync();
+    }
+    // Suivi d'une commande du site (reçue, en préparation, prête…) : le client le lit avec le numéro secret de sa commande.
+    match /pos_enligne_suivi/{docId} {
+      allow get: if true;
+      allow list: if isSync();
+      allow write: if isSync();
+    }
+    // Application des livreurs : chaque livreur lit SES livraisons du jour avec le code secret de son lien (pas de liste possible)
+    match /pos_livreurs/{jeton} {
+      allow get: if jeton.size() == 24;
+      allow list: if false;
+      allow write: if isSync();
+    }
+    // « Livré » / « problème » envoyés par le téléphone du livreur : relevés et vérifiés par la caisse du PC
+    match /pos_livreur_evt/{docId} {
+      allow create: if request.resource.data.keys().hasOnly(['jeton', 'cmd', 'quoi', 'encaisse', 'mode', 'note', 'statut', 'le'])
+        && request.resource.data.jeton is string && request.resource.data.jeton.size() == 24
+        && request.resource.data.cmd is string && request.resource.data.cmd.size() < 60
+        && request.resource.data.quoi in ['livre', 'probleme']
+        && request.resource.data.statut == 'nouveau'
+        && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 200));
+      allow read, update, delete: if isSync();
     }
     // Demande de mise à jour et état de la synchro : CA Resto Pro et programme du PC
     match /restopro_meta/{docId} {
       allow read, write: if isSync() || (active() && (isAdmin() || hasPerm('restopro')));
     }
 
-    // Fiches de paie publiées : l'admin écrit ; chacun ne lit que SA fiche (et ceux qui ont le droit Pointage)
+    // Fiches de paie publiées : l'admin écrit ; chacun ne lit que SA fiche (et ceux qui ont le droit Pointage) ;
+    // un appareil du resto avec le droit « Ma fiche de paie » les lit (le logiciel n'affiche que celle de l'employé connecté par PIN)
     match /paie_fiches/{code} {
-      allow read: if active() && (isAdmin() || hasPerm('pointage') || (code != '_meta' && myEmp() == code));
+      allow read: if active() && (isAdmin() || hasPerm('pointage') || (code != '_meta' && (myEmp() == code || (appareil() && hasPerm('paie')))));
       allow write: if isAdmin();
     }
     // Suivi des consultations : l'employé note sa propre consultation ; seul l'admin lit
     match /paie_vues/{code} {
       allow read: if isAdmin();
-      allow write: if active() && myEmp() == code;
+      allow write: if active() && (myEmp() == code || (appareil() && hasPerm('paie')));
     }
     // Carnet (dettes et emprunts personnels) : réservé à soufyane
     match /dettes_perso/{docId} {

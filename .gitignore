@@ -1,0 +1,9 @@
+caisse-pc/bureau/node_modules/
+caisse-pc/bureau/dist/
+caisse-pc/android/node_modules/
+caisse-pc/android/android/
+
+# app de gestion copiée dans le logiciel (outils/integrer-gestion.js)
+caisse-pc/public/gestion/
+caisse-pc/android/www/gestion/
+caisse-pc/android/www/vendor/
