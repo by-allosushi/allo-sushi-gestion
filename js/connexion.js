@@ -11,6 +11,7 @@ const MODULE_DEFS = [
   { key:'sopstock', label:'SOP Stock cuisine', ic:'📦', desc:'Stock du poulet : découpe, Wok, Sushi, écarts' },
   { key:'restopro', label:'CA Resto Pro', ic:'📈', desc:'Chiffre d’affaires & remises' },
   { key:'caissemaison', label:'Tableau à distance', ic:'📡', desc:'Chiffres du resto en direct + rapports Z' },
+  { key:'fiches', label:'Fiches techniques', ic:'📋', desc:'Coût des plats et food cost' },
   { key:'paie',     label:'Ma fiche de paie', ic:'💵', desc:'Ma paie de la semaine' },
 ];
 let session = null; // { username, isAdmin, permissions:{caisse,pointage} }
@@ -188,7 +189,7 @@ function applySession(userDoc){
 /* Logiciel installable, compte de l'APPAREIL (relié une seule fois) : la session prend le nom et les droits de l'employé
    connecté par PIN dans le logiciel (fiche employé › Gestion), limités aux droits du compte de l'appareil.
    username reste celui du compte de l'appareil (les règles Firebase vérifient ce compte), displayName = l'employé. */
-const GE_DROITS = ['sopstock', 'depenses', 'pointage', 'paie', 'restopro'];
+const GE_DROITS = ['sopstock', 'depenses', 'pointage', 'paie', 'restopro', 'fiches'];
 function ge_sessionEmploye(dev){
   let e = null; try{ e = parent.gestionEmploye(new URLSearchParams(location.search).get('e')); }catch(x){}
   const g = (e && e.gest) || {}, perm = {};
@@ -415,7 +416,7 @@ async function au_appareilCompte(btn){
   try{
     if(btn){ btn.disabled = true; btn.textContent = '⏳ Création…'; }
     await appUsersCol.doc(userId).set({ username:'Appareil ' + nom, isAdmin:false, appareil:true,
-      permissions:{ sopstock:true, depenses:true, pointage:true, paie:true, restopro:true }, creeLe:au_nowISO(), creePar:currentUser }, { merge:true });
+      permissions:{ sopstock:true, depenses:true, pointage:true, paie:true, restopro:true, fiches:true }, creeLe:au_nowISO(), creePar:currentUser }, { merge:true });
     const abc = 'abcdefghjkmnpqrstuvwxyz23456789', r = new Uint32Array(14); crypto.getRandomValues(r);
     let pwd = ''; r.forEach(x=>{ pwd += abc[x % abc.length]; });
     await au_createAccess(userId, pwd);
@@ -575,7 +576,7 @@ async function au_purgeLegacy(){
 }
 
 /* ---- Sauvegarde complète (fichier JSON téléchargé sur l'appareil) ---- */
-const BK_COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'pointage_salaires', 'restopro_jours', 'restopro_meta', 'pos_jours', 'pos_commandes', 'pos_carte', 'pos_meta', 'sop_acces', 'suppressions', 'suppressions_dernier'];
+const BK_COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'pointage_salaires', 'restopro_jours', 'restopro_meta', 'pos_jours', 'pos_commandes', 'pos_carte', 'pos_meta', 'sop_acces', 'suppressions', 'suppressions_dernier', 'pos_staff', 'ft_fiches', 'ft_config'];
 async function bk_download(btn){
   const label = btn ? btn.textContent : '';
   const out = { type:'sauvegarde-allo-sushi', creeLe:au_nowISO(), projet:firebaseConfig.projectId, collections:{} };
@@ -728,6 +729,7 @@ function showModule(name){
   if(name==='depenses'){ if(typeof dp_start==='function') dp_start(); if(typeof dp_render==='function') dp_render(); }
   if(name==='pointage'){ if(typeof pt_start==='function') pt_start(); if(typeof pt_render==='function') pt_render(); }
   if(name==='restopro'){ if(typeof rp_start==='function') rp_start(); }
+  if(name==='fiches'){ if(typeof ft_start==='function') ft_start(); }
   if(name==='caissemaison'){ if(typeof cm_start==='function') cm_start(); }
   if(name==='dettes'){ if(typeof dt_start==='function') dt_start(); if(typeof dt_render==='function') dt_render(); }
   if(name==='paie'){ if(pa_live()){ if(typeof pt_start==='function') pt_start(); } else pa_fetch(); if(typeof pa_render==='function') pa_render(); }

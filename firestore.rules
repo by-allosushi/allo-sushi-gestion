@@ -94,6 +94,14 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isSync();
     }
+    // Fiches techniques et food cost
+    match /ft_fiches/{docId} {
+      allow read, write: if active() && (isAdmin() || hasPerm('fiches'));
+    }
+    match /ft_config/{docId} {
+      allow read: if active() && (isAdmin() || hasPerm('fiches'));
+      allow write: if isAdmin();
+    }
     // Équipe (liste unique des employés, envoyée par le logiciel du PC) : lue par tous les comptes activés
     match /pos_staff/{docId} {
       allow read: if isSync() || active();
