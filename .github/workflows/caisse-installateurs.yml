@@ -75,6 +75,11 @@ jobs:
         run: |
           set -o pipefail
           { npm install --no-audit --no-fund && npx cap add android && cp MainActivity.java android/app/src/main/java/dz/allosushi/caisse/MainActivity.java; } 2>&1 | tee -a ../../journal.txt
+      - name: Clé de signature fixe (mise à jour des tablettes sans désinstaller)
+        env:
+          CLE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          if [ -n "$CLE" ]; then mkdir -p ~/.android && echo "$CLE" | base64 -d > ~/.android/debug.keystore && echo "clé fixe utilisée"; else echo "::warning::secret ANDROID_DEBUG_KEYSTORE absent : clé provisoire (désinstaller l'ancien APK avant chaque mise à jour)"; fi
       - name: App de gestion dans l'APK
         working-directory: caisse-pc
         run: node outils/integrer-gestion.js --apk
