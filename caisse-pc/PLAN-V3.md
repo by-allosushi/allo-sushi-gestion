@@ -12,8 +12,8 @@ Légende : ☐ à faire · ◐ en cours · ☑ fait
 - ☐ 14. Essai de restauration de la sauvegarde Firebase (export quotidien → base de test)
 
 ## B. Interface unique
-- ☐ 10. Une seule liste d'employés (fiche employé du logiciel = référence ; compte de gestion téléphone créé/relié depuis la fiche)
-- ☐ 11. Style Stock / RH / Finances aligné sur le logiciel (integre.css)
+- ☑ 10. Une seule liste d'employés (fiche employé du logiciel = référence ; compte de gestion téléphone créé/relié depuis la fiche)
+- ☑ 11. Style Stock / RH / Finances aligné sur le logiciel (integre.css)
 
 ## A. Modules (dans le logiciel, données locales du PC + envoi Firebase pour le web)
 - ☐ 1. Fournisseurs, bons de commande, réception (comptant / à terme, factures, dettes fournisseurs)

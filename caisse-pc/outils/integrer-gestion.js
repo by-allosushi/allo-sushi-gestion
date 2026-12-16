@@ -40,6 +40,16 @@ if(APK){
 remplacer(/(<link rel="stylesheet" href="css\/style\.css[^"]*">)/, '$1\n<link rel="stylesheet" href="integre.css">', 'feuille de style');
 // réglages du mode intégré, lus par socle.js et connexion.js : un « compte » Firebase gardé par employé du logiciel (?u=), rubrique demandée (?m=)
 remplacer(/(<script>\s*const APP_VERSION)/, '<script>\nwindow.GESTION_INTEGRE = true;\n(function(){ const q = new URLSearchParams(location.search); window.GESTION_APP = \'u-\' + (q.get(\'u\') || \'poste\'); window.GESTION_MODULE = q.get(\'m\') || \'home\'; })();\n</script>\n$1', 'APP_VERSION');
+// thème du logiciel (clair / sombre) suivi en direct, SOP Stock compris
+remplacer(/<\/body>/, `<script>
+(function(){
+  const clair = ()=>{ try{ return !parent.document.body.classList.contains('sombre'); }catch(e){ return true; } };
+  const app = ()=>{ const c = clair(); document.body.classList.toggle('clair', c); const r = document.querySelector('#module-sopstock .ss'); if(r) r.classList.toggle('lt', c); };
+  window.ss_theme = ()=>clair() ? 'lt' : 'dk';
+  app(); try{ new MutationObserver(app).observe(parent.document.body, { attributes:true, attributeFilter:['class'] }); }catch(e){}
+})();
+</script>
+</body>`, 'fin de page');
 h = h.replace(/if\('serviceWorker' in navigator[^\n]*\n/, '');
 fs.writeFileSync(path.join(DEST, 'index.html'), h);
 console.log('App de gestion intégrée dans public/gestion (' + fs.readdirSync(path.join(DEST, 'js')).length + ' modules)');

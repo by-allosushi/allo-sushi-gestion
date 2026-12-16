@@ -4,3 +4,15 @@ header.top, #module-tabs, footer.foot, .user-chip { display:none !important; }
 body, .display, .mono { font-family:"Segoe UI", system-ui, Roboto, Arial, sans-serif; }
 .mono { font-variant-numeric:tabular-nums; }
 #login-screen .brand { display:none; }
+
+/* Même style que le logiciel : thème clair (ou sombre si le logiciel est en sombre), accent rouge Allo Sushi */
+body.clair{
+  --paper:#F4F3F1; --surface:#FFFFFF; --ink:#18181B; --ink-muted:#6B6B73; --line:#E6E4E1;
+  --forest:#C8102E; --forest-light:#9E0B22; --amber:#B45309; --amber-bg:#FFEDD5;
+  --rust:#C8102E; --rust-bg:#FDE8EB; --moss:#15803D; --moss-bg:#DCFCE7;
+  --bar:#6D28D9; --bar-bg:#EDE9FE; --wrap:#57534E; --wrap-bg:#F5F5F4; --cons:#0D9488; --cons-bg:#F0FDFA;
+  background:var(--paper); color:var(--ink);
+}
+.btn, .ticket, input, select, textarea { border-radius:12px; }
+.ticket { border-radius:14px; }
+body.clair input:not([type=checkbox]):not([type=radio]), body.clair select, body.clair textarea { background:#fff !important; color:var(--ink) !important; border-color:var(--line) !important; color-scheme:light; }
