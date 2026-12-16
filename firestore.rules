@@ -82,7 +82,7 @@ service cloud.firestore {
     // Caisse maison (programme caisse-pc du PC du restaurant) : commandes, rapports Z, carte, signal de vie.
     // Écrits seulement par le compte du PC ; lus par l'administrateur et le droit « CA Resto Pro ».
     match /pos_commandes/{docId} {
-      allow read: if isSync() || (active() && (isAdmin() || hasPerm('restopro')));
+      allow read: if isSync() || (active() && (isAdmin() || hasPerm('restopro') || hasPerm('fiches') || hasPerm('stocks')));   // fiches techniques et stock : consommation d'après les ventes
       allow write: if isSync();
     }
     match /pos_jours/{docId} {
