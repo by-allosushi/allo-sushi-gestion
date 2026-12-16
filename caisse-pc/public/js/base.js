@@ -265,6 +265,7 @@ function vuesNav(){
     serveur:['salle', 'passe', 'bons', 'resas', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
     cuisine:['cuisine', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb']
   }[S.moi.role] || ['salle'];
+  ordre.unshift('accueil');   // 🏠 la fenêtre principale : vue globale de ses rubriques
   return ordre.filter(v=>VUES[v] && (!VUES[v].montre || VUES[v].montre()));
 }
 let rendreT = null;
@@ -297,7 +298,7 @@ function haut(nav, actif, V){
   const badge = (v)=>{ const n = VUES[v].badge ? VUES[v].badge() : 0; return n ? '<span class="n">' + n + '</span>' : ''; };
   const logo = (S.cfg.theme && S.cfg.theme.logo) || 'logo.png';
   return '<header class="haut"><div class="logo" data-a="vue" data-v="' + nav[0] + '"><img src="' + attr(logo) + '" alt=""><b>' + (V.kds ? esc(V.titreKds ? V.titreKds() : '') : 'ALLO <i>SUSHI</i>') + '</b></div>' +
-    '<nav class="nav">' + (nav.length > 1 ? nav.map(v=>'<a class="' + (v === actif ? 'on' : '') + '" data-a="vue" data-v="' + v + '">' + VUES[v].ic + ' <span class="t">' + T(VUES[v].t) + '</span>' + badge(v) + '</a>').join('') : (V.enTete ? V.enTete() : '')) + '</nav>' +
+    '<nav class="nav">' + (V.kds && V.enTete ? '<a data-a="vue" data-v="accueil" title="' + attr(T('Accueil')) + '">🏠</a>' + V.enTete() : nav.length > 1 ? nav.map(v=>'<a class="' + (v === actif ? 'on' : '') + '" data-a="vue" data-v="' + v + '">' + VUES[v].ic + ' <span class="t">' + T(VUES[v].t) + '</span>' + badge(v) + '</a>').join('') : (V.enTete ? V.enTete() : '')) + '</nav>' +
     '<div class="etats" id="pills">' + pills() + '</div>' +
     '<div class="user" data-a="menuMoi"><div class="av">' + esc((S.moi.nom || '?')[0]) + '</div><span>' + esc(S.moi.nom) + '<br><small style="color:#9b9ba3" id="horloge">' + hhmm(new Date().toISOString()) + '</small></span></div></header>';
 }
@@ -449,7 +450,7 @@ Object.assign(A, {
       if(C.pin.length < 4) return;
       try{
         const r = await api('connexion', { staff:C.staff, pin:C.pin, appareil:navigator.userAgent.slice(0, 60) });
-        S.jeton = r.jeton; ls.set('jeton', r.jeton); S.vue = ''; await recharger(); ouvrirFlux(); apresConnexion(); return;
+        S.jeton = r.jeton; ls.set('jeton', r.jeton); S.vue = ''; await recharger(); S.vue = window.vueDepart ? vueDepart() : ''; ls.set('vue', S.vue); rendre(); ouvrirFlux(); apresConnexion(); return;
       }catch(e){ toast(e.message, true); C.pin = ''; }
     }
     else if(C.pin.length < 6) C.pin += k;

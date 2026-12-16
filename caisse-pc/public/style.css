@@ -280,3 +280,12 @@ html[dir=rtl] .appel{right:auto;left:16px}
 /* Arabe : un nom de plat en lettres latines garde son ordre (« 2 Nigiri Sake ») */
 [dir=rtl] td,[dir=rtl] .carte-ligne b{unicode-bidi:plaintext}
 [dir=rtl] .nm,[dir=rtl] .f1,[dir=rtl] .lg .n{unicode-bidi:plaintext;text-align:right}
+
+/* 🏠 accueil : vue globale des rubriques */
+.accueil{max-width:1200px;margin:0 auto;width:100%;box-sizing:border-box}
+.tuiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.tuile{display:flex;gap:12px;align-items:center;cursor:pointer;padding:14px;transition:transform .1s}
+.tuile:active{transform:scale(.98)}
+.tuile .ic{font-size:28px;width:46px;height:46px;border-radius:12px;background:var(--fond);display:flex;align-items:center;justify-content:center;flex:none}
+.tuile .mut{font-size:12px;margin-top:2px}
+@media (max-width:600px){.tuiles{grid-template-columns:1fr 1fr}.tuile{flex-direction:column;align-items:flex-start;gap:6px;padding:12px}.tuile .ic{width:40px;height:40px;font-size:24px}}

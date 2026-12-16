@@ -272,7 +272,7 @@ Object.assign(A, {
 /* ---------- imprimantes ---------- */
 G.imprimantes = ()=>{
   const e = (S.etat || {}).impression || {};
-  const roles = [['caisse', T('Caisse (tickets, Z)')]].concat((S.cfg.postes || []).map(p=>[p.id, p.nom]));
+  const roles = [['caisse', T('Caisse (tickets, Z)')], ['caisse-salle', T('Tickets du service à table')], ['caisse-comptoir', T('Tickets emporter et livraison')]].concat((S.cfg.postes || []).map(p=>[p.id, p.nom]));
   const l = (S.cfg.imprimantes || []).map((i, k)=>{ const st = (e.etat || {})[i.id]; return '<div class="bloc"><div class="lig"><b>🖨 ' + esc(i.nom) + '</b>' + (st ? '<span class="tag ' + (st.ok ? 'v' : 'r') + '">' + (st.ok ? '✓ OK' : esc(st.err)) + '</span>' : '') + '</div>' +
     '<div class="form3">' + champ('gi-nom-' + k, T('Nom'), i.nom) + champ('gi-type-' + k, T('Branchement'), i.type, { select:[['reseau', T('Réseau (câble / Wi-Fi)')], ['windows', T('USB (imprimante Windows)')]] }) + champ('gi-larg-' + k, T('Largeur'), i.largeur, { select:[[48, '80 mm'], [42, '80 mm (police B)'], [32, '58 mm']] }) + '</div>' +
     '<div class="form3">' + champ('gi-ip-' + k, T('Adresse IP'), i.ip, { ph:'192.168.1.61' }) + champ('gi-port-' + k, T('Port'), i.port || 9100, { type:'number' }) + champ('gi-win-' + k, T('Nom dans Windows'), i.nomWindows, { ph:'XP-80C' }) + '</div>' +
@@ -284,7 +284,7 @@ G.imprimantes = ()=>{
     (file.length ? '<div class="bloc"><p class="titre">' + T('En attente d\'impression') + '</p>' + file.map(j=>'<div class="lig"><span>' + esc(j.titre) + ' · ' + esc(j.err) + ' (' + j.essais + ')</span><button class="btn c sm" data-a="giAnnulerJob" data-v="' + j.id + '">✕</button></div>').join('') + '</div>' : '');
 };
 const lireImps = ()=>(S.cfg.imprimantes || []).map((i, k)=>({ id:i.id, nom:v('gi-nom-' + k), type:v('gi-type-' + k), largeur:num(v('gi-larg-' + k)), ip:v('gi-ip-' + k), port:num(v('gi-port-' + k)), nomWindows:v('gi-win-' + k),
-  roles:[['caisse']].concat((S.cfg.postes || []).map(p=>[p.id])).map(([r])=>r).filter(r=>v('gi-r-' + k + '-' + r)), arabe:v('gi-ar-' + k) }));
+  roles:[['caisse'], ['caisse-salle'], ['caisse-comptoir']].concat((S.cfg.postes || []).map(p=>[p.id])).map(([r])=>r).filter(r=>v('gi-r-' + k + '-' + r)), arabe:v('gi-ar-' + k) }));
 Object.assign(A, {
   async giAjout(){ await sauverCfg({ imprimantes:lireImps().concat([{ nom:T('Nouvelle imprimante'), type:'reseau', ip:'', port:9100, largeur:48, roles:[] }]) }); },
   async giSuppr(k){ if(!await confirmer(T('Retirer cette imprimante ?'), T('Retirer'), true)) return; const l = lireImps(); l.splice(Number(k), 1); await sauverCfg({ imprimantes:l }); },

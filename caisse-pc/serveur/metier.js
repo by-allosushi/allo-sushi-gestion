@@ -700,7 +700,7 @@ class Metier {
     this.trace(c, moi, 'Paiement ' + money(montant) + ' (' + MODES[x.mode] + ')' + (pourboire ? ' + pourboire ' + money(pourboire) : ''));
     if(resteApres <= 0) this.cloreCmd(moi, c);
     this.sauver(c);
-    if(x.mode === 'especes' && this.cfg().tiroirAuto) this.imprimer('tiroir', {});
+    if(x.mode === 'especes' && this.cfg().tiroirAuto) this.imprimer('tiroir', { type:c.type });
     if(c.statut === 'payee' && (this.cfg().ticketAuto || x.ticket)) this.imprimer('ticket', { cmd:c, langue:x.langue });
     return c;
   }

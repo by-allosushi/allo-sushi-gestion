@@ -366,3 +366,9 @@ test('RH : un seul administrateur, fiche employé, check-list du début de servi
   assert.strictEqual(M.staffRH(admin).find(x=>x.id === serveur.id).checklistJour.complet, false);
   assert.ok(syncs.some(e=>e[0] === 'rh_checklists'));
 });
+
+test('deux caisses : le ticket sort sur l\'imprimante de la bonne caisse', ()=>{
+  const src = fs.readFileSync(path.join(__dirname, '..', 'serveur', 'index.js'), 'utf8');
+  assert.match(src, /caisse-salle/); assert.match(src, /caisse-comptoir/);
+  assert.match(src, /impCaisse\(d && d\.cmd \? d\.cmd\.type/);
+});

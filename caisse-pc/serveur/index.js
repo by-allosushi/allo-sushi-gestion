@@ -57,7 +57,9 @@ function demarrer(opts){
   sync.onLivreur = (d)=>M.evtLivreur(d);
 
   const impsPour = (role)=>(M.cfg().imprimantes || []).filter(i=>(i.roles || []).includes(role));
-  const impCaisse = ()=>impsPour('caisse')[0] || (M.cfg().imprimantes || [])[0] || null;
+  /* deux caisses possibles : « service à table » (caisse-salle) et « emporter et livraison » (caisse-comptoir) ;
+     sans réglage particulier, l'imprimante « Caisse » sert pour tout */
+  const impCaisse = (type)=>(type ? impsPour(type === 'salle' ? 'caisse-salle' : 'caisse-comptoir')[0] : null) || impsPour('caisse')[0] || (M.cfg().imprimantes || [])[0] || null;
   const largeurPx = (i)=>(i.largeur || 48) <= 32 ? 384 : 576;
   /* Bon en image (pour l'arabe) quand le programme Windows sait dessiner ; sinon null */
   function enImage(i, rendu){
@@ -85,7 +87,7 @@ function demarrer(opts){
         }
         return;
       }
-      const i = impCaisse(); if(!i) return;
+      const i = impCaisse(d && d.cmd ? d.cmd.type : d && d.type); if(!i) return;
       if(quoi === 'ticket' || quoi === 'addition'){
         const paye = quoi === 'ticket';
         const langue = d.langue || cfg.ticketLangue || 'fr';
