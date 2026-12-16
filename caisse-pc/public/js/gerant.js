@@ -137,11 +137,11 @@ VUES.clients = {
     const ui = S.ui; ui.onglet = ui.onglet || 'credit';
     if(!ui.liste || ui.listeDe !== ui.onglet){
       ui.listeDe = ui.onglet; ui.liste = null;
-      const route = { credit:'clients/credit', entreprises:'clients/entreprises', factures:'clients/factures' }[ui.onglet];
+      const route = { credit:'clients/credit', entreprises:'clients/entreprises', factures:'clients/factures', crm:'crm/listes' }[ui.onglet];
       if(route) api(route, {}).then(l=>{ ui.liste = l; rendre(); }).catch(e=>toast(e.message, true));
     }
     const l = ui.liste || [];
-    const onglets = '<div class="cats">' + [['credit', '📒 ' + T('Crédit')], ['entreprises', '🏢 ' + T('Entreprises')], ['factures', '🧾 ' + T('Factures')], ['chercher', '🔎 ' + T('Chercher un client')]].map(([k, t])=>'<span class="cat ' + (ui.onglet === k ? 'on' : '') + '" data-a="cliOnglet" data-v="' + k + '">' + t + '</span>').join('') + '</div>';
+    const onglets = '<div class="cats">' + [['credit', '📒 ' + T('Crédit')], ['entreprises', '🏢 ' + T('Entreprises')], ['factures', '🧾 ' + T('Factures')], ['chercher', '🔎 ' + T('Chercher un client')]].concat(droit('gestion') ? [['crm', '📣 ' + T('Fidéliser (WhatsApp)')]] : []).map(([k, t])=>'<span class="cat ' + (ui.onglet === k ? 'on' : '') + '" data-a="cliOnglet" data-v="' + k + '">' + t + '</span>').join('') + '</div>';
     let corps = '';
     if(ui.onglet === 'credit'){
       const tot = l.reduce((s, c)=>s + ((c.credit || {}).solde || 0), 0);
@@ -152,6 +152,8 @@ VUES.clients = {
         l.map(c=>'<tr><td><b>' + esc(c.entreprise.nom) + '</b><div class="mut">' + esc(c.nom || '') + ' · ' + esc(c.tel) + '</div></td><td>' + esc(c.entreprise.nif) + '</td><td class="d">' + money((c.credit || {}).solde || 0) + '</td><td class="d"><button class="btn c sm" data-a="cliFiche" data-v="' + attr(c.tel) + '">›</button></td></tr>').join('') + '</table>';
     } else if(ui.onglet === 'factures'){
       corps = '<table><tr><th>N°</th><th>' + T('Date') + '</th><th>' + T('Client') + '</th><th class="d">' + T('Total') + '</th><th></th></tr>' + l.map(f=>'<tr><td><b>' + esc(f.num) + '</b></td><td>' + jourFr(f.le.slice(0, 10)) + (f.mois ? ' <span class="tag">' + esc(f.mois) + '</span>' : '') + '</td><td>' + esc((f.entreprise || {}).nom || (f.client || {}).nom || '') + '</td><td class="d">' + money(f.total) + '</td><td class="d"><button class="btn c sm" data-a="facReimprimer" data-v="' + attr(f.num) + '">🖨</button></td></tr>').join('') + '</table>';
+    } else if(ui.onglet === 'crm'){
+      corps = rendreCrm();
     } else {
       corps = '<input placeholder="' + attr(T('Téléphone ou nom')) + '" data-i="cliCherche" id="cli-q" value="' + attr(ui.q || '') + '"><div id="cli-res">' + (ui.res || []).map(c=>'<div class="carte-ligne" style="cursor:pointer" data-a="cliFiche" data-v="' + attr(c.tel) + '"><span class="f1"><b>' + esc(c.nom || '—') + '</b> · ' + esc(c.tel) + '<div class="mut">' + (c.nb || 0) + ' ' + T('commande(s)') + (c.points ? ' · ⭐ ' + c.points : '') + '</div></span>›</div>').join('') + '</div>';
     }
@@ -164,6 +166,50 @@ Object.assign(A, {
   cliNouveau(ent){ ficheClient({ tel:'', nom:'', credit:{ plafond:0, solde:0 }, entreprise:ent ? { nom:'' } : null }); },
   async cliFiche(tel){ try{ ficheClient(await api('clients/get', { tel })); }catch(e){ toast(e.message, true); } },
   async facReimprimer(n){ const f = await api('clients/facture', { num:n }); if(f) imprimerFacture(f); }
+});
+/* ---------- CRM : groupes de clients et message WhatsApp préparé, envoyé un par un ---------- */
+const CRM_GROUPES = [['anniv', '🎂', 'Anniversaires (7 jours)'], ['perdu', '💤', 'Clients perdus'], ['nouveau', '🌱', 'Nouveaux clients'], ['fidele', '⭐', 'Fidèles'], ['tous', '👥', 'Tous']];
+function crmTexte(modele, c, offre){
+  let t = String(modele || '');
+  if(!offre) t = t.replace(/\s*[:,]?\s*\{offre\}/g, '');
+  return t.replace(/\{nom\}/g, c.nom || '').replace(/\{points\}/g, c.points || 0).replace(/\{offre\}/g, offre || '').replace(/\s+([.,!])/g, '$1').replace(/ {2,}/g, ' ').trim();
+}
+const crmWa = (tel)=>{ let t = String(tel).replace(/\D/g, ''); if(t.startsWith('0')) t = '213' + t.slice(1); else if(t.length === 9) t = '213' + t; return t; };
+function rendreCrm(){
+  const ui = S.ui, d = ui.liste || { listes:{}, reglages:{ modeles:{} } }, g = ui.crmG || 'anniv', L = d.listes[g] || [], r = d.reglages;
+  const offre = ui.crmOffre != null ? ui.crmOffre : (r.offre || ''), modele = ui.crmModele != null ? ui.crmModele : (r.modeles[g] || '');
+  const exemple = L.find(c=>!c.pause) || L[0] || { nom:'Karim', points:120 };
+  const desc = { anniv:T('Anniversaire dans les 7 prochains jours'), perdu:T('Au moins 2 commandes, plus rien depuis') + ' ' + r.perduJours + ' ' + T('jours'), nouveau:T('Une seule commande, il y a plus de') + ' ' + r.nouveauJours + ' ' + T('jours'), fidele:T('5 commandes ou plus'), tous:T('Tous les clients avec un portable') }[g];
+  return '<div class="cats">' + CRM_GROUPES.map(([k, ic, t])=>'<span class="cat ' + (g === k ? 'on' : '') + '" data-a="crmGroupe" data-v="' + k + '">' + ic + ' ' + T(t) + ' <b>' + ((d.listes[k] || []).length) + '</b></span>').join('') + '</div>' +
+    '<div class="mut" style="margin:6px 0">' + esc(desc) + ' · ' + T('un client déjà contacté n\'est pas recontacté avant') + ' ' + r.pauseJours + ' ' + T('jours') + (d.sansWhatsapp ? ' · ' + d.sansWhatsapp + ' ' + T('client(s) ne veulent pas de messages') : '') + '</div>' +
+    '<div class="form2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><div><label class="l">' + T('Message') + ' <span class="mut">{nom} {offre} {points}</span></label><textarea id="crm-modele" rows="3" style="width:100%;box-sizing:border-box" data-i="crmModele">' + esc(modele) + '</textarea></div>' +
+    '<div><label class="l">' + T('Offre (remplace {offre})') + '</label><input id="crm-offre" data-i="crmOffre" placeholder="' + attr(T('ex. -10 % avec le code MERCI10')) + '" value="' + attr(offre) + '"><div class="mut" style="margin-top:6px">' + T('Aperçu') + ' : ' + esc(crmTexte(modele, exemple, offre)) + '</div>' +
+    '<button class="btn c sm" style="margin-top:6px" data-a="crmGarder">💾 ' + T('Garder ce message') + '</button></div></div>' +
+    '<table><tr><th>' + T('Client') + '</th><th class="d">' + T('Commandes') + '</th><th class="d masque-tel">' + T('Dépensé') + '</th><th class="masque-tel">' + T('Dernière') + '</th><th></th></tr>' +
+    L.map(c=>'<tr style="' + (c.pause ? 'opacity:.5' : '') + '"><td><b>' + esc(c.nom || '—') + '</b><div class="mut">' + esc(c.tel) + (c.naissance ? ' · 🎂 ' + c.naissance.split('-').reverse().join('/') : '') + (c.crmLe ? ' · ✉ ' + jourFr(c.crmLe.slice(0, 10)) : '') + '</div></td><td class="d">' + c.nb + '</td><td class="d masque-tel">' + money(c.total) + '</td><td class="masque-tel">' + (c.derniere ? jourFr(c.derniere.slice(0, 10)) : '—') + '</td>' +
+      '<td class="d" style="white-space:nowrap"><button class="btn v sm" data-a="crmEnvoyer" data-v="' + attr(c.tel) + '">📲 WhatsApp</button> <button class="btn c sm" title="' + attr(T('Ne veut plus de messages')) + '" data-a="crmStop" data-v="' + attr(c.tel) + '">🚫</button></td></tr>').join('') +
+    (L.length ? '' : '<tr><td colspan="5" class="vide">' + T('Personne dans ce groupe') + '</td></tr>') + '</table>' +
+    '<div class="mut" style="margin-top:8px">' + T('WhatsApp ne permet pas l\'envoi groupé automatique : chaque bouton ouvre WhatsApp avec le message prêt, il reste à appuyer sur Envoyer.') + '</div>';
+}
+Object.assign(A, {
+  crmGroupe(v){ S.ui.crmG = v; S.ui.crmModele = null; rendre(); },
+  crmModele(v){ S.ui.crmModele = v; },
+  crmOffre(v){ S.ui.crmOffre = v; },
+  async crmGarder(){
+    const d = S.ui.liste, g = S.ui.crmG || 'anniv', m = Object.assign({}, d.reglages.modeles);
+    m[g] = document.getElementById('crm-modele').value;
+    try{ d.reglages = await api('crm/reglages', Object.assign({}, d.reglages, { modeles:m, offre:document.getElementById('crm-offre').value })); S.ui.crmModele = null; S.ui.crmOffre = null; toast(T('Enregistré')); rendre(); }catch(e){ toast(e.message, true); }
+  },
+  async crmEnvoyer(tel){
+    const d = S.ui.liste, g = S.ui.crmG || 'anniv', c = (d.listes[g] || []).find(x=>x.tel === tel); if(!c) return;
+    const modele = document.getElementById('crm-modele').value, offre = document.getElementById('crm-offre').value;
+    window.open('https://wa.me/' + crmWa(tel) + '?text=' + encodeURIComponent(crmTexte(modele, c, offre)), '_blank');
+    try{ await api('crm/envoye', { tel, quoi:g }); c.crmLe = new Date().toISOString(); c.pause = true; rendre(); }catch(e){ toast(e.message, true); }
+  },
+  crmStop(tel){
+    confirmer(T('Ce client ne recevra plus de messages. Continuer ?'), T('Oui'), true).then(async ok=>{ if(!ok) return;
+      try{ await api('crm/stop', { tel, stop:true }); S.ui.listeDe = null; rendre(); }catch(e){ toast(e.message, true); } });
+  }
 });
 function ficheClient(c){
   const e = c.entreprise || null, g = droit('gestion');

@@ -7,14 +7,14 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;font:15px/1.35 "Segoe UI",system-ui,Roboto,Arial,sans-serif;color:var(--texte);background:var(--fond)}
 body.sombre{--fond:#111114;--carte:#1C1C21;--texte:#F4F4F5;--gris:#A1A1AA;--bord:#2E2E35}
-.app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+.app{display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr);height:100vh}
 .app.avecbas{grid-template-rows:auto 1fr auto}
 /* barre du haut */
 .haut{background:var(--noir);color:#fff;display:flex;align-items:center;gap:14px;padding:0 16px;height:60px}
 .logo{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:.5px}
 .logo img{height:42px;width:42px;object-fit:contain;border-radius:8px;background:#fff}
 .logo b{color:#fff;font-size:17px}.logo b i{color:#ff3b55;font-style:normal}
-.nav{display:flex;gap:4px;margin-left:10px;flex:1;overflow:hidden;min-width:0}
+.nav{display:flex;gap:4px;margin-left:10px;flex:1;overflow-x:auto;overflow-y:hidden;min-width:0;scrollbar-width:thin;scrollbar-color:#444 transparent}.nav::-webkit-scrollbar{height:4px}.nav::-webkit-scrollbar-thumb{background:#444;border-radius:2px}
 .nav a{color:#C9C9D1;text-decoration:none;padding:8px 10px;border-radius:10px;font-weight:600;font-size:14px;white-space:nowrap;display:flex;gap:6px;align-items:center}
 .nav a.on{background:var(--rouge);color:#fff}
 .nav a .n{background:#fff;color:var(--rouge);border-radius:9px;font-size:11px;padding:0 6px}

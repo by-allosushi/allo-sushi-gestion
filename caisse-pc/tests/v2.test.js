@@ -300,3 +300,29 @@ test('app de gestion intégrée : fichiers locaux, aucun lien internet pour le c
   for(const f of h.match(/src="[^"]+"/g)) assert.ok(fs.existsSync(path.join(g, f.slice(5, -1).split('?')[0])), f);
   assert.ok(fs.readFileSync(path.join(g, 'js', 'socle.js'), 'utf8').includes('window.GESTION_APP'));
 });
+
+test('CRM : groupes de clients (anniversaire, perdus, nouveaux) et pause après un message', ()=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'caisse-crm-'));
+  const s = new Stockage(dir);
+  const M = new Metier(s, { imprimer:()=>{}, versSync:()=>{} });
+  M.premierAdmin('Gérant', '1234');
+  const admin = s.liste('staff')[0];
+  const ilYa = (j)=>new Date(Date.now() - j * 86400000).toISOString();
+  const auj = new Date(), mmjj = String(auj.getMonth() + 1).padStart(2, '0') + '-' + String(auj.getDate()).padStart(2, '0');
+  s.set('clients', '0555000001', { tel:'0555000001', nom:'Anniv', nb:3, derniereLe:ilYa(5), naissance:mmjj });
+  s.set('clients', '0555000002', { tel:'0555000002', nom:'Perdu', nb:4, totalDepense:12000, derniereLe:ilYa(60) });
+  s.set('clients', '0555000003', { tel:'0555000003', nom:'Nouveau', nb:1, derniereLe:ilYa(20) });
+  s.set('clients', '0412345678', { tel:'0412345678', nom:'Fixe', nb:4, derniereLe:ilYa(60) });
+  s.set('clients', '0666000004', { tel:'0666000004', nom:'Stop', nb:4, derniereLe:ilYa(60), stopPub:true });
+  const r = M.crmListes(admin, {});
+  assert.deepStrictEqual(r.listes.anniv.map(c=>c.nom), ['Anniv']);
+  assert.deepStrictEqual(r.listes.perdu.map(c=>c.nom), ['Perdu']);   // pas le fixe, pas celui qui a refusé
+  assert.deepStrictEqual(r.listes.nouveau.map(c=>c.nom), ['Nouveau']);
+  assert.strictEqual(r.sansWhatsapp, 1);
+  M.crmEnvoye(admin, { tel:'0555000002', quoi:'perdu' });
+  assert.strictEqual(M.crmListes(admin, {}).listes.perdu[0].pause, true);
+  const cais = s.liste('staff').find(x=>x.id !== admin.id) || M.s.get('staff', M.enregistrerStaff(admin, { nom:'Nabil', role:'caissier', pin:'4444' }).id);
+  assert.throws(()=>M.crmListes(cais, {}));
+  const reg = M.crmEnregistrerReglages(admin, { perduJours:30, offre:'-10 %' });
+  assert.strictEqual(reg.perduJours, 30); assert.strictEqual(reg.offre, '-10 %'); assert.ok(reg.modeles.anniv.includes('{nom}'));
+});

@@ -238,6 +238,7 @@ document.addEventListener('click', (e)=>{
   e.preventDefault();
   try{ const r = f(el.dataset.v, el, e); if(r && r.catch) r.catch(x=>toast(x.message, true)); }catch(x){ toast(x.message, true); console.error(x); }
 });
+document.addEventListener('wheel', (e)=>{ const n = e.target.closest && e.target.closest('.nav'); if(n && n.scrollWidth > n.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)){ n.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive:false });
 document.addEventListener('input', (e)=>{ const el = e.target.closest('[data-i]'); if(el && A[el.dataset.i]) A[el.dataset.i](el.value, el, e); });
 document.addEventListener('change', (e)=>{ const el = e.target.closest('[data-c]'); if(el && A[el.dataset.c]) A[el.dataset.c](el.type === 'checkbox' ? el.checked : el.value, el, e); });
 document.addEventListener('keydown', (e)=>{
@@ -277,12 +278,14 @@ function rendre(){
   // garder le focus et le défilement pendant qu'on retrace
   const act = document.activeElement, focusId = act && act.id && act.closest('#app') ? act.id : null, sel = focusId && act.selectionStart;
   const scrolls = {}; $$('#app [data-scroll]').forEach(el=>{ scrolls[el.dataset.scroll] = el.scrollTop; });
+  const navX = ($('#app .nav') || {}).scrollLeft || 0;   // la barre des rubriques défile si elles ne tiennent pas sur la largeur
   const actif = V.nav || S.vue;
   const kds = !!V.kds;
   document.body.classList.toggle('kds', kds);
   let corps;
   try{ corps = V.rendre(); }catch(e){ console.error(e); corps = '<div class="vide">' + esc(e.message) + '</div>'; }
   $('#app').innerHTML = '<div class="app avecbas">' + haut(nav, actif, V) + '<main class="' + (V.cls || '') + '">' + corps + '</main>' + bas(nav, actif) + '</div>';
+  const navEl = $('#app .nav'); if(navEl){ navEl.scrollLeft = navX; const on = navEl.querySelector('a.on'); if(on){ const r = on.getBoundingClientRect(), n = navEl.getBoundingClientRect(); if(r.left < n.left || r.right > n.right) navEl.scrollLeft += r.left - n.left - 20; } }
   $$('#app [data-scroll]').forEach(el=>{ if(scrolls[el.dataset.scroll] != null) el.scrollTop = scrolls[el.dataset.scroll]; });
   if(focusId){ const el = document.getElementById(focusId); if(el){ el.focus(); try{ if(sel != null) el.setSelectionRange(sel, sel); }catch(e){} } }
   if(V.apres) V.apres();

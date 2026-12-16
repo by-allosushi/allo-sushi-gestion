@@ -174,6 +174,55 @@ module.exports = {
     return this.s.liste('factures').filter(f=>!x || !x.tel || (f.client && f.client.tel === x.tel)).sort((a, b)=>b.le.localeCompare(a.le)).slice(0, 200);
   },
 
+  /* ---------------- CRM par WhatsApp : groupes de clients et messages préparés (envoi un par un via WhatsApp) ---------------- */
+  crmReglages(){
+    return Object.assign({ perduJours:45, nouveauJours:14, pauseJours:30,
+      modeles:{ anniv:'Bonjour {nom} 🎂 Toute l\'équipe Allo Sushi vous souhaite un joyeux anniversaire ! Pour l\'occasion : {offre}.',
+        perdu:'Bonjour {nom}, vous nous manquez chez Allo Sushi 🍣 Revenez nous voir : {offre}.',
+        nouveau:'Bonjour {nom}, merci pour votre première commande chez Allo Sushi 🙏 Pour la prochaine : {offre}.',
+        fidele:'Bonjour {nom}, merci pour votre fidélité ⭐ Vous avez {points} points. Un cadeau pour vous : {offre}.',
+        tous:'Bonjour {nom}, du nouveau chez Allo Sushi 🍣 {offre}' },
+      offre:'' }, this.cfg().crm || {});
+  },
+  crmEnregistrerReglages(moi, x){
+    this.exiger(moi, 'gestion');
+    const r = this.crmReglages(), m = {};
+    for(const k of Object.keys(r.modeles)) m[k] = txt((x.modeles || {})[k] != null ? x.modeles[k] : r.modeles[k], 500);
+    this.majCfg(c=>{ c.crm = { perduJours:Math.max(7, entier(x.perduJours) || r.perduJours), nouveauJours:Math.max(1, entier(x.nouveauJours) || r.nouveauJours),
+      pauseJours:Math.max(0, entier(x.pauseJours != null ? x.pauseJours : r.pauseJours)), modeles:m, offre:txt(x.offre != null ? x.offre : r.offre, 200) }; });
+    return this.crmReglages();
+  },
+  crmListes(moi, x){
+    this.exiger(moi, 'gestion');
+    const r = this.crmReglages(), now = Date.now(), J = 86400000, jours = (iso)=>iso ? Math.floor((now - Date.parse(iso)) / J) : 9999;
+    const d = new Date(), mmjj = (t)=>String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+    const prochains = []; for(let i = 0; i < 8; i++) prochains.push(mmjj(new Date(d.getTime() + i * J)));
+    const tous = this.s.liste('clients').filter(c=>c.tel && /^(0|\+?213)?[5-7]\d{8}$/.test(c.tel) && !c.stopPub);
+    const pause = (c)=>c.crmLe && jours(c.crmLe) < r.pauseJours;
+    const court = (c)=>({ tel:c.tel, nom:c.nom || '', nb:c.nb || 0, total:c.totalDepense || 0, points:c.points || 0, derniere:c.derniereLe || '', jours:jours(c.derniereLe), naissance:c.naissance || '', crmLe:c.crmLe || '', crmQuoi:c.crmQuoi || '', pause:pause(c) });
+    const L = {
+      anniv:tous.filter(c=>c.naissance && prochains.includes(c.naissance)).map(court).sort((a, b)=>prochains.indexOf(a.naissance) - prochains.indexOf(b.naissance)),
+      perdu:tous.filter(c=>(c.nb || 0) >= 2 && jours(c.derniereLe) >= r.perduJours).map(court).sort((a, b)=>b.total - a.total),
+      nouveau:tous.filter(c=>(c.nb || 0) === 1 && jours(c.derniereLe) >= r.nouveauJours && jours(c.derniereLe) < r.perduJours * 2).map(court).sort((a, b)=>a.jours - b.jours),
+      fidele:tous.filter(c=>(c.nb || 0) >= 5).map(court).sort((a, b)=>b.nb - a.nb).slice(0, 100),
+      tous:tous.map(court).sort((a, b)=>a.jours - b.jours)
+    };
+    return { reglages:r, listes:L, sansWhatsapp:this.s.liste('clients').filter(c=>c.stopPub).length };
+  },
+  /* noté quand le message est ouvert dans WhatsApp : évite d'écrire deux fois au même client (pause) */
+  crmEnvoye(moi, x){
+    this.exiger(moi, 'gestion');
+    const tel = telPropre(x.tel), c = this.s.get('clients', tel) || err('Client inconnu');
+    this.s.set('clients', tel, Object.assign({}, c, { crmLe:nowISO(), crmQuoi:txt(x.quoi, 20), crmPar:moi.nom }));
+    return { ok:true };
+  },
+  crmStop(moi, x){
+    this.exiger(moi, 'gestion');
+    const tel = telPropre(x.tel), c = this.s.get('clients', tel) || err('Client inconnu');
+    this.s.set('clients', tel, Object.assign({}, c, { stopPub:!!x.stop }));
+    return { ok:true };
+  },
+
   /* ---------------- Avis du client (44) ---------------- */
   donnerAvis(cmdId, x){
     const c = this.cmd(cmdId);

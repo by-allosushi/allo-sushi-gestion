@@ -218,6 +218,10 @@ function demarrer(opts){
   route('clients/rembourser', 'encaisser', (moi, b)=>M.rembourserCredit(moi, b));
   route('clients/factures', 'encaisser', (moi, b)=>M.factures(b));
   route('clients/facture', 'encaisser', (moi, b)=>store.get('factures', String(b.num || '')));
+  route('crm/listes', 'gestion', (moi, b)=>M.crmListes(moi, b));
+  route('crm/reglages', 'gestion', (moi, b)=>M.crmEnregistrerReglages(moi, b));
+  route('crm/envoye', 'gestion', (moi, b)=>M.crmEnvoye(moi, b));
+  route('crm/stop', 'gestion', (moi, b)=>M.crmStop(moi, b));
   route('livreurs/liste', null, ()=>M.livreurs());
   route('livreurs/enregistrer', 'livraison', (moi, b)=>M.enregistrerLivreur(moi, b));
   route('resas/liste', null, (moi, b)=>M.resas(b));

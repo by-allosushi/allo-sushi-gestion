@@ -23,7 +23,7 @@ Légende : ☐ à faire · ◐ en cours · ☑ fait
 - ☑ 5. Planning du personnel (semaine)
 - ☑ 6. HACCP : températures, DLC, entretien du matériel
 - ☑ 7. RH : dossier administratif de l'employé (contrat, pièces, avances)
-- ☐ 8. CRM : envois SMS / WhatsApp groupés, clients perdus
+- ☑ 8. CRM WhatsApp : caisse › Clients › 📣 Fidéliser (anniversaires 7 j, perdus, nouveaux, fidèles, tous ; message modèle {nom} {offre} {points} ; envoi un par un wa.me ; pause 30 j ; « ne veut plus de messages »)
 - ☑ 9. Suivi des modifications (qui a changé quoi)
 
 ## D. En ligne
