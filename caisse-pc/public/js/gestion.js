@@ -415,7 +415,10 @@ Object.assign(A, {
 G.sauvegarde = ()=>{
   const ui = S.ui;
   if(!ui.usb){ ui.usb = []; api('gestion/usb', {}).then(l=>{ ui.usb = l; ui.usbLu = true; rendre(); }).catch(e=>toast(e.message, true)); }
-  return '<div class="bloc"><p class="titre">💾 ' + T('Copie sur clé USB') + '</p><p class="mut">' + T('Une copie complète en un clic, à garder chez vous. Les 30 dernières sont gardées sur la clé.') + '</p>' +
+  return '<div class="bloc" style="margin-bottom:10px"><p class="titre">💽 ' + T('Copie automatique sur l\'autre partition du disque') + '</p><p class="mut">' + T('Toutes les heures et à chaque clôture, une copie complète des données (avec photos) est faite dans ce dossier. 30 jours gardés.') + '</p>' +
+    champ('sv-dos', T('Dossier'), S.cfg.dossierSauvegarde || '', { ph:'D:\\AlloSushi-sauvegardes' }) +
+    '<div class="flex" style="margin-top:8px"><button class="btn c sm" data-a="svDos">' + T('Enregistrer') + '</button>' + (S.cfg.dossierSauvegarde ? '<button class="btn c sm" data-a="svMaintenant">💾 ' + T('Copier maintenant') + '</button>' : '') + '</div></div>' +
+    '<div class="bloc"><p class="titre">💾 ' + T('Copie sur clé USB') + '</p><p class="mut">' + T('Une copie complète en un clic, à garder chez vous. Les 30 dernières sont gardées sur la clé.') + '</p>' +
     (ui.usb.length ? ui.usb.map(d=>'<div class="carte-ligne"><b class="f1">' + esc(d.lettre) + ' ' + esc(d.nom) + '</b><span class="mut">' + Math.round(d.libre / 1e9) + ' Go ' + T('libres') + '</span><button class="btn n" data-a="usbCopier" data-v="' + attr(d.lettre) + '">💾 ' + T('Copier maintenant') + '</button></div>' +
       (d.sauvegardes || []).slice(0, 5).map(s=>'<div class="carte-ligne" style="padding-left:20px"><span class="f1 mut">' + esc(s.nom) + '</span><button class="btn c sm" data-a="usbRestaurer" data-v="' + attr(s.dossier) + '">↺ ' + T('Restaurer') + '</button></div>').join('')).join('') : '<div class="mut">' + (ui.usbLu ? T('Aucune clé USB branchée') : T('Recherche…')) + '</div>') +
     '<div class="flex" style="margin-top:8px"><button class="btn c" data-a="usbRelire">↻ ' + T('Chercher la clé') + '</button></div>' + chk('usb-auto', T('Copier automatiquement à chaque clôture si une clé est branchée'), S.cfg.usbAuto) + '<button class="btn c sm" data-a="usbAuto">' + T('Enregistrer') + '</button></div>' +
@@ -426,6 +429,8 @@ Object.assign(A, {
   usbRelire(){ S.ui.usb = null; rendre(); },
   async usbCopier(l){ const r = await act('gestion/usb-copier', { lettre:l }); if(r && r.dossier){ toast(T('Copie faite') + ' : ' + r.dossier); S.ui.usb = null; rendre(); } },
   async usbAuto(){ await sauverCfg({ usbAuto:v('usb-auto') }); },
+  async svDos(){ await sauverCfg({ dossierSauvegarde:v('sv-dos') }); },
+  async svMaintenant(){ const r = await act('gestion/copie-maintenant', {}, T('Copie faite')); if(r) toast(T('Copie faite') + ' : ' + r.dossier); },
   async usbRestaurer(dossier){
     if(!await confirmer(T('Remplacer TOUTES les données de la caisse par cette sauvegarde ? (les données actuelles sont gardées à côté)'), T('Restaurer'), true)) return;
     const pin = await demanderTexte(T('Votre code PIN pour confirmer'), { type:'password' }); if(!pin) return;

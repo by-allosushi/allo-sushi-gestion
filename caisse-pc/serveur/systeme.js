@@ -52,6 +52,25 @@ async function sauvegarderSur(store, lettre){
   return { dossier:dir, photos, taille:fs.statSync(path.join(dir, 'etat.json')).size };
 }
 
+/* Copie automatique dans un dossier fixe (2e partition du disque, ex. D:\AlloSushi-sauvegardes) : toutes les heures et à chaque clôture.
+   On garde les 30 jours (une copie par heure le jour même, la dernière de chaque jour avant). */
+function sauvegarderDans(store, racine){
+  if(!racine || !path.isAbsolute(racine)) throw new Error('Dossier de sauvegarde invalide');
+  if(path.resolve(racine).toLowerCase().startsWith(path.resolve(store.dossier).toLowerCase())) throw new Error('Choisissez un dossier sur l\'autre partition, pas dans les données');
+  const d = new Date(), p2 = (n)=>String(n).padStart(2, '0');
+  const nom = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + '_' + p2(d.getHours()) + 'h' + p2(d.getMinutes());
+  const dir = path.join(racine, nom);
+  fs.mkdirSync(dir, { recursive:true });
+  fs.writeFileSync(path.join(dir, 'etat.json'), JSON.stringify(store.data));
+  copierDossier(path.join(store.dossier, 'photos'), path.join(dir, 'photos'));
+  const tous = fs.readdirSync(racine).filter(x=>/^\d{4}-\d{2}-\d{2}_/.test(x)).sort();
+  const auj = nom.slice(0, 10), garder = new Set(), parJour = {};
+  for(const x of tous){ if(x.slice(0, 10) === auj) garder.add(x); else parJour[x.slice(0, 10)] = x; }
+  Object.keys(parJour).sort().slice(-30).forEach(j=>garder.add(parJour[j]));
+  for(const x of tous) if(!garder.has(x)) fs.rmSync(path.join(racine, x), { recursive:true, force:true });
+  return { dossier:dir, le:d.toISOString() };
+}
+
 /* Sauvegardes trouvées sur une clé (pour restaurer) */
 async function sauvegardesSur(lettre){
   const racine = process.env.CAISSE_USB_TEST ? path.join(lettre, 'AlloSushi-sauvegardes') : lettre + '\\AlloSushi-sauvegardes';
@@ -62,4 +81,4 @@ function placeDisque(dossier){
   try{ const s = fs.statfsSync(dossier); return { libre:s.bavail * s.bsize, total:s.blocks * s.bsize }; }catch(e){ return null; }
 }
 
-module.exports = { lecteursAmovibles, sauvegarderSur, sauvegardesSur, placeDisque, copierDossier };
+module.exports = { sauvegarderDans, lecteursAmovibles, sauvegarderSur, sauvegardesSur, placeDisque, copierDossier };

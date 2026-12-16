@@ -279,6 +279,7 @@ function demarrer(opts){
   route('rapport/imprimer', 'rapport', (moi, b)=>{ imprimer('z', { R:M.rapport(b.jour) }); return { ok:true }; });
   route('rapport/cloturer', 'rapport', async (moi, b)=>{
     const R = M.cloturer(moi, b);
+    if(M.cfg().dossierSauvegarde){ try{ R.copie = SYS.sauvegarderDans(store, M.cfg().dossierSauvegarde); }catch(e){ R.copieErr = e.message; } }
     if(M.cfg().usbAuto){ try{ const l = await SYS.lecteursAmovibles(); if(l[0]) R.usb = await SYS.sauvegarderSur(store, l[0].lettre); }catch(e){ R.usbErr = e.message; } }
     return R;
   });
@@ -416,9 +417,14 @@ function demarrer(opts){
     statique(req, res, p);
   });
 
+  const etatCopie = { dernier:null, erreur:'' };
+  route('gestion/copie-maintenant', 'gestion', (moi)=>{ const r = SYS.sauvegarderDans(store, M.cfg().dossierSauvegarde); etatCopie.dernier = r; etatCopie.erreur = ''; M.action(moi, 'Copie de sauvegarde dans ' + M.cfg().dossierSauvegarde); return r; });
+  route('gestion/copie-etat', 'gestion', ()=>etatCopie);
   const minuteurs = [
     setInterval(()=>diffuser('etat', etatSysteme()), 30000),
     setInterval(()=>{ try{ M.tic(); }catch(e){ console.error('tic', e.message); } }, 30000),
+    // copie automatique toutes les heures sur la partition de sauvegarde
+    setInterval(()=>{ const d = M.cfg().dossierSauvegarde; if(!d) return; try{ etatCopie.dernier = SYS.sauvegarderDans(store, d); etatCopie.erreur = ''; }catch(e){ etatCopie.erreur = e.message; } }, 3600000),
     // résumé en direct pour le téléphone du gérant (31) : toutes les 5 minutes s'il a changé
     setInterval(()=>{
       try{

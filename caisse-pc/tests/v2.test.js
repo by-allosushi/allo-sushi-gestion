@@ -380,3 +380,12 @@ test('code admin oublié : le code du gérant est refait (après vérification e
   assert.strictEqual(r.id, admin.id);
   assert.ok(M.connexion(admin.id, '8642', 'test').jeton);
 });
+
+test('copie automatique sur la partition de sauvegarde', ()=>{
+  const SYS = require('../serveur/systeme');
+  const { s } = nouveau();
+  const dest = fs.mkdtempSync(path.join(os.tmpdir(), 'AlloSushi-sauvegardes-'));
+  const r = SYS.sauvegarderDans(s, dest);
+  assert.ok(fs.existsSync(path.join(r.dossier, 'etat.json')));
+  assert.throws(()=>SYS.sauvegarderDans(s, path.join(s.dossier, 'x')), /autre partition/);
+});

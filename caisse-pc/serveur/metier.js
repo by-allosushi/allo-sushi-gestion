@@ -384,6 +384,7 @@ class Metier {
     if(x.fidelite) c.fidelite = { actif:!!x.fidelite.actif, daParPoint:Math.max(1, entier(x.fidelite.daParPoint) || 100), seuil:Math.max(1, entier(x.fidelite.seuil) || 100), valeur:Math.max(0, entier(x.fidelite.valeur)) };
     if(x.enligne){ const e = x.enligne, ok = (v, d)=>['direct', 'validation', 'appel'].includes(v) ? v : d;
       c.enligne = Object.assign({}, c.enligne, { tablette:ok(e.tablette, c.enligne.tablette), qr:ok(e.qr, c.enligne.qr), site:ok(e.site, c.enligne.site), messageFerme:txt(e.messageFerme, 120) || c.enligne.messageFerme }); }
+    if(x.dossierSauvegarde != null) c.dossierSauvegarde = txt(x.dossierSauvegarde, 200);
     if(x.sync){ c.sync = Object.assign({}, c.sync, { actif:!!x.sync.actif, apiKey:txt(x.sync.apiKey, 80), email:txt(x.sync.email, 80), projet:txt(x.sync.projet, 60) || 'allo-sushi-project' }); if(x.sync.motdepasse) c.sync.motdepasse = String(x.sync.motdepasse); }
     this.s.set('cfg', 'general', c);
     this.diffuser('cfg', this.cfgPublic());
