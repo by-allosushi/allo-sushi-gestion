@@ -127,7 +127,7 @@ function rendre(msg){
     h += '<div class="carte ' + (fait ? 'fait' : '') + '"><div class="num">N° ' + esc(c.num) + ' · ' + hh(c.depart) + (c.zone ? ' · ' + esc(c.zone) : '') + (c.avance ? ' · 🤝 ' + T('payée par vous') + ' ' + da(c.avance) : '') + '</div>' +
       '<div class="adr">' + esc(c.adresse || '—') + '</div><div class="mut">' + esc(c.nom) + ' · ' + esc(c.tel) + '</div>' +
       (c.allergie ? '<div class="alerte allergie">⚠ ' + T('Allergie') + ' : ' + esc(c.allergie) + '</div>' : '') + (c.note ? '<div class="alerte">' + T('Note') + ' : ' + esc(c.note) + '</div>' : '') +
-      '<div class="mut" style="margin-top:6px">' + esc(c.articles) + '</div>' +
+      '<div class="mut" style="margin-top:6px"><bdi dir="ltr">' + esc(c.articles) + '</bdi></div>' +
       (fait ? '<div class="prix" style="font-size:17px;color:#15803D">✅ ' + (l ? T('Livrée à') + ' ' + hh(l.le) + ' · ' + T('encaissé') + ' ' + da(l.encaisse) + (c.livre ? '' : ' ⏳') : T('Déjà payé')) + '</div>'
         : '<div class="prix">' + T('À encaisser') + ' : ' + da(aEncaisser(c)) + '</div>' +
           '<div class="btns"><a class="btn" href="tel:' + esc(c.tel) + '">📞 ' + T('Appeler') + '</a><a class="btn" target="_blank" rel="noopener" href="' + carte + '">🗺 ' + T('Carte') + '</a>' +
