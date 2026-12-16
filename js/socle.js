@@ -8,9 +8,10 @@ const firebaseConfig = {
   messagingSenderId: "1063110034519",
   appId: "1:1063110034519:web:6bd3892757bb9ab3f9cf12"
 };
-firebase.initializeApp(firebaseConfig);
-const db = firebase.firestore();
-const auth = firebase.auth();
+/* Dans le logiciel installable (mode intégré), chaque employé garde sa propre connexion Firebase sur l'appareil (window.GESTION_APP) */
+const FB_APP = firebase.initializeApp(firebaseConfig, window.GESTION_APP || '[DEFAULT]');
+const db = FB_APP.firestore();
+const auth = FB_APP.auth();
 try{ db.enablePersistence({ synchronizeTabs:true }).catch(e=>console.warn('Cache Firestore indisponible', e && e.code)); }catch(e){}   // lectures déjà faites gardées dans l'appareil : au rechargement, seuls les documents modifiés sont relus
 
 /* ===== Mesure des lectures Firestore (compteur par appareil, envoyé dans « diag_lectures ») ===== */
@@ -58,7 +59,7 @@ window.addEventListener('pagehide', ()=>{ rd_flush(); });
 /* APP_VERSION est déclarée dans index.html (le contrôle de mise à jour la lit dans ce fichier). */
 let vr_busy = false, vr_last = 0;
 async function vr_check(force){
-  if(vr_busy) return;
+  if(vr_busy || window.GESTION_INTEGRE) return;   // logiciel installable : mis à jour par son Setup
   try{
     if(!force){
       if(Date.now() - vr_last < 300000) return;

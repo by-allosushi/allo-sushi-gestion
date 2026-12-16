@@ -10,7 +10,7 @@ const MODULE_DEFS = [
   { key:'pointage', label:'Pointage',  ic:'⏱️', desc:'Heures, anomalies & paie' },
   { key:'sopstock', label:'SOP Stock cuisine', ic:'📦', desc:'Stock du poulet : découpe, Wok, Sushi, écarts' },
   { key:'restopro', label:'CA Resto Pro', ic:'📈', desc:'Chiffre d’affaires & remises' },
-  { key:'caissemaison', label:'Caisse maison', ic:'🍣', desc:'Rapports Z de la nouvelle caisse' },
+  { key:'caissemaison', label:'Tableau à distance', ic:'📡', desc:'Chiffres du resto en direct + rapports Z' },
   { key:'paie',     label:'Ma fiche de paie', ic:'💵', desc:'Ma paie de la semaine' },
 ];
 let session = null; // { username, isAdmin, permissions:{caisse,pointage} }
@@ -155,7 +155,7 @@ async function au_recheck(uid, userId, u){
     if(d.mustChange){ au_profilEfface(); location.reload(); return; }
     au_profilGarde(uid, { id:userId, ...d });
     if(!!d.isAdmin !== !!u.isAdmin || au_stable(d.permissions || {}) !== au_stable(u.permissions || {}) || ec(d.empCode) !== ec(u.empCode)) location.reload();   // droits changés : on recharge avec les bons
-    else if(session && (d.username || userId) !== session.displayName){ session.displayName = d.username || userId; currentUser = session.displayName; renderUserChip(); }
+    else if(session && !session.appareil && (d.username || userId) !== session.displayName){ session.displayName = d.username || userId; currentUser = session.displayName; renderUserChip(); }
   }catch(e){
     if(e && e.code === 'permission-denied'){ au_profilEfface(); au_busy = true; try{ await auth.signOut(); }catch(e2){} location.reload(); return; }
     console.warn('Vérification du compte reportée :', e && e.code);
@@ -170,6 +170,7 @@ function applySession(userDoc){
     permissions: userDoc.permissions || {},
     empCode: (userDoc.empCode === undefined || userDoc.empCode === null || userDoc.empCode === '') ? null : Number(userDoc.empCode)
   };
+  if(window.GESTION_INTEGRE && window.GESTION_APP === 'u-appareil') ge_sessionEmploye(userDoc);   // appareil relié une fois : l'employé entre par son PIN dans le logiciel
   currentUser = session.displayName;
   localStorage.setItem(USER_KEY, currentUser);
   vr_check(true);
@@ -177,10 +178,25 @@ function applySession(userDoc){
   document.getElementById('app-shell').style.display = 'block';
   renderUserChip();
   buildModuleTabs();
-  showModule(PAIE_LINK && hasAccess('paie') ? 'paie' : 'home'); // lien « ?paie » : arrivée directe sur la fiche
+  if(window.GESTION_INTEGRE){ showModule(window.GESTION_MODULE || 'home'); try{ if(parent !== window && parent.gestionPrete) parent.gestionPrete(window.GESTION_APP, session); }catch(e){} }   // logiciel installable
+  else showModule(PAIE_LINK && hasAccess('paie') ? 'paie' : 'home'); // lien « ?paie » : arrivée directe sur la fiche
   if(session.isAdmin){ uu_subscribeUsers(); }
   try{ ca_startSync(); }catch(e){ console.warn('Caisse :', e); }   // seulement si l'utilisateur a le droit de la Caisse
   try{ if(hasAccess('restopro')){ rp_watchMeta(); rp_requestSync(); } }catch(e){ console.warn('CA Resto Pro :', e); }
+}
+
+/* Logiciel installable, compte de l'APPAREIL (relié une seule fois) : la session prend le nom et les droits de l'employé
+   connecté par PIN dans le logiciel (fiche employé › Gestion), limités aux droits du compte de l'appareil.
+   username reste celui du compte de l'appareil (les règles Firebase vérifient ce compte), displayName = l'employé. */
+const GE_DROITS = ['sopstock', 'depenses', 'pointage', 'paie', 'restopro'];
+function ge_sessionEmploye(dev){
+  let e = null; try{ e = parent.gestionEmploye(new URLSearchParams(location.search).get('e')); }catch(x){}
+  const g = (e && e.gest) || {}, perm = {};
+  for(const k of GE_DROITS) perm[k] = !!g[k] && (!!dev.isAdmin || !!(dev.permissions || {})[k]);
+  const ec = g.empCode;
+  session = { username:dev.id, displayName:(e && e.nom) || '—', isAdmin:false, permissions:perm, appareil:true,
+    appareilPerms:GE_DROITS.reduce((o, k)=>(o[k] = !!dev.isAdmin || !!(dev.permissions || {})[k], o), {}),
+    empCode:(ec === undefined || ec === null || ec === '') ? null : Number(ec) };
 }
 
 async function handleAuthSubmit(){
@@ -387,6 +403,27 @@ async function au_caisseCompte(btn){
   }catch(e){ alert("Échec : " + au_errMsg(e)); }
   finally{ if(btn){ btn.disabled = false; btn.textContent = label; } }
 }
+/* Compte d'APPAREIL (PC, tablette, téléphone du resto) : relié une seule fois sur l'appareil, dans le logiciel Allo Sushi Gestion ;
+   ensuite chaque employé y entre avec son PIN (même hors ligne). Droits = ceux cochés ici, limités par la fiche de chaque employé. */
+async function au_appareilCompte(btn){
+  if(!(session && session.isAdmin)) return;
+  const nom = (prompt("Nom de l'appareil (ex. : pc-resto, tablette1, telephone-soufyane) :", '') || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
+  if(!nom) return;
+  const userId = 'appareil-' + nom;
+  if(usersCache.some(u=>u.id === userId) && !confirm("Le compte « " + userId + " » existe déjà. Le remplacer ? (l'appareil devra être relié de nouveau)")) return;
+  const label = btn ? btn.textContent : '';
+  try{
+    if(btn){ btn.disabled = true; btn.textContent = '⏳ Création…'; }
+    await appUsersCol.doc(userId).set({ username:'Appareil ' + nom, isAdmin:false, appareil:true,
+      permissions:{ sopstock:true, depenses:true, pointage:true, paie:true, restopro:true }, creeLe:au_nowISO(), creePar:currentUser }, { merge:true });
+    const abc = 'abcdefghjkmnpqrstuvwxyz23456789', r = new Uint32Array(14); crypto.getRandomValues(r);
+    let pwd = ''; r.forEach(x=>{ pwd += abc[x % abc.length]; });
+    await au_createAccess(userId, pwd);
+    await appUsersCol.doc(userId).set({ mustChange:false }, { merge:true });
+    prompt("Compte de l'appareil créé ✅ (copiez-le maintenant, le mot de passe ne sera plus affiché)\nSur l'appareil : Allo Sushi Gestion › 🔗 Gestion › « Reliez cet appareil ».\nNom d'utilisateur : " + userId + "\nMot de passe :", pwd);
+  }catch(e){ alert("Échec : " + au_errMsg(e)); }
+  finally{ if(btn){ btn.disabled = false; btn.textContent = label; } }
+}
 function au_showTemp(userId, pwd){
   prompt(`Mot de passe temporaire pour « ${userId} » (copiez-le et donnez-le à la personne).\nÀ sa prochaine connexion, elle choisira son propre mot de passe.`, pwd);
 }
@@ -496,6 +533,7 @@ function au_renderAdminBox(listEl){
     <button class="btn ghost small b-neutral" onclick="bk_download(this)">💾 Télécharger une sauvegarde</button>
     <button class="btn ghost small b-neutral" onclick="sup_voir(this)">🗑️ Historique des suppressions</button>
     <button class="btn ghost small b-neutral" onclick="au_caisseCompte(this)">🍣 Compte de la caisse maison (PC)</button>
+    <button class="btn ghost small b-neutral" onclick="au_appareilCompte(this)">📱 Créer un compte d'appareil</button>
     ${legacy.length ? `<button class="btn ghost small b-neutral" onclick="au_purgeLegacy()">🧹 Effacer les anciens mots de passe (${legacy.length})</button>` : ''}
   </div><div id="sup-liste"></div>`;
   box.innerHTML = h;

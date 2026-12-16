@@ -6,7 +6,7 @@
    - kind:'avoir'               : un endroit où tu as de l'argent      { nom, devise, montant, maj }   (un SOLDE, pas un mouvement)
    - kind:'avoir_histo'         : une mise à jour d'un de ces endroits { avoirId, date, ancien, montant }
    Dette = je dois · Emprunt = on me doit · Position = disponible + emprunts − dettes (devise par devise). */
-function hasDettesAccess(){ return !!(session && session.username === 'soufyane'); }
+function hasDettesAccess(){ return !!(session && !session.appareil && session.username === 'soufyane'); }
 
 const dt_dettesCol = db.collection('dettes_perso');
 
