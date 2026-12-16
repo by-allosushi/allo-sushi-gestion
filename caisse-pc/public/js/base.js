@@ -120,6 +120,7 @@ function ouvrirFlux(){
   on('appelClient', (d)=>{ if(window.recevoirAppelClient) recevoirAppelClient(d); });
   on('arrivee', (d)=>{ if(window.recevoirArrivee) recevoirArrivee(d); });
   on('envoi', (d)=>{ if(window.recevoirEnvoi) recevoirEnvoi(d); });
+  on('alerte', (d)=>{ if(droit('livraison') || droit('encaisser')){ son('appel'); toast(d.texte, true); } });
   on('avis', (d)=>{ if(droit('tableau')) toast('⭐ ' + T('Avis') + ' ' + (d.table ? T('Table') + ' ' + d.table : '#' + d.num) + ' : ' + '★'.repeat(d.note)); });
 }
 function majCmd(c, duDirect){

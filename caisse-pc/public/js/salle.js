@@ -147,7 +147,7 @@ VUES.comptoir = {
     const partis = Object.values(S.cmds).filter(c=>c.type !== 'salle' && c.statut === 'payee' && c.jour === S.service.jour).sort((a, b)=>b.num - a.num).slice(0, 15);
     const enLigne = S.cfg.enligne || {};
     const blocCmd = (c)=>'<div class="lig" style="padding:9px 0;border-bottom:1px solid var(--bord);cursor:pointer" data-a="ouvrirCmd" data-v="' + c.id + '"><div class="f1"><b>' + titreCmd(c) + '</b><div class="mut">' +
-      (c.type === 'livraison' && c.client ? esc(c.client.adresse || '') + (c.livreur ? ' · 🛵 ' + esc(c.livreur) : '') : '') + (c.programmee ? ' · ⏰ ' + hhmm(c.programmee) : c.pretPour ? ' · ' + T('prête vers') + ' ' + hhmm(c.pretPour) : '') + '</div></div>' +
+      (c.type === 'livraison' && c.client ? esc(c.client.adresse || '') + (c.livreur ? ' · 🛵 ' + esc(c.livreur) : '') + (c.livre ? ' · ✅ ' + T('livrée') + (c.livre.encaisse ? ' (' + money(c.livre.encaisse) + ')' : '') : '') + (c.probleme && !c.livre ? ' · ⚠ ' + esc(c.probleme.note) : '') : '') + (c.programmee ? ' · ⏰ ' + hhmm(c.programmee) : c.pretPour ? ' · ' + T('prête vers') + ' ' + hhmm(c.pretPour) : '') + '</div></div>' +
       '<b class="num" style="margin:0 10px">' + money(c.total) + '</b>' + tagEtat(c) + '</div>';
     const g = '<div class="col" style="flex:1;min-width:0">' +
       '<div class="grille" style="grid-template-columns:repeat(' + (estTel() ? 2 : 4) + ',1fr)">' +

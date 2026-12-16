@@ -295,12 +295,32 @@ G.livraison = ()=>'<div class="bloc"><p class="titre">' + T('Zones de livraison'
   (S.cfg.zones || []).map((z, i)=>'<tr><td><input id="gz-n-' + i + '" value="' + attr(z.nom) + '"></td><td><input id="gz-p-' + i + '" type="number" value="' + z.prix + '"></td><td><input id="gz-d-' + i + '" type="number" value="' + (z.delai || '') + '"></td><td><button class="btn c sm" data-a="gzSuppr" data-v="' + i + '">🗑</button></td></tr>').join('') + '</table>' +
   champ('gz-def', T('Frais de livraison sans zone'), S.cfg.fraisLivraison, { type:'number' }) +
   '<div class="flex" style="margin-top:8px;justify-content:flex-end"><button class="btn c" data-a="gzAjout">+ ' + T('Zone') + '</button><button class="btn r" data-a="gzOk">' + T('Enregistrer') + '</button></div></div>' +
-  '<div class="bloc"><div class="lig"><p class="titre" style="margin:0">' + T('Livreurs') + '</p><button class="btn c sm" data-a="livreurNouveau">+ ' + T('Livreur') + '</button></div>' + (S.livreurs || []).map(l=>'<div class="carte-ligne"><b class="f1">🛵 ' + esc(l.nom) + '</b><span class="mut">' + esc(l.tel) + '</span><button class="btn c sm" data-a="glvRetirer" data-v="' + l.id + '">' + T('Retirer') + '</button></div>').join('') + '</div>';
+  '<div class="bloc"><div class="lig"><p class="titre" style="margin:0">' + T('Livreurs') + '</p><button class="btn c sm" data-a="livreurNouveau">+ ' + T('Livreur') + '</button></div>' + (S.livreurs || []).map(l=>'<div class="carte-ligne"><b class="f1">🛵 ' + esc(l.nom) + '</b><span class="mut">' + esc(l.tel) + (l.parCourse ? ' · ' + money(l.parCourse) + ' / ' + T('course') : '') + '</span><button class="btn c sm" data-a="glvLien" data-v="' + l.id + '">📱 ' + T('Application') + '</button><button class="btn c sm" data-a="glvCourse" data-v="' + l.id + '">' + T('Prix de la course') + '</button><button class="btn c sm" data-a="glvRetirer" data-v="' + l.id + '">' + T('Retirer') + '</button></div>').join('') +
+  '<div class="mut" style="margin-top:6px">' + T('Chaque livreur a son lien personnel : sur son téléphone il voit ses livraisons du jour, appelle le client, ouvre l\'adresse sur la carte et marque « livré ». Il faut internet sur le PC de la caisse.') + '</div></div>';
+const LIEN_LIVREUR = 'https://by-allosushi.github.io/allo-sushi-gestion/livreur.html#';
 const lireZones = ()=>(S.cfg.zones || []).map((z, i)=>({ id:z.id, nom:v('gz-n-' + i), prix:num(v('gz-p-' + i)), delai:num(v('gz-d-' + i)) }));
 Object.assign(A, {
   async gzAjout(){ await sauverCfg({ zones:lireZones().concat([{ nom:T('Nouvelle zone'), prix:200 }]) }); },
   async gzSuppr(i){ const z = lireZones(); z.splice(Number(i), 1); await sauverCfg({ zones:z }); },
   async gzOk(){ await sauverCfg({ zones:lireZones(), fraisLivraison:num(v('gz-def')) }); },
+  async glvLien(id, nouveau){
+    try{
+      if(nouveau){ if(!await confirmer(T('L\'ancien lien ne marchera plus. Continuer ?'))) return; const l = (S.livreurs || []).find(x=>x.id === id); await api('livreurs/enregistrer', Object.assign({}, l, { nouveauLien:true })); fermer(); }
+      const r = await api('livreurs/lien', { id }), url = LIEN_LIVREUR + r.jeton;
+      let tel = String(r.tel || '').replace(/\D/g, ''); if(tel.startsWith('0')) tel = '213' + tel.slice(1);
+      const msg = T('Bonjour {n}, voici ton application de livraison Allo Sushi. Ouvre ce lien et ajoute-le sur l\'écran d\'accueil :', { n:r.nom }) + ' ' + url;
+      ouvrir(entete('📱 ' + T('Application du livreur') + ' · ' + esc(r.nom), T('Lien personnel : ne le donnez qu\'à ce livreur')) + '<div class="mb"><input readonly value="' + attr(url) + '" onclick="this.select()" style="width:100%">' +
+        '<div class="flex" style="margin-top:10px;gap:8px;flex-wrap:wrap">' + (tel ? '<a class="btn v" target="_blank" href="https://wa.me/' + tel + '?text=' + encodeURIComponent(msg) + '">📲 ' + T('Envoyer par WhatsApp') + '</a>' : '') +
+        '<button class="btn c" data-a="glvCopier" data-v="' + attr(url) + '">📋 ' + T('Copier') + '</button><button class="btn c" data-a="glvNouveau" data-v="' + id + '">🔄 ' + T('Nouveau lien (téléphone perdu)') + '</button></div></div>');
+    }catch(e){ toast(e.message, true); }
+  },
+  glvNouveau(id){ A.glvLien(id, true); },
+  glvCopier(u){ try{ navigator.clipboard.writeText(u); toast(T('Copié')); }catch(e){} },
+  async glvCourse(id){
+    const l = (S.livreurs || []).find(x=>x.id === id); if(!l) return;
+    const v = await demanderTexte(T('Prix payé au livreur par course (DA)'), { placeholder:'200', type:'number', valeur:String(l.parCourse || '') }); if(v == null) return;
+    await act('livreurs/enregistrer', Object.assign({}, l, { parCourse:num(v) }), T('Enregistré'));
+  },
   async glvRetirer(id){ const l = (S.livreurs || []).find(x=>x.id === id); if(await confirmer(T('Retirer {n} ?', { n:esc(l.nom) }))) await act('livreurs/enregistrer', Object.assign({}, l, { actif:false })); }
 });
 

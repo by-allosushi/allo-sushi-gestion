@@ -372,6 +372,7 @@ class Metier {
     this.diffuser('cmd', c);
     if(c.statut !== 'ouverte' && c.statut !== 'a_valider') this.versSync('pos_commandes', c.id, c);
     if(c.source === 'site' && this.suiviEnLigne) this.suiviEnLigne(c);
+    if(c.livreurId && c.sortie) this.syncLivreur(c.livreurId);   // téléphone du livreur à jour
     return c;
   }
   sousTotal(c){ return c.lignes.filter(l=>l.statut !== 'annule' && !l.offert).reduce((s, l)=>s + l.prix * l.qte, 0); }

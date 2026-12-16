@@ -54,6 +54,7 @@ function demarrer(opts){
   });
   const sync = new Synchro(store, ()=>store.get('cfg', 'general'), ()=>diffuser('etat', etatSysteme()));
   sync.onSite = (d)=>M.importerSite(d);
+  sync.onLivreur = (d)=>M.evtLivreur(d);
 
   const impsPour = (role)=>(M.cfg().imprimantes || []).filter(i=>(i.roles || []).includes(role));
   const impCaisse = ()=>impsPour('caisse')[0] || (M.cfg().imprimantes || [])[0] || null;
@@ -224,6 +225,7 @@ function demarrer(opts){
   route('crm/stop', 'gestion', (moi, b)=>M.crmStop(moi, b));
   route('livreurs/liste', null, ()=>M.livreurs());
   route('livreurs/enregistrer', 'livraison', (moi, b)=>M.enregistrerLivreur(moi, b));
+  route('livreurs/lien', 'livraison', (moi, b)=>M.lienLivreur(moi, b.id));
   route('resas/liste', null, (moi, b)=>M.resas(b));
   route('resas/enregistrer', 'reservations', (moi, b)=>M.enregistrerResa(moi, b));
   route('resas/statut', 'reservations', (moi, b)=>M.statutResa(moi, b));

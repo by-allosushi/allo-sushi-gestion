@@ -14,18 +14,21 @@ async function rb_charger(){
   for(let i = 0; i < 6; i++) mois.push(rb_moisDe(new Date(a, m - 6 + i, 1)));
   const D = {}; mois.forEach(x=>{ D[x] = { ca:0, jours:0, cmd:0, achats:0, charges:0, salaires:0, detCh:{}, detAch:{} }; });
   try{
-    const [pj, dp, pc, rc] = await Promise.all([
+    const [pj, dp, pc, rc, cf] = await Promise.all([
       db.collection('pos_jours').where(firebase.firestore.FieldPath.documentId(), '>=', du).where(firebase.firestore.FieldPath.documentId(), '<=', au).get(),
       db.collection('depenses_mouvements').where('date', '>=', du).where('date', '<=', au).get(),
       db.collection('pointage_clotures').where('to', '>=', du).where('to', '<=', au).get(),
-      db.collection('st_receptions').where('date', '>=', du).where('date', '<=', au).get().catch(()=>({ docs:[] }))
+      db.collection('st_receptions').where('date', '>=', du).where('date', '<=', au).get().catch(()=>({ docs:[] })),
+      db.collection('st_config').doc('reglages').get().catch(()=>null)
     ]);
-    rc.docs.forEach(d=>{ const r = d.data(), x = D[String(r.date).slice(0, 7)]; if(!x || r.statut === 'annule') return;   // achats saisis dans Achats › Réceptions
+    // tant que les Achats ne sont pas « en service » (réglage du Stock), les achats viennent de Dépenses ; ensuite des réceptions seulement
+    const achatsActifs = !!(cf && cf.exists && cf.data().achatsActifs); RB.source = achatsActifs ? 'Achats › Réceptions' : 'Dépenses';
+    if(achatsActifs) rc.docs.forEach(d=>{ const r = d.data(), x = D[String(r.date).slice(0, 7)]; if(!x || r.statut === 'annule') return;   // achats saisis dans Achats › Réceptions
       for(const l of r.lignes || []){ const a = (typeof sk_art === 'function' && sk_art(l.art)) || {}, k = a.famille || a.nom || 'Réceptions', v = Number(l.total) || 0; x.achats += v; x.detAch[k] = (x.detAch[k] || 0) + v; } });
     pj.docs.forEach(d=>{ const x = D[d.id.slice(0, 7)]; if(!x) return; const r = d.data(); x.ca += Number(r.ca) || 0; x.cmd += Number(r.nbCmd) || 0; x.jours++; });
     dp.docs.forEach(d=>{ const r = d.data(), x = D[String(r.date).slice(0, 7)]; if(!x || r.statut === 'annule' || r.estAvanceSalaire) return;
       const v = Number(r.montant) || 0;
-      if(r.type === 'Achat'){ x.achats += v; const k = r.bouton || r.articleNom || 'Achat'; x.detAch[k] = (x.detAch[k] || 0) + v; }
+      if(r.type === 'Achat'){ if(achatsActifs) return; x.achats += v; const k = r.bouton || r.articleNom || 'Achat'; x.detAch[k] = (x.detAch[k] || 0) + v; }
       else if(r.type === 'Charge'){ x.charges += v; const k = r.bouton || r.libelle || 'Charge'; x.detCh[k] = (x.detCh[k] || 0) + v; } });
     pc.docs.forEach(d=>{ const c = d.data(), x = D[String(c.to).slice(0, 7)]; if(!x || c.kind !== 'period') return;
       for(const r of Object.values(c.rows || {})) x.salaires += (Number(r.subTotal) || 0) + (Number(r.transportTotal) || 0) + (Number(r.leavesTotal) || 0); });
@@ -42,7 +45,7 @@ function rb_render(){
   const x = RB.data.D[RB.mois], res = x.ca - x.achats - x.charges - x.salaires, pct = (v)=>x.ca ? ' <span class="stat-label">(' + (v * 100 / x.ca).toFixed(1) + ' %)</span>' : '';
   h += `<div class="ticket"><div class="section-label">${rb_nom(RB.mois)}</div>
     ${op_ligne('Chiffre d\'affaires (' + x.jours + ' jours clôturés, ' + x.cmd + ' commandes)', op_money(x.ca), true)}
-    ${op_ligne('− Achats (matières, boissons, emballages)', op_money(x.achats) + pct(x.achats))}
+    ${op_ligne('− Achats (matières, boissons, emballages) <span class="stat-label">source : ' + esc(RB.source || 'Dépenses') + '</span>', op_money(x.achats) + pct(x.achats))}
     ${op_ligne('− Charges (loyer, énergie, livraisons, divers…)', op_money(x.charges) + pct(x.charges))}
     ${op_ligne('− Salaires (clôtures de paie du mois)', op_money(x.salaires) + pct(x.salaires))}
     <div style="display:flex;justify-content:space-between;padding:10px 0 2px;font-size:1.25em"><b>Résultat</b><b style="color:${res >= 0 ? 'var(--moss)' : 'var(--rust)'}">${op_money(res)}${x.ca ? ' · ' + (res * 100 / x.ca).toFixed(1) + ' %' : ''}</b></div>

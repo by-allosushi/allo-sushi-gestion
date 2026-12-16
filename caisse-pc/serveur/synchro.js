@@ -96,6 +96,22 @@ class Synchro {
           this.etat.site = { ok:true, le:new Date().toISOString() };
         } else this.etat.site = { ok:false, err:'Lecture refusée (' + r.status + ')' };
       }
+      // messages des téléphones des livreurs (« livré », « problème »)
+      if(this.onLivreur){
+        const r = await fetch(base.replace(/\/documents\/$/, '/documents:runQuery'), { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + jeton },
+          body:JSON.stringify({ structuredQuery:{ from:[{ collectionId:'pos_livreur_evt' }], where:{ fieldFilter:{ field:{ fieldPath:'statut' }, op:'EQUAL', value:{ stringValue:'nouveau' } } }, limit:50 } }) });
+        if(r.ok){
+          for(const x of await r.json()){
+            if(!x.document) continue;
+            const id = x.document.name.split('/').pop();
+            const d = Object.assign(deFs({ mapValue:{ fields:x.document.fields || {} } }) || {}, { id });
+            let res = 'ignore';
+            try{ res = this.onLivreur(d) ? 'traite' : 'ignore'; }catch(e){ console.error('Livreur', id, e.message); }
+            await fetch(base + 'pos_livreur_evt/' + encodeURIComponent(id) + '?updateMask.fieldPaths=statut', { method:'PATCH', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + jeton },
+              body:JSON.stringify({ fields:{ statut:{ stringValue:res } } }) });
+          }
+        }
+      }
       this.etat.enLigne = true; this.etat.dernier = new Date().toISOString(); this.etat.err = '';
     }catch(e){
       this.etat.enLigne = false; this.etat.err = e.message || String(e);

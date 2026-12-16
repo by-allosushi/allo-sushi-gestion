@@ -8,10 +8,10 @@
    - st_ventes/{date_lieu} = { date, lieu, lignes:[{ art, q }], par, le }   (sortie automatique d'après les ventes de la caisse × fiches techniques)
    Accès : administrateur et droit « stocks » ; réglages et articles : administrateur ou droit « achats ». Préfixe : sk_ */
 const SK = { started:false, cfg:{ familles:[], lieux:[] }, arts:[], stock:{}, mouv:[], onglet:'stock', lieu:'', fam:'', q:'', err:'' };
-const SK_LIEUX_DEFAUT = [{ id:'cuisine', nom:'Cuisine', diminue:'sorties', transfertPar:[], inventairePar:[], frequence:'semaine' },
-  { id:'magasin', nom:'Magasin du resto', diminue:'sorties', transfertPar:[], inventairePar:[], frequence:'semaine' },
-  { id:'reserve', nom:'Réserve (chez le gérant)', diminue:'sorties', transfertPar:[], inventairePar:[], frequence:'mois' }];
-const SK_DIMINUE = { sorties:'Par les sorties saisies (consommation, pertes)', ventes:'Automatiquement par les ventes (fiches techniques)', inventaire:'À l\'inventaire (l\'écart compte comme consommation)' };
+const SK_LIEUX_DEFAUT = [{ id:'cuisine', nom:'Cuisine', diminue:'ventes', transfertPar:[], inventairePar:[], frequence:'jour' },
+  { id:'magasin', nom:'Magasin du resto', diminue:'sorties', transfertPar:[], inventairePar:[], frequence:'jour' },
+  { id:'reserve', nom:'Réserve (chez le gérant)', diminue:'sorties', transfertPar:[], inventairePar:[], frequence:'jour' }];
+const SK_DIMINUE = { sorties:'Par les sorties saisies + l\'inventaire', ventes:'Par les ventes (fiches techniques) + les pertes saisies', inventaire:'À l\'inventaire (l\'écart compte comme consommation)' };
 const SK_TYPES = { reception:'Réception', transfert:'Transfert', sortie:'Sortie', perte:'Perte', inventaire:'Inventaire', vente:'Ventes (fiches)' };
 const sk_lieux = ()=>(SK.cfg.lieux && SK.cfg.lieux.length) ? SK.cfg.lieux : SK_LIEUX_DEFAUT;
 const sk_lieuNom = (id)=>(sk_lieux().find(l=>l.id === id) || { nom:id || '—' }).nom;
@@ -19,9 +19,10 @@ const sk_art = (id)=>SK.arts.find(a=>a.id === id);
 const sk_q = (art, lieu)=>Number(((SK.stock[art] || {}).q || {})[lieu]) || 0;
 const sk_peutRegl = ()=>op_isAdmin() || !!(session && session.permissions && session.permissions.achats);
 const sk_fmt = (q, u)=>(Math.round(q * 1000) / 1000).toLocaleString('fr-FR') + ' ' + (u || '');
-/* est-ce que la personne connectée est autorisée pour ce lieu (liste vide = tout le monde qui a le droit Stock) */
+/* est-ce que la personne connectée est autorisée pour ce lieu (liste vide = le gérant seul, choix du 16/12) */
 function sk_autorise(liste){
-  if(op_isAdmin() || !liste || !liste.length) return true;
+  if(op_isAdmin()) return true;
+  if(!liste || !liste.length) return false;
   const eq = OP.equipe || [], nom = op_norm(session && session.displayName), u = session && session.username;
   return liste.some(id=>{ const e = eq.find(x=>x.id === id); return e && ((e.compte && e.compte === u) || op_norm(e.nom) === nom || (e.empCode && String(e.empCode) === String(session.empCode))); });
 }
@@ -74,7 +75,7 @@ function sk_vStock(){
 /* ---------- mouvements : transfert, sortie, perte ---------- */
 function sk_mouvForm(type){
   const L = sk_lieux(), lieux = L.filter(l=>type !== 'transfert' || sk_autorise(l.transfertPar));
-  if(!lieux.length){ alert('Vous n\'êtes pas autorisé à faire des transferts.'); return; }
+  if(!lieux.length){ alert('Les transferts sont faits par le gérant (ou les personnes désignées dans les réglages du lieu).'); return; }
   SK.mf = { type, lignes:[{ art:'', q:'' }] };
   const dess = ()=>`<div class="section-label">${type === 'transfert' ? '🔁 Transfert entre lieux' : type === 'perte' ? '🗑️ Perte (jeté, abîmé, périmé)' : '➖ Sortie (consommation)'}</div>
     <div class="grid grid-2">${op_champ('sk-de', type === 'transfert' ? 'De' : 'Lieu', SK.mf.de || lieux[0].id, { liste:lieux.map(l=>[l.id, l.nom]) })}${type === 'transfert' ? op_champ('sk-vers', 'Vers', SK.mf.vers || (L.find(l=>l.id !== (SK.mf.de || lieux[0].id)) || L[0]).id, { liste:L.map(l=>[l.id, l.nom]) }) : op_champ('sk-date', 'Date', SK.mf.date || op_today(), { type:'date' })}</div>
@@ -214,15 +215,16 @@ async function sk_artOk(id){
 
 /* ---------- réglages : lieux et familles (administrateur) ---------- */
 function sk_vRegl(){
-  if(!SK.re) SK.re = JSON.parse(JSON.stringify({ lieux:sk_lieux(), familles:SK.cfg.familles || [] }));
+  if(!SK.re) SK.re = JSON.parse(JSON.stringify({ lieux:sk_lieux(), familles:SK.cfg.familles || [], achatsActifs:!!SK.cfg.achatsActifs }));
   const eq = OP.equipe || [], R = SK.re;
-  const choixEq = (li, champ)=>`<div style="display:flex;flex-wrap:wrap;gap:4px">${eq.map(e=>`<label style="font-size:12px;border:1px solid var(--line);border-radius:12px;padding:3px 8px"><input type="checkbox" ${(R.lieux[li][champ] || []).includes(e.id) ? 'checked' : ''} onchange="sk_reTog(${li},'${champ}','${esc(e.id)}',this.checked)"> ${esc(e.nom)}</label>`).join('') || '<span class="stat-label">Liste des employés pas encore reçue du logiciel.</span>'}</div><div class="stat-label">Personne de coché = tous ceux qui ont le droit Stock.</div>`;
+  const choixEq = (li, champ)=>`<div style="display:flex;flex-wrap:wrap;gap:4px">${eq.map(e=>`<label style="font-size:12px;border:1px solid var(--line);border-radius:12px;padding:3px 8px"><input type="checkbox" ${(R.lieux[li][champ] || []).includes(e.id) ? 'checked' : ''} onchange="sk_reTog(${li},'${champ}','${esc(e.id)}',this.checked)"> ${esc(e.nom)}</label>`).join('') || '<span class="stat-label">Liste des employés pas encore reçue du logiciel.</span>'}</div><div class="stat-label">Personne de coché = le gérant seul.</div>`;
   let h = '<div class="ticket"><div class="section-label">Lieux de stockage</div>';
   R.lieux.forEach((l, i)=>{ h += `<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px"><div style="display:flex;gap:6px"><input value="${esc(l.nom)}" onchange="SK.re.lieux[${i}].nom=this.value" style="flex:1"><button class="btn ghost small" onclick="if(confirm('Retirer ce lieu ?')){SK.re.lieux.splice(${i},1);sk_render()}">✕</button></div>
     <div class="field" style="margin-top:8px"><label>Comment le stock diminue</label><select onchange="SK.re.lieux[${i}].diminue=this.value">${Object.entries(SK_DIMINUE).map(([k, t])=>`<option value="${k}" ${l.diminue === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
     <div class="field"><label>Inventaire</label><select onchange="SK.re.lieux[${i}].frequence=this.value">${[['jour', 'Chaque jour'], ['semaine', 'Chaque semaine'], ['mois', 'Chaque mois']].map(([k, t])=>`<option value="${k}" ${l.frequence === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div class="field"><label>Qui fait les transferts depuis ce lieu</label>${choixEq(i, 'transfertPar')}</div><div class="field"><label>Qui fait l'inventaire</label>${choixEq(i, 'inventairePar')}</div></div>`; });
   h += `<button class="btn ghost small" onclick="SK.re.lieux.push({id:'l'+uid(),nom:'Nouveau lieu',diminue:'sorties',transfertPar:[],inventairePar:[],frequence:'semaine'});sk_render()">+ Lieu</button></div>`;
+  h += `<div class="ticket"><div class="section-label">Achats et rentabilité</div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" ${R.achatsActifs ? 'checked' : ''} onchange="SK.re.achatsActifs=this.checked"> Achats en service : la rentabilité compte les réceptions (Achats) et plus les achats notés dans Dépenses</label><div class="stat-label">À cocher le jour où l'on arrête de noter les achats dans Dépenses (pas de double comptage).</div></div>`;
   h += '<div class="ticket"><div class="section-label">Familles et sous-familles</div>' + R.familles.map((f, i)=>`<div style="display:grid;grid-template-columns:1fr 2fr 34px;gap:6px;margin-bottom:6px"><input value="${esc(f.nom)}" placeholder="Famille" onchange="SK.re.familles[${i}].nom=this.value"><input value="${esc((f.sous || []).join(', '))}" placeholder="Sous-familles, séparées par des virgules" onchange="SK.re.familles[${i}].sous=this.value.split(',').map(x=>x.trim()).filter(Boolean)"><button class="btn ghost small" onclick="SK.re.familles.splice(${i},1);sk_render()">✕</button></div>`).join('') +
     '<button class="btn ghost small" onclick="SK.re.familles.push({id:uid(),nom:\'\',sous:[]});sk_render()">+ Famille</button></div>';
   return h + '<div style="display:flex;gap:8px"><button class="btn" onclick="sk_reOk()">Enregistrer</button><button class="btn ghost" onclick="SK.re=null;sk_render()">Annuler les changements</button></div>';
@@ -230,5 +232,5 @@ function sk_vRegl(){
 function sk_reTog(i, champ, id, on){ const l = SK.re.lieux[i]; l[champ] = (l[champ] || []).filter(x=>x !== id); if(on) l[champ].push(id); }
 async function sk_reOk(){
   const lieux = SK.re.lieux.filter(l=>String(l.nom).trim()), familles = SK.re.familles.filter(f=>String(f.nom).trim());
-  try{ await db.collection('st_config').doc('reglages').set({ lieux, familles, maj:new Date().toISOString(), par:op_qui() }); SK.re = null; alert('Enregistré'); sk_render(); }catch(e){ alert('Échec : ' + (e.code || e.message)); }
+  try{ await db.collection('st_config').doc('reglages').set({ lieux, familles, achatsActifs:!!SK.re.achatsActifs, maj:new Date().toISOString(), par:op_qui() }); SK.re = null; alert('Enregistré'); sk_render(); }catch(e){ alert('Échec : ' + (e.code || e.message)); }
 }

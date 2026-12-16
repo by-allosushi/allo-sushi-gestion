@@ -8,15 +8,53 @@ const codeAleatoire = (n)=>{ const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s
 
 module.exports = {
   /* ---------------- Livreurs ---------------- */
-  livreurs(){ return this.s.liste('livreurs').filter(l=>l.actif !== false).sort((a, b)=>a.nom.localeCompare(b.nom, 'fr')); },
+  livreurs(){ return this.s.liste('livreurs').filter(l=>l.actif !== false).map(l=>{ const v = Object.assign({}, l); delete v.jeton; return v; }).sort((a, b)=>a.nom.localeCompare(b.nom, 'fr')); },
+  lienLivreur(moi, id){ this.exiger(moi, 'livraison'); const l = this.s.get('livreurs', id) || err('Livreur inconnu'); if(!l.jeton) err('Ce livreur est retiré'); this.syncLivreur(id); return { jeton:l.jeton, nom:l.nom, tel:l.tel }; },
   enregistrerLivreur(moi, x){
     this.exiger(moi, 'livraison');
     const id = x.id || idTemps('lv');
     const nom = txt(x.nom, 40); if(!nom) err('Nom obligatoire');
-    const v = Object.assign({}, this.s.get('livreurs', id) || {}, { id, nom, tel:telPropre(x.tel), actif:x.actif !== false, parCourse:Math.max(0, entier(x.parCourse)) });
+    const old = this.s.get('livreurs', id) || {};
+    const v = Object.assign({}, old, { id, nom, tel:telPropre(x.tel), actif:x.actif !== false, parCourse:Math.max(0, entier(x.parCourse != null ? x.parCourse : old.parCourse)) });
+    // lien personnel de l'application du livreur : un code secret ; « nouveau lien » rend l'ancien inutilisable
+    if(!v.jeton || x.nouveauLien || v.actif === false){
+      if(old.jeton) this.versSync('pos_livreurs', old.jeton, { revoque:true, courses:[], maj:nowISO() });
+      v.jeton = v.actif === false ? '' : codeAleatoire(24);
+    }
     this.s.set('livreurs', id, v);
     this.diffuser('livreurs', this.livreurs());
-    return v;
+    this.syncLivreur(id);
+    const r = Object.assign({}, v); delete r.jeton; return r;
+  },
+  /* Ce que voit le livreur sur son téléphone (pos_livreurs/{code secret}) : ses livraisons du jour */
+  syncLivreur(id){
+    const lv = this.s.get('livreurs', id); if(!lv || !lv.jeton || lv.actif === false) return;
+    const jour = this.jourCourant(), zones = this.cfg().zones || [];
+    const courses = this.s.liste('cmd').filter(c=>c.livreurId === id && c.type === 'livraison' && !c.formation && c.statut !== 'annulee' && c.jour === jour && c.sortie)
+      .sort((a, b)=>String(a.sortie.le).localeCompare(String(b.sortie.le)))
+      .map(c=>{ const cl = c.client || {}, z = zones.find(x=>x.id === c.zone);
+        return { id:c.id, num:c.num, nom:cl.nom || '', tel:cl.tel || '', adresse:cl.adresse || '', zone:z ? z.nom : '', note:c.note || '', allergie:c.allergie || '',
+          total:c.total || 0, dejaPaye:c.statut === 'payee' ? c.total : (c.paye || 0), payee:c.statut === 'payee', depart:c.sortie.le,
+          livre:c.livre ? { le:c.livre.le, encaisse:c.livre.encaisse, mode:c.livre.mode } : null,
+          articles:c.lignes.filter(l=>l.statut !== 'annule' && l.statut !== 'brouillon').map(l=>l.qte + ' ' + l.nom).join(', ').slice(0, 400) }; });
+    this.versSyncBrut('pos_livreurs', lv.jeton, { nom:lv.nom, jour, parCourse:lv.parCourse || 0, courses, resto:(this.cfg().resto || {}).nom || 'Allo Sushi', maj:nowISO() });
+  },
+  /* Message envoyé par l'application du livreur (pos_livreur_evt) : « livré » + montant encaissé ; la caisse valide le paiement à son retour */
+  evtLivreur(d){
+    const lv = this.s.liste('livreurs').find(l=>l.jeton && l.jeton === d.jeton);
+    if(!lv) return null;
+    const c = this.s.get('cmd', String(d.cmd || ''));
+    if(!c || c.livreurId !== lv.id) return null;
+    if(d.quoi === 'livre'){
+      c.livre = { le:nowISO(), encaisse:Math.max(0, entier(d.encaisse)), mode:['especes', 'baridimob', 'tpe'].includes(d.mode) ? d.mode : 'especes', note:txt(d.note, 200) };
+      this.trace(c, { nom:lv.nom }, 'Livrée (téléphone du livreur) · encaissé ' + money(c.livre.encaisse));
+    } else if(d.quoi === 'probleme'){
+      c.probleme = { le:nowISO(), note:txt(d.note, 200) };
+      this.trace(c, { nom:lv.nom }, '⚠ Problème signalé par le livreur : ' + c.probleme.note);
+      this.diffuser('alerte', { texte:'🛵 ' + lv.nom + ' · n°' + c.num + ' : ' + c.probleme.note });
+    } else return null;
+    this.sauver(c);
+    return c;
   },
   /* Départ du livreur : il prend la commande ; il encaissera le client (paiement noté à son retour ou tout de suite) */
   departLivraison(moi, x){
@@ -29,7 +67,8 @@ module.exports = {
     for(const l of c.lignes) if(l.statut === 'envoye') for(const p of l.parts){ if(p.statut !== 'servi'){ p.statut = 'servi'; p.serviLe = le; if(!p.pretLe) p.pretLe = le; } }
     c.sortie = { le, par:moi.nom, envoi:c.envois }; c.appel = null;
     this.trace(c, moi, 'Départ avec ' + lv.nom);
-    return this.sauver(c);
+    this.sauver(c);
+    return c;
   },
 
   /* ---------------- Refaire une commande connue ---------------- */
