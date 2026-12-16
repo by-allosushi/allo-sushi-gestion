@@ -1,7 +1,7 @@
 {
   "name": "allo-sushi-caisse",
   "productName": "Allo Sushi Gestion",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "description": "Caisse Allo Sushi (programme Windows)",
   "author": "Allo Sushi",
   "main": "main.js",
