@@ -257,11 +257,11 @@ document.addEventListener('keydown', (e)=>{
 const VUES = {};   // nom -> { ic, t, montre(), rendre() }
 function vuesNav(){
   const ordre = {
-    admin:['tableau', 'salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'clients', 'cloture', 'stock', 'rh', 'finances', 'gestion', 'gestionWeb'],
-    responsable:['salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'tableau', 'clients', 'cloture', 'stock', 'rh', 'finances', 'gestionWeb'],
-    caissier:['salle', 'comptoir', 'passe', 'bons', 'resas', 'clients', 'cloture', 'stock', 'rh', 'finances', 'gestionWeb'],
-    serveur:['salle', 'passe', 'bons', 'resas', 'stock', 'rh', 'finances', 'gestionWeb'],
-    cuisine:['cuisine', 'stock', 'rh', 'finances', 'gestionWeb']
+    admin:['tableau', 'salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'clients', 'cloture', 'stock', 'qualite', 'rh', 'finances', 'gestion', 'gestionWeb'],
+    responsable:['salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'tableau', 'clients', 'cloture', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
+    caissier:['salle', 'comptoir', 'passe', 'bons', 'resas', 'clients', 'cloture', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
+    serveur:['salle', 'passe', 'bons', 'resas', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
+    cuisine:['cuisine', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb']
   }[S.moi.role] || ['salle'];
   return ordre.filter(v=>VUES[v] && (!VUES[v].montre || VUES[v].montre()));
 }
@@ -364,7 +364,7 @@ Object.assign(A, {
   async deconnexion(){ try{ await api('deconnexion'); }catch(e){} fermerTout(); deconnecte(); },
   ouvrirTV(){ window.open('tv', '_blank'); },
   lierPerso(){ fermerTout(); S.vue = 'gestionWeb'; S.ui = { gLier:'perso' }; rendre(); },
-  ouvrirGestion(){ fermerTout(); S.vue = ['stock', 'rh', 'finances'].find(r=>VUES[r].montre()) || 'gestionWeb'; S.ui = {}; rendre(); },
+  ouvrirGestion(){ fermerTout(); S.vue = ['stock', 'qualite', 'rh', 'finances'].find(r=>VUES[r].montre()) || 'gestionWeb'; S.ui = {}; rendre(); },
   changerCaisse(){ location.href = 'http://localhost/?changer=1'; },   // application Android : retour à la recherche de la caisse
   /* Cette tablette devient la tablette d'une table : les clients commandent eux-mêmes (33) */
   tabletteClient(){
