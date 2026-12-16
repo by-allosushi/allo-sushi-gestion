@@ -137,6 +137,48 @@ service cloud.firestore {
       allow read: if active() && (isAdmin() || hasPerm('fiches'));
       allow write: if isAdmin();
     }
+    // Stock par lieu et achats (droits « stocks » et « achats »)
+    function stk() { return active() && (isAdmin() || hasPerm('stocks') || hasPerm('achats')); }
+    function ach() { return active() && (isAdmin() || hasPerm('achats')); }
+    match /st_config/{docId} {
+      allow read: if stk();
+      allow write: if isAdmin();
+    }
+    match /st_articles/{docId} {
+      allow read: if stk() || (active() && hasPerm('fiches'));
+      allow write: if ach();
+    }
+    match /st_stock/{docId} {
+      allow read, write: if stk();
+    }
+    match /st_mouvements/{docId} {
+      allow read, create: if stk();
+      allow update, delete: if isAdmin();
+    }
+    match /st_inventaires/{docId} {
+      allow read, create: if stk();
+      allow update, delete: if isAdmin();
+    }
+    match /st_ventes/{docId} {
+      allow read, create: if stk();
+      allow update, delete: if isAdmin();
+    }
+    match /st_fournisseurs/{docId} {
+      allow read, create, update: if ach();
+      allow delete: if isAdmin();
+    }
+    match /st_bc/{docId} {
+      allow read, create, update: if ach();
+      allow delete: if isAdmin();
+    }
+    match /st_receptions/{docId} {
+      allow read, create: if ach();
+      allow update, delete: if isAdmin();
+    }
+    match /st_paiements/{docId} {
+      allow read, create: if ach();
+      allow update, delete: if isAdmin();
+    }
     // Équipe (liste unique des employés, envoyée par le logiciel du PC) : lue par tous les comptes activés
     match /pos_staff/{docId} {
       allow read: if isSync() || active();

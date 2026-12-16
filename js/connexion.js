@@ -16,6 +16,8 @@ const MODULE_DEFS = [
   { key:'planning', label:'Planning', ic:'🗓️', desc:'Horaires de la semaine' },
   { key:'dossiers', label:'Dossiers du personnel', ic:'🗂️', desc:'Contrats, pièces, infos administratives' },
   { key:'rentab', label:'Rentabilité', ic:'📊', desc:'Résultat du mois, comparaison' },
+  { key:'stocks', label:'Stock par lieu', ic:'📦', desc:'Articles, stock par lieu, transferts, inventaires' },
+  { key:'achats', label:'Achats', ic:'🛒', desc:'Fournisseurs, bons de commande, réceptions, paiements' },
   { key:'paie',     label:'Ma fiche de paie', ic:'💵', desc:'Ma paie de la semaine' },
 ];
 let session = null; // { username, isAdmin, permissions:{caisse,pointage} }
@@ -195,7 +197,7 @@ function applySession(userDoc){
 /* Logiciel installable, compte de l'APPAREIL (relié une seule fois) : la session prend le nom et les droits de l'employé
    connecté par PIN dans le logiciel (fiche employé › Gestion), limités aux droits du compte de l'appareil.
    username reste celui du compte de l'appareil (les règles Firebase vérifient ce compte), displayName = l'employé. */
-const GE_DROITS = ['sopstock', 'depenses', 'pointage', 'paie', 'restopro', 'planning', 'haccp', 'fiches'];
+const GE_DROITS = ['sopstock', 'depenses', 'pointage', 'paie', 'restopro', 'achats', 'stocks', 'planning', 'haccp', 'fiches'];
 function ge_sessionEmploye(dev){
   let e = null; try{ e = parent.gestionEmploye(new URLSearchParams(location.search).get('e')); }catch(x){}
   const g = (e && e.gest) || {}, perm = {};
@@ -422,7 +424,7 @@ async function au_appareilCompte(btn){
   try{
     if(btn){ btn.disabled = true; btn.textContent = '⏳ Création…'; }
     await appUsersCol.doc(userId).set({ username:'Appareil ' + nom, isAdmin:false, appareil:true,
-      permissions:{ sopstock:true, depenses:true, pointage:true, paie:true, restopro:true, fiches:true, haccp:true, planning:true }, creeLe:au_nowISO(), creePar:currentUser }, { merge:true });
+      permissions:{ sopstock:true, depenses:true, pointage:true, paie:true, restopro:true, fiches:true, haccp:true, planning:true, stocks:true, achats:true }, creeLe:au_nowISO(), creePar:currentUser }, { merge:true });
     const abc = 'abcdefghjkmnpqrstuvwxyz23456789', r = new Uint32Array(14); crypto.getRandomValues(r);
     let pwd = ''; r.forEach(x=>{ pwd += abc[x % abc.length]; });
     await au_createAccess(userId, pwd);
@@ -561,7 +563,7 @@ const SUP_NOMS = { caisse_sessions:'Caisse (journée)', depenses_mouvements:'Dé
    L'ancienne valeur est lue dans la copie de l'appareil (marche hors ligne). Lecture : administrateur. */
 const MOD_COLS = { depenses_mouvements:'Dépenses', pointage_entries:'Pointage', pointage_events:'Pointage (pointeuse)', pointage_salaires:'Salaires', paie_fiches:'Fiches de paie',
   ft_fiches:'Fiches techniques', ft_config:'Prix des ingrédients', hc_config:'HACCP (réglages)', hc_releves:'HACCP (températures)', hc_dlc:'HACCP (DLC)', rh_dossiers:'Dossiers du personnel', pl_semaines:'Planning',
-  st_articles:'Articles', st_fournisseurs:'Fournisseurs', st_bc:'Bons de commande', st_mouvements:'Stock', app_users:'Comptes' };
+  st_articles:'Articles', st_fournisseurs:'Fournisseurs', st_bc:'Bons de commande', st_mouvements:'Stock', st_receptions:'Réceptions', st_paiements:'Paiements fournisseurs', st_config:'Lieux et familles', app_users:'Comptes' };
 (function mod_patch(){
   try{
     const P = Object.getPrototypeOf(db.collection('_x').doc('_x')); if(P.__modPatch) return; P.__modPatch = true;
@@ -622,7 +624,7 @@ async function au_purgeLegacy(){
 }
 
 /* ---- Sauvegarde complète (fichier JSON téléchargé sur l'appareil) ---- */
-const BK_COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'pointage_salaires', 'restopro_jours', 'restopro_meta', 'pos_jours', 'pos_commandes', 'pos_carte', 'pos_meta', 'sop_acces', 'suppressions', 'suppressions_dernier', 'pos_staff', 'ft_fiches', 'ft_config', 'hc_config', 'hc_releves', 'hc_dlc', 'hc_entretien', 'pl_semaines', 'pl_config', 'rh_dossiers', 'modifs'];
+const BK_COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'pointage_salaires', 'restopro_jours', 'restopro_meta', 'pos_jours', 'pos_commandes', 'pos_carte', 'pos_meta', 'sop_acces', 'suppressions', 'suppressions_dernier', 'pos_staff', 'ft_fiches', 'ft_config', 'hc_config', 'hc_releves', 'hc_dlc', 'hc_entretien', 'pl_semaines', 'pl_config', 'rh_dossiers', 'modifs', 'st_config', 'st_articles', 'st_stock', 'st_mouvements', 'st_inventaires', 'st_ventes', 'st_fournisseurs', 'st_bc', 'st_receptions', 'st_paiements'];
 async function bk_download(btn){
   const label = btn ? btn.textContent : '';
   const out = { type:'sauvegarde-allo-sushi', creeLe:au_nowISO(), projet:firebaseConfig.projectId, collections:{} };
@@ -780,6 +782,8 @@ function showModule(name){
   if(name==='planning'){ if(typeof pl_start==='function') pl_start(); }
   if(name==='dossiers'){ if(typeof rh_start==='function') rh_start(); }
   if(name==='rentab'){ if(typeof rb_start==='function') rb_start(); }
+  if(name==='stocks'){ if(typeof sk_start==='function') sk_start(); }
+  if(name==='achats'){ if(typeof ac_start==='function') ac_start(); }
   if(name==='caissemaison'){ if(typeof cm_start==='function') cm_start(); }
   if(name==='dettes'){ if(typeof dt_start==='function') dt_start(); if(typeof dt_render==='function') dt_render(); }
   if(name==='paie'){ if(pa_live()){ if(typeof pt_start==='function') pt_start(); } else pa_fetch(); if(typeof pa_render==='function') pa_render(); }

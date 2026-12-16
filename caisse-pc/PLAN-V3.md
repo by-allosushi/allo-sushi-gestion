@@ -16,8 +16,8 @@ Légende : ☐ à faire · ◐ en cours · ☑ fait
 - ☑ 11. Style Stock / RH / Finances aligné sur le logiciel (integre.css)
 
 ## A. Modules (dans le logiciel, données locales du PC + envoi Firebase pour le web)
-- ☐ 1. Fournisseurs, bons de commande, réception (comptant / à terme, factures, dettes fournisseurs)
-- ☐ 2. Stock complet : articles, 3 lieux (cuisine, réserve, magasin), seuils + alertes, emballages, mouvements, inventaire ; épuisé auto
+- ☑ 1. Fournisseurs, bons de commande (WhatsApp), réceptions (factures, comptant / à terme), paiements et dettes fournisseurs : js/achats.js (st_fournisseurs, st_bc, st_receptions, st_paiements)
+- ◐ 2. Stock complet : js/stocks.js — articles (famille, sous-famille, unité d achat), lieux paramétrables (diminution, qui transfère, qui inventorie, fréquence), seuils + alertes, transferts, sorties, pertes, inventaire, sortie des ventes × fiches. Reste : épuisé auto dans la caisse
 - ☑ 3. Fiches techniques + food cost (coût du plat, marge, sortie de stock à la vente)
 - ☑ 4. Rentabilité du mois + analyses (CA − achats − salaires − charges)
 - ☑ 5. Planning du personnel (semaine)
