@@ -27,7 +27,7 @@ const CFG_DEFAUT = ()=>({
 });
 
 // Droits de l'app de gestion donnés dans la fiche employé (Stock, Dépenses, Pointage, Fiche de paie, Tableau à distance) + code pointeuse
-const GEST_DROITS = ['sopstock', 'depenses', 'pointage', 'paie', 'restopro', 'haccp', 'fiches'];
+const GEST_DROITS = ['sopstock', 'depenses', 'pointage', 'paie', 'restopro', 'planning', 'haccp', 'fiches'];
 function gestPropre(g){
   const o = {}; for(const k of GEST_DROITS) o[k] = !!(g && g[k]);
   const ec = g && g.empCode != null ? String(g.empCode).replace(/\D/g, '').slice(0, 6) : '';
@@ -126,7 +126,7 @@ class Metier {
     return d;
   }
   moiPublic(st){
-    return { id:st.id, nom:st.nom, role:st.role, droits:this.droitsDe(st), gest:st.role === 'admin' ? Object.assign(gestPropre({ sopstock:1, depenses:1, pointage:1, paie:1, restopro:1, haccp:1, fiches:1 }), { empCode:(st.gest || {}).empCode || '' }) : (st.gest || {}), langue:st.langue || 'fr', poste:st.poste || '', formation:!!st.formation,
+    return { id:st.id, nom:st.nom, role:st.role, droits:this.droitsDe(st), gest:st.role === 'admin' ? Object.assign(gestPropre({ sopstock:1, depenses:1, pointage:1, paie:1, restopro:1, planning:1, haccp:1, fiches:1 }), { empCode:(st.gest || {}).empCode || '' }) : (st.gest || {}), langue:st.langue || 'fr', poste:st.poste || '', formation:!!st.formation,
       changerPin:!!st.pinProvisoire, remiseMax:st.remiseMax != null ? st.remiseMax : this.cfg().remiseMax };
   }
   verifierPin(staffId, pin){

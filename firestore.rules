@@ -94,6 +94,24 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isSync();
     }
+    // Suivi des modifications : chacun note ses propres modifications ; seul l'administrateur lit ; rien ne s'efface
+    match /modifs/{docId} {
+      allow create: if active() && request.resource.data.par == myUserId() && request.resource.data.le == request.time;
+      allow read: if isAdmin();
+    }
+    // Planning : tout le monde le lit ; le gérant ou le droit « planning » le modifie
+    match /pl_semaines/{docId} {
+      allow read: if active();
+      allow write: if active() && (isAdmin() || hasPerm('planning'));
+    }
+    match /pl_config/{docId} {
+      allow read: if active();
+      allow write: if isAdmin();
+    }
+    // Dossiers du personnel (données personnelles) : gérant seul
+    match /rh_dossiers/{docId} {
+      allow read, write: if isAdmin();
+    }
     // HACCP : températures, DLC, entretien
     match /hc_config/{docId} {
       allow read: if active() && (isAdmin() || hasPerm('haccp'));

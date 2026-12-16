@@ -13,6 +13,8 @@ const MODULE_DEFS = [
   { key:'caissemaison', label:'Tableau à distance', ic:'📡', desc:'Chiffres du resto en direct + rapports Z' },
   { key:'fiches', label:'Fiches techniques', ic:'📋', desc:'Coût des plats et food cost' },
   { key:'haccp', label:'HACCP', ic:'🧼', desc:'Températures, DLC, entretien' },
+  { key:'planning', label:'Planning', ic:'🗓️', desc:'Horaires de la semaine' },
+  { key:'dossiers', label:'Dossiers du personnel', ic:'🗂️', desc:'Contrats, pièces, infos administratives' },
   { key:'paie',     label:'Ma fiche de paie', ic:'💵', desc:'Ma paie de la semaine' },
 ];
 let session = null; // { username, isAdmin, permissions:{caisse,pointage} }
@@ -25,6 +27,8 @@ function hasAccess(moduleKey){
     if(session.isAdmin) return session.empCode !== null && session.empCode !== undefined && session.empCode !== '';
     return !!(session.permissions && session.permissions.paie);
   }
+  if(moduleKey === 'dossiers') return !!session.isAdmin;   // données personnelles : gérant seul
+  if(moduleKey === 'planning') return true;   // tout le monde voit le planning ; le droit « planning » permet de le modifier
   if(session.isAdmin) return true;
   if(moduleKey === 'caissemaison') return !!(session.permissions && session.permissions.restopro);   // même droit que CA Resto Pro
   if(moduleKey === 'caisse' && session.permissions && session.permissions.caisseLim) return true;   // accès limité « saisie du soir »
@@ -190,7 +194,7 @@ function applySession(userDoc){
 /* Logiciel installable, compte de l'APPAREIL (relié une seule fois) : la session prend le nom et les droits de l'employé
    connecté par PIN dans le logiciel (fiche employé › Gestion), limités aux droits du compte de l'appareil.
    username reste celui du compte de l'appareil (les règles Firebase vérifient ce compte), displayName = l'employé. */
-const GE_DROITS = ['sopstock', 'depenses', 'pointage', 'paie', 'restopro', 'haccp', 'fiches'];
+const GE_DROITS = ['sopstock', 'depenses', 'pointage', 'paie', 'restopro', 'planning', 'haccp', 'fiches'];
 function ge_sessionEmploye(dev){
   let e = null; try{ e = parent.gestionEmploye(new URLSearchParams(location.search).get('e')); }catch(x){}
   const g = (e && e.gest) || {}, perm = {};
@@ -417,7 +421,7 @@ async function au_appareilCompte(btn){
   try{
     if(btn){ btn.disabled = true; btn.textContent = '⏳ Création…'; }
     await appUsersCol.doc(userId).set({ username:'Appareil ' + nom, isAdmin:false, appareil:true,
-      permissions:{ sopstock:true, depenses:true, pointage:true, paie:true, restopro:true, fiches:true, haccp:true }, creeLe:au_nowISO(), creePar:currentUser }, { merge:true });
+      permissions:{ sopstock:true, depenses:true, pointage:true, paie:true, restopro:true, fiches:true, haccp:true, planning:true }, creeLe:au_nowISO(), creePar:currentUser }, { merge:true });
     const abc = 'abcdefghjkmnpqrstuvwxyz23456789', r = new Uint32Array(14); crypto.getRandomValues(r);
     let pwd = ''; r.forEach(x=>{ pwd += abc[x % abc.length]; });
     await au_createAccess(userId, pwd);
@@ -542,6 +546,7 @@ function au_renderAdminBox(listEl){
   h += `<div style="display:flex;gap:8px;flex-wrap:wrap;">
     <button class="btn ghost small b-neutral" onclick="bk_download(this)">💾 Télécharger une sauvegarde</button>
     <button class="btn ghost small b-neutral" onclick="sup_voir(this)">🗑️ Historique des suppressions</button>
+    <button class="btn ghost small b-neutral" onclick="mod_voir()">✏️ Historique des modifications</button>
     <button class="btn ghost small b-neutral" onclick="au_caisseCompte(this)">🍣 Compte de la caisse maison (PC)</button>
     <button class="btn ghost small b-neutral" onclick="au_appareilCompte(this)">📱 Créer un compte d'appareil</button>
     ${legacy.length ? `<button class="btn ghost small b-neutral" onclick="au_purgeLegacy()">🧹 Effacer les anciens mots de passe (${legacy.length})</button>` : ''}
@@ -550,6 +555,45 @@ function au_renderAdminBox(listEl){
 }
 /* Historique des suppressions faites par les employés (administrateur) : 100 dernières */
 const SUP_NOMS = { caisse_sessions:'Caisse (journée)', depenses_mouvements:'Dépenses (mouvement)', pointage_entries:'Pointage (heures, avance, prêt)', pointage_clotures:'Pointage (clôture)', pointage_events:'Pointage (pointeuse)' };
+/* ===== Suivi des modifications : qui a changé quoi, quand (documents déjà existants des rubriques sensibles) =====
+   Chaque modification d'un document existant écrit aussi modifs/{id} = { col, doc, champs, avant, apres, par, qui, le }.
+   L'ancienne valeur est lue dans la copie de l'appareil (marche hors ligne). Lecture : administrateur. */
+const MOD_COLS = { depenses_mouvements:'Dépenses', pointage_entries:'Pointage', pointage_events:'Pointage (pointeuse)', pointage_salaires:'Salaires', paie_fiches:'Fiches de paie',
+  ft_fiches:'Fiches techniques', ft_config:'Prix des ingrédients', hc_config:'HACCP (réglages)', hc_releves:'HACCP (températures)', hc_dlc:'HACCP (DLC)', rh_dossiers:'Dossiers du personnel', pl_semaines:'Planning',
+  st_articles:'Articles', st_fournisseurs:'Fournisseurs', st_bc:'Bons de commande', st_mouvements:'Stock', app_users:'Comptes' };
+(function mod_patch(){
+  try{
+    const P = Object.getPrototypeOf(db.collection('_x').doc('_x')); if(P.__modPatch) return; P.__modPatch = true;
+    const coupe = (o)=>{ if(!o || typeof o !== 'object') return o; const r = {}; for(const [k, v] of Object.entries(o)){ if(v && typeof v === 'object' && v.constructor && /FieldValue|Sentinel/.test(v.constructor.name || '')) continue; const t = JSON.stringify(v); r[k] = t && t.length > 300 ? t.slice(0, 300) + '…' : v; } return r; };
+    const trace = (ref, data)=>{
+      const col = ref.parent && ref.parent.id; if(!MOD_COLS[col] || !session || !data || typeof data !== 'object') return;
+      ref.get({ source:'cache' }).then(s=>{
+        if(!s.exists) return;   // création : pas une modification
+        const av = s.data() || {}, champs = Object.keys(data).filter(k=>JSON.stringify(av[k]) !== JSON.stringify(data[k]));
+        if(!champs.length) return;
+        const avant = {}, apres = {}; champs.forEach(k=>{ avant[k] = av[k] === undefined ? null : av[k]; apres[k] = data[k]; });
+        return db.collection('modifs').add({ col, doc:ref.id, champs, avant:coupe(avant), apres:coupe(apres), par:session.username || '', qui:currentUser || session.displayName || '', le:firebase.firestore.FieldValue.serverTimestamp() });
+      }).catch(()=>{});
+    };
+    const set0 = P.set, upd0 = P.update;
+    P.set = function(data, opts){ try{ trace(this, data); }catch(e){} return set0.apply(this, arguments); };
+    P.update = function(data){ try{ if(data && typeof data === 'object') trace(this, data); }catch(e){} return upd0.apply(this, arguments); };
+  }catch(e){ console.warn('Suivi des modifications indisponible', e); }
+})();
+async function mod_voir(){
+  const el = document.getElementById('sup-liste'); if(!el) return;
+  el.innerHTML = '<div style="font-size:13px;margin-top:8px;">Chargement…</div>';
+  try{
+    const sn = await db.collection('modifs').orderBy('le', 'desc').limit(150).get();
+    if(sn.empty){ el.innerHTML = '<div style="font-size:13px;margin-top:8px;">Aucune modification enregistrée.</div>'; return; }
+    const v = (x)=>x === null || x === undefined ? '—' : esc(typeof x === 'object' ? JSON.stringify(x).slice(0, 120) : String(x));
+    let h = '<div style="margin-top:10px;font-size:13px;">';
+    sn.forEach(d=>{ const j = d.data() || {}, t = j.le && j.le.toDate ? j.le.toDate() : null;
+      h += `<div style="border-top:1px solid rgba(128,128,128,.25);padding:6px 0;"><b>${t ? esc(t.toLocaleString('fr-FR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' })) : '—'}</b> · ${esc(j.qui || j.par || '?')} · ${esc(MOD_COLS[j.col] || j.col || '')}<br>` +
+        (j.champs || []).map(k=>`<span style="opacity:.8">${esc(k)} : ${v((j.avant || {})[k])} → <b>${v((j.apres || {})[k])}</b></span>`).join('<br>') + '</div>'; });
+    el.innerHTML = h + '</div>';
+  }catch(e){ el.innerHTML = '<div style="font-size:13px;margin-top:8px;color:var(--rust);">Lecture impossible : ' + esc(e.message || String(e)) + '</div>'; }
+}
 async function sup_voir(btn){
   const el = document.getElementById('sup-liste'); if(!el) return;
   if(el.innerHTML){ el.innerHTML = ''; return; }
@@ -577,7 +621,7 @@ async function au_purgeLegacy(){
 }
 
 /* ---- Sauvegarde complète (fichier JSON téléchargé sur l'appareil) ---- */
-const BK_COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'pointage_salaires', 'restopro_jours', 'restopro_meta', 'pos_jours', 'pos_commandes', 'pos_carte', 'pos_meta', 'sop_acces', 'suppressions', 'suppressions_dernier', 'pos_staff', 'ft_fiches', 'ft_config', 'hc_config', 'hc_releves', 'hc_dlc', 'hc_entretien'];
+const BK_COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'pointage_salaires', 'restopro_jours', 'restopro_meta', 'pos_jours', 'pos_commandes', 'pos_carte', 'pos_meta', 'sop_acces', 'suppressions', 'suppressions_dernier', 'pos_staff', 'ft_fiches', 'ft_config', 'hc_config', 'hc_releves', 'hc_dlc', 'hc_entretien', 'pl_semaines', 'pl_config', 'rh_dossiers', 'modifs'];
 async function bk_download(btn){
   const label = btn ? btn.textContent : '';
   const out = { type:'sauvegarde-allo-sushi', creeLe:au_nowISO(), projet:firebaseConfig.projectId, collections:{} };
@@ -732,6 +776,8 @@ function showModule(name){
   if(name==='restopro'){ if(typeof rp_start==='function') rp_start(); }
   if(name==='fiches'){ if(typeof ft_start==='function') ft_start(); }
   if(name==='haccp'){ if(typeof hc_start==='function') hc_start(); }
+  if(name==='planning'){ if(typeof pl_start==='function') pl_start(); }
+  if(name==='dossiers'){ if(typeof rh_start==='function') rh_start(); }
   if(name==='caissemaison'){ if(typeof cm_start==='function') cm_start(); }
   if(name==='dettes'){ if(typeof dt_start==='function') dt_start(); if(typeof dt_render==='function') dt_render(); }
   if(name==='paie'){ if(pa_live()){ if(typeof pt_start==='function') pt_start(); } else pa_fetch(); if(typeof pa_render==='function') pa_render(); }

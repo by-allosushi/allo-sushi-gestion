@@ -214,7 +214,7 @@ G.personnel = ()=>{
   return '<div class="bloc"><div class="lig"><p class="titre" style="margin:0">' + T('Personnel') + '</p><button class="btn r sm" data-a="gStaff">+ ' + T('Employé') + '</button></div><table><tr><th>' + T('Nom') + '</th><th>' + T('Rôle') + '</th><th class="masque-tel">' + T('Langue') + '</th><th class="masque-tel">' + T('Dernière connexion') + '</th><th></th></tr>' +
     ui.staffL.sort((a, b)=>(b.actif - a.actif) || a.nom.localeCompare(b.nom)).map(s=>'<tr style="' + (s.actif ? '' : 'opacity:.5') + '"><td><b>' + esc(s.nom) + '</b>' + (s.formation ? ' <span class="tag vi">🎓</span>' : '') + (s.pinProvisoire ? ' <span class="tag o">' + T('code provisoire') + '</span>' : '') + '</td><td>' + roleNom(s.role) + (s.poste ? ' · ' + esc(nomPoste(s.poste)) : '') + '</td><td class="masque-tel">' + esc((S.ref.LANGUES || {})[s.langue] || s.langue) + '</td><td class="masque-tel mut">' + (s.vuLe ? jourFr(s.vuLe.slice(0, 10)) + ' ' + hhmm(s.vuLe) : '—') + '</td><td class="d"><button class="btn c sm" data-a="gStaff" data-v="' + s.id + '">✎</button></td></tr>').join('') + '</table></div>';
 };
-const GEST_DROITS_UI = [['sopstock', '📦 SOP Stock'], ['depenses', '🧾 Dépenses'], ['pointage', '⏱️ Pointage et paie'], ['paie', '💵 Ma fiche de paie'], ['restopro', '📡 Tableau à distance'], ['haccp', '🧼 HACCP'], ['fiches', '📋 Fiches techniques']];
+const GEST_DROITS_UI = [['sopstock', '📦 SOP Stock'], ['depenses', '🧾 Dépenses'], ['pointage', '⏱️ Pointage et paie'], ['paie', '💵 Ma fiche de paie'], ['restopro', '📡 Tableau à distance'], ['planning', '🗓️ Modifier le planning'], ['haccp', '🧼 HACCP'], ['fiches', '📋 Fiches techniques']];
 A.gStaff = (id)=>{
   const s0 = id ? JSON.parse(JSON.stringify(S.ui.staffL.find(x=>x.id === id))) : { nom:'', role:'serveur', langue:'fr', actif:true, droits:{} };
   const ui = { s:s0 };
@@ -439,7 +439,7 @@ G.systeme = ()=>{
    mêmes données Firebase que les téléphones. */
 const RUBRIQUES_G = {
   stock:{ ic:'📦', t:'Stock', onglets:[['sopstock', '📦', 'SOP Stock'], ['fiches', '📋', 'Fiches techniques']] },
-  rh:{ ic:'👥', t:'RH', onglets:[['pointage', '⏱️', 'Pointage et paie'], ['paie', '💵', 'Ma fiche de paie'], ['users', '🔐', 'Comptes de gestion']] },
+  rh:{ ic:'👥', t:'RH', onglets:[['planning', '🗓️', 'Planning'], ['pointage', '⏱️', 'Pointage et paie'], ['paie', '💵', 'Ma fiche de paie'], ['dossiers', '🗂️', 'Dossiers du personnel'], ['users', '🔐', 'Comptes de gestion']] },
   qualite:{ ic:'🧼', t:'HACCP', onglets:[['haccp', '🧼', 'HACCP']] },
   finances:{ ic:'💰', t:'Finances', onglets:[['depenses', '🧾', 'Dépenses'], ['caissemaison', '📡', 'Tableau à distance'], ['dettes', '📒', 'Carnet privé']] }
 };
@@ -458,7 +458,8 @@ function gPerm(){
 }
 function gOngletPermis(k){
   const g = gPerm(); if(!g) return false;
-  if(k === 'users') return !!g.isAdmin;
+  if(k === 'users' || k === 'dossiers') return !!g.isAdmin;
+  if(k === 'planning') return true;   // tout le monde voit le planning
   if(k === 'dettes') return !!g.dettes; if(k === 'caissemaison') k = 'restopro';
   return !!g.isAdmin || !!(g.permissions || {})[k];
 }
