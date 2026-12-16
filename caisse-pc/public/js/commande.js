@@ -66,7 +66,7 @@ function catalogue(c){
   const plats = liste.map(a=>{
     const p = prixAffiche(a), conf = conflitAllergie(a, c.allergie);
     const ep = a.epuise || (S.cfg.pauses || {})[posteArt(a)];
-    return '<div class="plat ' + (ep ? 'ep' : '') + '" data-ep="' + attr(a.epuise ? T('ÉPUISÉ') : T('POSTE SATURÉ')) + '" data-a="art" data-v="' + a.id + '"><div class="ph ' + grad(a) + '">' + photoArt(a) + '</div>' +
+    return '<div class="plat ' + (ep ? 'ep' : '') + '" data-ep="' + attr(a.epuise ? T('ÉPUISÉ') : T('POSTE SATURÉ')) + '" data-a="art" data-v="' + a.id + '"><div class="ph ' + (a.photo ? 'aph' : grad(a)) + '">' + photoArt(a) + '</div>' +
       ((S.top || []).includes(a.id) || a.favori ? '<span class="fav">⭐</span>' : '') +
       (pj && pj.art === a.id ? '<span class="hh" style="background:var(--violet)">' + T('Plat du jour') + '</span>' : p.promo ? '<span class="hh">' + esc(p.promo) + '</span>' : '') +
       (qteDans[a.id] ? '<span class="qt">' + qteDans[a.id] + '</span>' : '') +
