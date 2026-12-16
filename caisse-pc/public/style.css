@@ -219,8 +219,8 @@ body.avecbandeau .app{height:calc(100vh - 27px)}
 /* commande */
 .plat{cursor:pointer}
 .plat .ph img{display:block;width:100%;height:100%;object-fit:cover}
-/* plat avec photo : même cadre que la carte des clients (4/3, photo entière en largeur) */
-.plat .ph.aph{height:auto!important;aspect-ratio:4/3;display:block;background:linear-gradient(135deg,#334155,#1e293b)}
+/* plat avec photo : même cadre que la carte des clients (photo en hauteur 9/16, comme les photos du resto) */
+.plat .ph.aph{height:auto!important;aspect-ratio:9/16;display:block;background:linear-gradient(135deg,#334155,#1e293b)}
 .plat .al{position:absolute;bottom:52px;left:6px;background:#B91C1C;color:#fff;border-radius:10px;font-size:10.5px;font-weight:800;padding:1px 6px}
 .plats{grid-auto-rows:max-content;overflow:auto;align-content:start;flex:1;min-height:0;padding-bottom:6px}
 .ticket .lignes{overflow:auto}
