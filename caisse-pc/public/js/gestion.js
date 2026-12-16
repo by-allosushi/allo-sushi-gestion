@@ -19,8 +19,8 @@ VUES.gestion = {
 };
 A.gOnglet = (v)=>{ S.ui = { onglet:v }; rendre(); };
 const G = {};
-const champ = (id, lbl, val, opts)=>{ opts = opts || {}; return '<div><label class="l">' + lbl + '</label>' + (opts.select ? '<select id="' + id + '">' + opts.select.map(([v, t])=>'<option value="' + attr(v) + '" ' + (String(v) === String(val) ? 'selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'
-  : '<input id="' + id + '" value="' + attr(val == null ? '' : val) + '"' + (opts.type ? ' type="' + opts.type + '"' : '') + (opts.ph ? ' placeholder="' + attr(opts.ph) + '"' : '') + (opts.dir ? ' dir="' + opts.dir + '"' : '') + '>') + '</div>'; };
+const champ = (id, lbl, val, opts)=>{ opts = opts || {}; return '<div><label class="l">' + lbl + '</label>' + (opts.select ? '<select id="' + id + '"' + (opts.c ? ' data-c="' + opts.c + '"' : '') + '>' + opts.select.map(([v, t])=>'<option value="' + attr(v) + '" ' + (String(v) === String(val) ? 'selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'
+  : '<input id="' + id + '" value="' + attr(val == null ? '' : val) + '"' + (opts.type ? ' type="' + opts.type + '"' : '') + (opts.ph ? ' placeholder="' + attr(opts.ph) + '"' : '') + (opts.dir ? ' dir="' + opts.dir + '"' : '') + (opts.i ? ' data-i="' + opts.i + '"' : '') + '>') + '</div>'; };
 const v = (id)=>{ const e = document.getElementById(id); return e ? (e.type === 'checkbox' ? e.checked : e.value) : undefined; };
 const chk = (id, lbl, val)=>'<label class="ligne-chk"><input type="checkbox" id="' + id + '" ' + (val ? 'checked' : '') + '><span>' + lbl + '</span></label>';
 async function sauverCfg(corps, msg){ const r = await act('gestion/cfg', corps, msg || T('Enregistré')); if(r && r.resto) S.cfg = r; rendre(); return r; }
@@ -143,10 +143,14 @@ G.salle = ()=>{
   const p = ui.plan, sel = ui.selT;
   const cases = p.tables.map((t, i)=>'<div class="tb libre' + (t.forme === 'rond' ? ' rond' : '') + (sel === i ? ' sel' : '') + '" data-i-t="' + i + '" style="left:' + (t.x / PLAN_L * 100) + '%;top:' + (t.y / PLAN_H * 100) + '%;width:' + (t.l / PLAN_L * 100) + '%;height:' + (t.h / PLAN_H * 100) + '%">' + esc(t.nom) + '<small>' + t.places + ' ' + T('pl.') + '</small><span class="poignee"></span></div>').join('');
   const t = sel != null ? p.tables[sel] : null;
-  return '<div class="bloc"><div class="lig wrap"><p class="titre" style="margin:0">' + T('Plan de salle : glissez les tables, tirez le rond bleu pour la taille') + '</p><div class="flex"><button class="btn c sm" data-a="gsAjout">+ ' + T('Table') + '</button><button class="btn c sm" data-a="gsZones">' + T('Zones') + '</button><button class="btn c sm" data-a="gsAnnuler">↺</button><button class="btn r sm" data-a="gsOk">' + T('Enregistrer') + '</button></div></div></div>' +
-    '<div class="plan edit" id="plan-edit" style="min-height:420px;aspect-ratio:' + PLAN_L + '/' + PLAN_H + ';flex:none">' + cases + '</div>' +
-    (t ? '<div class="bloc"><div class="form3">' + champ('gt-nom', T('Nom / numéro'), t.nom) + champ('gt-pl', T('Places'), t.places, { type:'number' }) + champ('gt-zone', T('Zone'), t.zone, { select:p.zones.map(z=>[z.id, z.nom]) }) + '</div>' +
-      '<div class="flex" style="margin-top:8px">' + ['carre', 'rond', 'long'].map(f=>'<span class="cat ' + (t.forme === f ? 'on' : '') + '" data-a="gsForme" data-v="' + f + '">' + T({ carre:'Carrée', rond:'Ronde', long:'Longue' }[f]) + '</span>').join('') + '<span class="f1"></span><button class="btn c sm" data-a="gsDupliquer">⧉ ' + T('Copier') + '</button><button class="btn c sm" data-a="gsSuppr">🗑</button><button class="btn n sm" data-a="gsAppliquer">OK</button></div></div>' : '<p class="mut">' + T('Touchez une table pour la modifier.') + '</p>');
+  const fiche = t ? '<div class="bloc" style="border:2px solid var(--bleu)"><p class="titre">' + T('Table') + ' ' + esc(t.nom) + '</p><div class="form3">' + champ('gt-nom', T('Nom / numéro'), t.nom, { i:'gsNom' }) + champ('gt-pl', T('Places'), t.places, { type:'number', i:'gsPlaces' }) + champ('gt-zone', T('Salle / zone'), t.zone, { select:p.zones.map(z=>[z.id, z.nom]), c:'gsZoneT' }) + '</div>' +
+      '<div class="flex" style="margin-top:8px">' + ['carre', 'rond', 'long'].map(f=>'<span class="cat ' + (t.forme === f ? 'on' : '') + '" data-a="gsForme" data-v="' + f + '">' + T({ carre:'Carrée', rond:'Ronde', long:'Longue' }[f]) + '</span>').join('') + '<span class="f1"></span><button class="btn c sm" data-a="gsDupliquer">⧉ ' + T('Copier') + '</button><button class="btn c sm" data-a="gsSuppr">🗑</button><button class="btn n sm" data-a="gsAppliquer">OK</button></div>' +
+      '<p class="mut" style="margin:6px 0 0">' + T('N\'oubliez pas « Enregistrer » en haut pour garder les changements.') + '</p></div>' : '';
+  const zonesEd = ui.zonesEd ? '<div class="bloc" style="border:2px solid var(--bleu)"><p class="titre">' + T('Salles / zones') + '</p>' + p.zones.map((z, i)=>'<div class="flex" style="margin-bottom:6px"><input class="f1" value="' + attr(z.nom) + '" data-i="gsZoneNom" data-v="' + i + '"><span class="mut">' + p.tables.filter(x=>x.zone === z.id).length + ' ' + T('tables') + '</span><button class="btn c sm" data-a="gsZoneSuppr" data-v="' + i + '">🗑</button></div>').join('') +
+      '<div class="flex"><button class="btn c sm" data-a="gsZoneAjout">+ ' + T('Salle / zone') + '</button><span class="f1"></span><button class="btn n sm" data-a="gsZones">OK</button></div></div>' : '';
+  return '<div class="bloc"><div class="lig wrap"><p class="titre" style="margin:0">' + T('Plan de salle : glissez les tables, tirez le rond bleu pour la taille') + '</p><div class="flex"><button class="btn c sm" data-a="gsAjout">+ ' + T('Table') + '</button><button class="btn c sm" data-a="gsZones">' + T('Salles / zones') + '</button><button class="btn c sm" data-a="gsAnnuler">↺</button><button class="btn r sm" data-a="gsPlanOk">' + T('Enregistrer') + '</button></div></div></div>' + zonesEd + fiche +
+    (t ? '' : '<p class="mut">' + T('Touchez une table pour la renommer ou la modifier.') + '</p>') +
+    '<div class="plan edit" id="plan-edit" style="min-height:420px;aspect-ratio:' + PLAN_L + '/' + PLAN_H + ';flex:none">' + cases + '</div>';
 };
 VUES.gestion.apres = ()=>{
   const plan = $('#plan-edit'); if(!plan) return;
@@ -171,19 +175,20 @@ VUES.gestion.apres = ()=>{
   plan.addEventListener('mouseup', fin); plan.addEventListener('touchend', fin); plan.addEventListener('mouseleave', fin);
 };
 Object.assign(A, {
-  gsAjout(){ const p = S.ui.plan; const n = String(p.tables.reduce((m, t)=>Math.max(m, num(t.nom)), 0) + 1); p.tables.push({ id:n, nom:n, zone:(p.zones[0] || {}).id || 'salle', x:20, y:20, l:110, h:90, forme:'carre', places:4 }); S.ui.selT = p.tables.length - 1; rendre(); },
+  gsAjout(){ const p = S.ui.plan; const n = String(p.tables.reduce((m, t)=>Math.max(m, num(t.nom)), 0) + 1); p.tables.push({ id:n, nom:n, nouvelle:true, zone:(p.zones[0] || {}).id || 'salle', x:20, y:20, l:110, h:90, forme:'carre', places:4 }); S.ui.selT = p.tables.length - 1; rendre(); },
   gsForme(f){ const t = S.ui.plan.tables[S.ui.selT]; t.forme = f; if(f === 'long'){ t.l = Math.max(t.l, 220); } if(f === 'rond'){ t.h = t.l = Math.max(t.l, t.h); } rendre(); },
-  gsAppliquer(){ const t = S.ui.plan.tables[S.ui.selT]; t.nom = v('gt-nom'); t.id = t.nom; t.places = num(v('gt-pl')) || 4; t.zone = v('gt-zone'); S.ui.selT = null; rendre(); },
-  gsDupliquer(){ A.gsAppliquer(); const p = S.ui.plan, t = p.tables[p.tables.length - 1]; const n = String(p.tables.reduce((m, x)=>Math.max(m, num(x.nom)), 0) + 1); const c = Object.assign({}, t, { id:n, nom:n, x:Math.min(PLAN_L - t.l, t.x + t.l + 20) }); p.tables.push(c); S.ui.selT = p.tables.length - 1; rendre(); },
+  gsNom(x){ const t = S.ui.plan.tables[S.ui.selT]; if(t){ if(t.ancien == null) t.ancien = t.id; t.nom = x.trim(); } },
+  gsPlaces(x){ const t = S.ui.plan.tables[S.ui.selT]; if(t) t.places = num(x) || 4; },
+  gsZoneT(x){ const t = S.ui.plan.tables[S.ui.selT]; if(t){ t.zone = x; rendre(); } },
+  gsAppliquer(){ const t = S.ui.plan.tables[S.ui.selT]; if(t && !t.nom){ toast(T('Chaque table doit avoir un nom (numéro)'), true); return; } S.ui.selT = null; rendre(); },
+  gsZoneNom(x, el){ const z = S.ui.plan.zones[Number(el.dataset.v)]; if(z) z.nom = x; },
+  gsZoneAjout(){ S.ui.plan.zones.push({ id:'z' + Date.now().toString(36), nom:T('Nouvelle salle') }); rendre(); },
+  gsZoneSuppr(i){ const p = S.ui.plan, z = p.zones[Number(i)]; if(p.zones.length < 2) return toast(T('Il faut au moins une salle'), true); p.zones.splice(Number(i), 1); p.tables.forEach(t=>{ if(t.zone === z.id) t.zone = p.zones[0].id; }); rendre(); },
+  gsDupliquer(){ A.gsAppliquer(); const p = S.ui.plan, t = p.tables[p.tables.length - 1]; const n = String(p.tables.reduce((m, x)=>Math.max(m, num(x.nom)), 0) + 1); const c = Object.assign({}, t, { id:n, nom:n, nouvelle:true, ancien:undefined, x:Math.min(PLAN_L - t.l, t.x + t.l + 20) }); p.tables.push(c); S.ui.selT = p.tables.length - 1; rendre(); },
   gsSuppr(){ S.ui.plan.tables.splice(S.ui.selT, 1); S.ui.selT = null; rendre(); },
   gsAnnuler(){ S.ui.plan = null; S.ui.selT = null; rendre(); },
-  async gsZones(){
-    const t = await demanderTexte(T('Zones (séparées par des virgules)'), { valeur:S.ui.plan.zones.map(z=>z.nom).join(', ') }); if(t == null) return;
-    const anciennes = S.ui.plan.zones;
-    S.ui.plan.zones = t.split(',').map(x=>x.trim()).filter(Boolean).map(nom=>{ const z = anciennes.find(a=>a.nom === nom); return { id:z ? z.id : nom.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'z' + Date.now(), nom }; });
-    rendre();
-  },
-  async gsOk(){ const r = await act('gestion/salle', S.ui.plan, T('Plan enregistré')); if(r && r.salle){ S.cfg = r; S.ui.plan = null; rendre(); } }
+  gsZones(){ S.ui.zonesEd = !S.ui.zonesEd; S.ui.selT = null; rendre(); },
+  async gsPlanOk(){ const r = await act('gestion/salle', S.ui.plan, T('Plan enregistré')); if(r && r.salle){ S.cfg = r; S.ui.plan = null; S.ui.selT = null; S.ui.zonesEd = false; rendre(); } }
 });
 
 /* ---------- QR des tables (34) et tablettes à table (33) ---------- */

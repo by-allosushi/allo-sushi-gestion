@@ -150,8 +150,9 @@ VUES.comptoir = {
       (c.type === 'livraison' && c.client ? esc(c.client.adresse || '') + (c.livreur ? ' · 🛵 ' + esc(c.livreur) : '') + (c.livre ? ' · ✅ ' + T('livrée') + (c.livre.encaisse ? ' (' + money(c.livre.encaisse) + ')' : '') : '') + (c.probleme && !c.livre ? ' · ⚠ ' + esc(c.probleme.note) : '') : '') + (c.programmee ? ' · ⏰ ' + hhmm(c.programmee) : c.pretPour ? ' · ' + T('prête vers') + ' ' + hhmm(c.pretPour) : '') + '</div></div>' +
       '<b class="num" style="margin:0 10px">' + money(c.total) + '</b>' + tagEtat(c) + '</div>';
     const g = '<div class="col" style="flex:1;min-width:0">' +
-      '<div class="grille" style="grid-template-columns:repeat(' + (estTel() ? 2 : 4) + ',1fr)">' +
+      '<div class="grille" style="grid-template-columns:repeat(' + (estTel() ? 2 : 5) + ',1fr)">' +
       '<button class="btn r g" data-a="nouvelle" data-v="emporter">🛍 ' + T('À emporter') + '</button>' +
+      '<button class="btn v g" data-a="vue" data-v="bons">🧾 ' + T('Bons en cuisine') + (tousLesBons().length ? ' <span class="tag" style="background:#fff;color:var(--vert)">' + tousLesBons().length + '</span>' : '') + '</button>' +
       '<button class="btn n g" data-a="nouvelle" data-v="livraison">📞 ' + T('Téléphone / livraison') + '</button>' +
       '<button class="btn c g" data-a="vendreBon">🎁 ' + T('Bon cadeau') + '</button>' +
       '<button class="btn c g" data-a="plusCaisse">⋯ ' + T('Caisse') + '</button></div>' +

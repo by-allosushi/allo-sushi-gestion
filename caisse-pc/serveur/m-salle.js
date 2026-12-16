@@ -10,15 +10,23 @@ module.exports = {
     this.exiger(moi, 'gestion');
     const zones = (x.zones || []).map(z=>({ id:txt(z.id, 20) || 'z' + Date.now().toString(36), nom:txt(z.nom, 30) })).filter(z=>z.nom);
     if(!zones.length) zones.push({ id:'salle', nom:'Salle' });
-    const vus = new Set();
+    const vus = new Set(), renommes = {};
     const tables = (x.tables || []).map(t=>{
       const nom = txt(t.nom, 12); if(!nom) err('Chaque table doit avoir un nom (numéro)');
       if(vus.has(nom)) err('Deux tables portent le même nom : ' + nom); vus.add(nom);
+      const ancien = t.nouvelle ? '' : txt(t.ancien != null ? t.ancien : t.id, 12);
+      if(ancien && ancien !== nom) renommes[ancien] = nom;
       return { id:nom, nom, zone:zones.some(z=>z.id === t.zone) ? t.zone : zones[0].id, x:Math.max(0, entier(t.x)), y:Math.max(0, entier(t.y)),
         l:Math.min(400, Math.max(50, entier(t.l) || 100)), h:Math.min(400, Math.max(50, entier(t.h) || 90)), forme:FORMES.includes(t.forme) ? t.forme : 'carre', places:Math.max(1, entier(t.places) || 4) };
     });
     const ouvertes = this.s.liste('cmd').filter(c=>(c.statut === 'ouverte' || c.statut === 'a_valider') && c.type === 'salle');
-    for(const c of ouvertes) for(const t of c.tables || [c.table]) if(!vus.has(t)) err('La table ' + t + ' a une commande ouverte : on ne peut pas la retirer maintenant');
+    const nouveauNom = (t)=>renommes[t] || t;
+    for(const c of ouvertes) for(const t of c.tables || [c.table]) if(!vus.has(nouveauNom(t))) err('La table ' + t + ' a une commande ouverte : on ne peut pas la retirer maintenant');
+    for(const c of ouvertes){
+      const avant = JSON.stringify([c.table, c.tables]);
+      c.table = nouveauNom(c.table); if(c.tables) c.tables = c.tables.map(nouveauNom);
+      if(JSON.stringify([c.table, c.tables]) !== avant){ this.trace(c, moi, 'Table renommée : ' + c.table); this.sauver(c); }
+    }
     this.majCfg(c=>{ c.salle = { zones, tables }; c.nbTables = tables.length; });
     this.action(moi, 'Plan de salle modifié (' + tables.length + ' tables)');
     return this.cfgPublic();
