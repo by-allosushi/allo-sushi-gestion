@@ -15,6 +15,7 @@ const MODULE_DEFS = [
   { key:'haccp', label:'HACCP', ic:'🧼', desc:'Températures, DLC, entretien' },
   { key:'planning', label:'Planning', ic:'🗓️', desc:'Horaires de la semaine' },
   { key:'dossiers', label:'Dossiers du personnel', ic:'🗂️', desc:'Contrats, pièces, infos administratives' },
+  { key:'rentab', label:'Rentabilité', ic:'📊', desc:'Résultat du mois, comparaison' },
   { key:'paie',     label:'Ma fiche de paie', ic:'💵', desc:'Ma paie de la semaine' },
 ];
 let session = null; // { username, isAdmin, permissions:{caisse,pointage} }
@@ -27,7 +28,7 @@ function hasAccess(moduleKey){
     if(session.isAdmin) return session.empCode !== null && session.empCode !== undefined && session.empCode !== '';
     return !!(session.permissions && session.permissions.paie);
   }
-  if(moduleKey === 'dossiers') return !!session.isAdmin;   // données personnelles : gérant seul
+  if(moduleKey === 'dossiers' || moduleKey === 'rentab') return !!session.isAdmin;   // données personnelles : gérant seul
   if(moduleKey === 'planning') return true;   // tout le monde voit le planning ; le droit « planning » permet de le modifier
   if(session.isAdmin) return true;
   if(moduleKey === 'caissemaison') return !!(session.permissions && session.permissions.restopro);   // même droit que CA Resto Pro
@@ -778,6 +779,7 @@ function showModule(name){
   if(name==='haccp'){ if(typeof hc_start==='function') hc_start(); }
   if(name==='planning'){ if(typeof pl_start==='function') pl_start(); }
   if(name==='dossiers'){ if(typeof rh_start==='function') rh_start(); }
+  if(name==='rentab'){ if(typeof rb_start==='function') rb_start(); }
   if(name==='caissemaison'){ if(typeof cm_start==='function') cm_start(); }
   if(name==='dettes'){ if(typeof dt_start==='function') dt_start(); if(typeof dt_render==='function') dt_render(); }
   if(name==='paie'){ if(pa_live()){ if(typeof pt_start==='function') pt_start(); } else pa_fetch(); if(typeof pa_render==='function') pa_render(); }

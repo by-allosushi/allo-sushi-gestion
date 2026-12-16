@@ -441,7 +441,7 @@ const RUBRIQUES_G = {
   stock:{ ic:'📦', t:'Stock', onglets:[['sopstock', '📦', 'SOP Stock'], ['fiches', '📋', 'Fiches techniques']] },
   rh:{ ic:'👥', t:'RH', onglets:[['planning', '🗓️', 'Planning'], ['pointage', '⏱️', 'Pointage et paie'], ['paie', '💵', 'Ma fiche de paie'], ['dossiers', '🗂️', 'Dossiers du personnel'], ['users', '🔐', 'Comptes de gestion']] },
   qualite:{ ic:'🧼', t:'HACCP', onglets:[['haccp', '🧼', 'HACCP']] },
-  finances:{ ic:'💰', t:'Finances', onglets:[['depenses', '🧾', 'Dépenses'], ['caissemaison', '📡', 'Tableau à distance'], ['dettes', '📒', 'Carnet privé']] }
+  finances:{ ic:'💰', t:'Finances', onglets:[['depenses', '🧾', 'Dépenses'], ['caissemaison', '📡', 'Tableau à distance'], ['rentab', '📊', 'Rentabilité'], ['dettes', '📒', 'Carnet privé']] }
 };
 /* Deux façons d'entrer dans la gestion :
    1. APPAREIL relié une seule fois (par le gérant, à l'installation) : chaque employé entre ensuite avec son PIN seul,
@@ -458,7 +458,7 @@ function gPerm(){
 }
 function gOngletPermis(k){
   const g = gPerm(); if(!g) return false;
-  if(k === 'users' || k === 'dossiers') return !!g.isAdmin;
+  if(k === 'users' || k === 'dossiers' || k === 'rentab') return !!g.isAdmin;
   if(k === 'planning') return true;   // tout le monde voit le planning
   if(k === 'dettes') return !!g.dettes; if(k === 'caissemaison') k = 'restopro';
   return !!g.isAdmin || !!(g.permissions || {})[k];

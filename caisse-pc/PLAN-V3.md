@@ -18,13 +18,13 @@ Légende : ☐ à faire · ◐ en cours · ☑ fait
 ## A. Modules (dans le logiciel, données locales du PC + envoi Firebase pour le web)
 - ☐ 1. Fournisseurs, bons de commande, réception (comptant / à terme, factures, dettes fournisseurs)
 - ☐ 2. Stock complet : articles, 3 lieux (cuisine, réserve, magasin), seuils + alertes, emballages, mouvements, inventaire ; épuisé auto
-- ☐ 3. Fiches techniques + food cost (coût du plat, marge, sortie de stock à la vente)
-- ☐ 4. Rentabilité du mois + analyses (CA − achats − salaires − charges)
-- ☐ 5. Planning du personnel (semaine)
-- ☐ 6. HACCP : températures, DLC, entretien du matériel
-- ☐ 7. RH : dossier administratif de l'employé (contrat, pièces, avances)
+- ☑ 3. Fiches techniques + food cost (coût du plat, marge, sortie de stock à la vente)
+- ☑ 4. Rentabilité du mois + analyses (CA − achats − salaires − charges)
+- ☑ 5. Planning du personnel (semaine)
+- ☑ 6. HACCP : températures, DLC, entretien du matériel
+- ☑ 7. RH : dossier administratif de l'employé (contrat, pièces, avances)
 - ☐ 8. CRM : envois SMS / WhatsApp groupés, clients perdus
-- ☐ 9. Suivi des modifications (qui a changé quoi)
+- ☑ 9. Suivi des modifications (qui a changé quoi)
 
 ## D. En ligne
 - ☐ 15. Site internet + QR (code prêt : pos_enligne ; règles à publier avec accord ; nom de domaine = gérant)
