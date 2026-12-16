@@ -177,7 +177,8 @@ function applySession(userDoc){
   document.getElementById('app-shell').style.display = 'block';
   renderUserChip();
   buildModuleTabs();
-  showModule(PAIE_LINK && hasAccess('paie') ? 'paie' : 'home'); // lien « ?paie » : arrivée directe sur la fiche
+  if(window.GESTION_INTEGRE){ showModule(window.GESTION_MODULE || 'home'); try{ if(parent !== window && parent.gestionPrete) parent.gestionPrete(window.GESTION_APP, session); }catch(e){} }   // logiciel installable
+  else showModule(PAIE_LINK && hasAccess('paie') ? 'paie' : 'home'); // lien « ?paie » : arrivée directe sur la fiche
   if(session.isAdmin){ uu_subscribeUsers(); }
   try{ ca_startSync(); }catch(e){ console.warn('Caisse :', e); }   // seulement si l'utilisateur a le droit de la Caisse
   try{ if(hasAccess('restopro')){ rp_watchMeta(); rp_requestSync(); } }catch(e){ console.warn('CA Resto Pro :', e); }

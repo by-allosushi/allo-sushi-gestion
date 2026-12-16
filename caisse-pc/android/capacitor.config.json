@@ -1,6 +1,6 @@
 {
   "appId": "dz.allosushi.caisse",
-  "appName": "Allo Sushi Caisse",
+  "appName": "Allo Sushi Gestion",
   "webDir": "www",
   "server": {
     "androidScheme": "http",

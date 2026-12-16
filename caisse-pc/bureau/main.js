@@ -1,5 +1,5 @@
 'use strict';
-/* Allo Sushi Caisse — programme Windows.
+/* Allo Sushi Gestion (ex « Allo Sushi Caisse ») — programme Windows : caisse + gestion (stock, RH, finances).
    Deux façons d'installer, au choix au premier lancement :
    - « Caisse principale » : ce PC garde toutes les données et fait tourner la caisse (tablettes, téléphones, imprimantes s'y connectent).
      Le serveur tourne dans ce programme ; fermer la fenêtre le laisse tourner près de l'horloge.
@@ -10,7 +10,9 @@ const fs = require('fs');
 const os = require('os');
 const http = require('http');
 
-const NOM = 'Allo Sushi Caisse';
+const NOM = 'Allo Sushi Gestion';
+// le dossier des réglages garde son ancien nom : mode principal/secondaire et connexions de gestion conservés après la mise à jour
+app.setPath('userData', path.join(app.getPath('appData'), 'Allo Sushi Caisse'));
 const DEV = !app.isPackaged;
 const DOSSIER_CAISSE = DEV ? path.join(__dirname, '..') : path.join(process.resourcesPath, 'caisse');
 const ICONE = path.join(__dirname, 'icone.png');
@@ -147,7 +149,7 @@ function majTray(){
     ...(adr.length ? [{ label:'Adresse pour les tablettes :', enabled:false }, ...adr.map(a=>({ label:'   ' + a, click:()=>shell.openExternal(a) }))] : []),
     { label:'Écran TV (commandes prêtes)', click:()=>shell.openExternal(urlCaisse() + 'tv') },
     { type:'separator' },
-    { label:'Démarrer avec Windows', type:'checkbox', checked:auto, click:(m)=>{ app.setLoginItemSettings({ openAtLogin:m.checked }); } },
+    { label:'Démarrer avec Windows', type:'checkbox', checked:auto, click:(m)=>{ cfg.auto = m.checked; ecrireCfg(); app.setLoginItemSettings({ openAtLogin:m.checked }); } },
     { label:'Changer de mode (principale / secondaire)…', click:()=>{ montrer(); accueil(); } },
     ...(cfg.mode === 'principal' ? [{ label:'Ouvrir le dossier des données', click:()=>shell.openPath(DONNEES) }] : []),
     { type:'separator' },
@@ -178,6 +180,8 @@ ipcMain.handle('choisir', async (e, choix)=>{
 /* ---------- démarrage ---------- */
 app.whenReady().then(async ()=>{
   app.setAppUserModelId('dz.allosushi.caisse');
+  // démarrage avec Windows : remis à chaque lancement (le chemin du programme change avec son nouveau nom)
+  if(cfg.mode === 'principal' && cfg.auto !== false) app.setLoginItemSettings({ openAtLogin:true });
   creerFenetre();
   if(!cfg.mode){
     // Première fois : si ce PC a déjà les données de la caisse (ancienne version), on propose directement « caisse principale ».

@@ -257,11 +257,11 @@ document.addEventListener('keydown', (e)=>{
 const VUES = {};   // nom -> { ic, t, montre(), rendre() }
 function vuesNav(){
   const ordre = {
-    admin:['tableau', 'salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'clients', 'cloture', 'gestion', 'gestionWeb'],
-    responsable:['salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'tableau', 'clients', 'cloture', 'gestionWeb'],
-    caissier:['salle', 'comptoir', 'passe', 'bons', 'resas', 'clients', 'cloture', 'gestionWeb'],
-    serveur:['salle', 'passe', 'bons', 'resas', 'gestionWeb'],
-    cuisine:['cuisine', 'gestionWeb']
+    admin:['tableau', 'salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'clients', 'cloture', 'stock', 'rh', 'finances', 'gestion', 'gestionWeb'],
+    responsable:['salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'tableau', 'clients', 'cloture', 'stock', 'rh', 'finances', 'gestionWeb'],
+    caissier:['salle', 'comptoir', 'passe', 'bons', 'resas', 'clients', 'cloture', 'stock', 'rh', 'finances', 'gestionWeb'],
+    serveur:['salle', 'passe', 'bons', 'resas', 'stock', 'rh', 'finances', 'gestionWeb'],
+    cuisine:['cuisine', 'stock', 'rh', 'finances', 'gestionWeb']
   }[S.moi.role] || ['salle'];
   return ordre.filter(v=>VUES[v] && (!VUES[v].montre || VUES[v].montre()));
 }
@@ -362,7 +362,7 @@ Object.assign(A, {
   async formationMoi(){ const r = await act('formation', { actif:!S.moi.formation }); if(r){ fermer(); await recharger(); toast(S.moi.formation ? T('Mode formation activé') : T('Mode formation arrêté')); } },
   async deconnexion(){ try{ await api('deconnexion'); }catch(e){} fermerTout(); deconnecte(); },
   ouvrirTV(){ window.open('tv', '_blank'); },
-  ouvrirGestion(){ fermerTout(); S.vue = 'gestionWeb'; rendre(); },
+  ouvrirGestion(){ fermerTout(); S.vue = ['stock', 'rh', 'finances'].find(r=>VUES[r].montre()) || 'gestionWeb'; S.ui = {}; rendre(); },
   changerCaisse(){ location.href = 'http://localhost/?changer=1'; },   // application Android : retour à la recherche de la caisse
   /* Cette tablette devient la tablette d'une table : les clients commandent eux-mêmes (33) */
   tabletteClient(){
@@ -399,6 +399,7 @@ async function recharger(silencieux){
 }
 function deconnecte(){
   S.jeton = ''; ls.set('jeton', ''); S.moi = null; if(flux){ flux.close(); flux = null; }
+  if(window.oublierCadresGestion) oublierCadresGestion();
   appliquerLangue('fr');
   document.body.classList.remove('kds');
   fermerTout();
@@ -426,7 +427,7 @@ function rendreConnexion(){
       '<div class="pave">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, '✓'].map(k=>'<div class="' + (k === '✓' ? 'ok' : '') + '" data-a="pin" data-v="' + k + '">' + k + '</div>').join('') + '</div>';
   }
   const reprise = a && a.reprise && a.reprise.ouvertes && Date.now() - Date.parse(a.reprise.le) < 600000 ? '<span class="pil att">↻ ' + T('Caisse redémarrée') + ' ' + hhmm(a.reprise.le) + ' · ' + a.reprise.ouvertes + ' ' + T('commande(s) retrouvée(s)') + '</span>' : '';
-  $('#app').innerHTML = '<div class="cnx"><div class="g"><img src="' + attr(logo) + '" alt=""><div style="font-size:15px;color:#bbb">' + T('Caisse') + ' · ' + esc((a && a.resto) || 'Allo Sushi') + '</div>' + reprise + '<div class="mut" style="color:#777">' + (a ? T('Version') + ' ' + esc(a.version) : '') + '</div></div><div class="d"><img src="' + attr(logo) + '" alt="" class="seul-tel" style="width:100px;border-radius:18px;background:#fff">' + d + '</div></div>';
+  $('#app').innerHTML = '<div class="cnx"><div class="g"><img src="' + attr(logo) + '" alt=""><div style="font-size:15px;color:#bbb">' + esc((a && a.resto) || 'Allo Sushi') + ' · ' + T('Gestion') + '</div>' + reprise + '<div class="mut" style="color:#777">' + (a ? T('Version') + ' ' + esc(a.version) : '') + '</div></div><div class="d"><img src="' + attr(logo) + '" alt="" class="seul-tel" style="width:100px;border-radius:18px;background:#fff">' + d + '</div></div>';
 }
 Object.assign(A, {
   async premierAdmin(){

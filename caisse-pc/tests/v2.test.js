@@ -290,3 +290,13 @@ test('commande programmée : envoyée seule à l\'heure', ()=>{
   M.tic();
   assert.strictEqual(imprimes.filter(i=>i[0] === 'cuisine').length, 1);
 });
+
+test('app de gestion intégrée : fichiers locaux, aucun lien internet pour le code', ()=>{
+  require('child_process').execFileSync(process.execPath, [path.join(__dirname, '..', 'outils', 'integrer-gestion.js')]);
+  const g = path.join(__dirname, '..', 'public', 'gestion');
+  const h = fs.readFileSync(path.join(g, 'index.html'), 'utf8');
+  assert.ok(h.includes('window.GESTION_INTEGRE = true'));
+  assert.ok(!/gstatic\.com|jsdelivr\.net|github\.io/.test(h));
+  for(const f of h.match(/src="[^"]+"/g)) assert.ok(fs.existsSync(path.join(g, f.slice(5, -1).split('?')[0])), f);
+  assert.ok(fs.readFileSync(path.join(g, 'js', 'socle.js'), 'utf8').includes('window.GESTION_APP'));
+});

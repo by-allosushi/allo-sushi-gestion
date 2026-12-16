@@ -428,34 +428,74 @@ G.systeme = ()=>{
     '<tr><td>Firebase</td><td>' + (e.sync && e.sync.actif ? (e.sync.enLigne ? '🟢' : '🔴 ' + esc(e.sync.err || '')) + ' · ' + (e.sync.enAttente || 0) + ' ' + T('en attente') : T('non activé')) + '</td></tr></table></div>';
 };
 
-/* ===================== APP DE GESTION EN LIGNE, DANS LA CAISSE =====================
-   La rubrique « Gestion » affiche l'app de gestion (Dépenses, Pointage et paie, SOP Stock, Carnet, Utilisateurs…) dans la fenêtre
-   de la caisse. Mêmes données Firebase, même connexion que d'habitude. Le cadre est gardé ouvert quand on change de rubrique. */
-const URL_GESTION = 'https://by-allosushi.github.io/allo-sushi-gestion/';
-VUES.gestionWeb = {
-  ic:'🗂', t:'Gestion', cls:'gweb',
-  montre:()=>S.moi.role !== 'cuisine' || S.vue === 'gestionWeb',
-  rendre(){
-    return '<div id="place-gweb" style="flex:1;align-self:stretch;min-height:200px;display:flex;align-items:center;justify-content:center">' +
-      '<div class="mut">' + T('Chargement…') + '</div></div>';
-  }
+/* ===================== RUBRIQUES DE GESTION (Stock, RH, Finances) =====================
+   Le code de l'app de gestion est DANS le logiciel (public/gestion/, copié par outils/integrer-gestion.js) : mêmes écrans,
+   mêmes données Firebase que les téléphones. Chaque employé du logiciel garde sa propre connexion Firebase sur l'appareil
+   (une seule fois : son nom d'utilisateur et son mot de passe de la gestion) ; ses droits de gestion décident des rubriques. */
+const RUBRIQUES_G = {
+  stock:{ ic:'📦', t:'Stock', onglets:[['sopstock', '📦', 'SOP Stock']] },
+  rh:{ ic:'👥', t:'RH', onglets:[['pointage', '⏱️', 'Pointage et paie'], ['paie', '💵', 'Ma fiche de paie'], ['users', '🔐', 'Comptes de gestion']] },
+  finances:{ ic:'💰', t:'Finances', onglets:[['depenses', '🧾', 'Dépenses'], ['dettes', '📒', 'Carnet privé']] }
 };
-let cadreG = null;
+const gPerm = ()=>S.moi ? ls.get('gperm-' + S.moi.id, null) : null;   // droits de gestion du compte relié (gardés après la 1re connexion)
+function gOngletPermis(k){
+  const g = gPerm(); if(!g) return false;
+  if(k === 'users') return !!g.isAdmin;
+  if(k === 'dettes') return !!g.dettes;
+  return !!g.isAdmin || !!(g.permissions || {})[k];
+}
+const gOnglets = (r)=>RUBRIQUES_G[r].onglets.filter(([k])=>gOngletPermis(k));
+for(const [r, def] of Object.entries(RUBRIQUES_G)){
+  VUES[r] = { ic:def.ic, t:def.t, cls:'gweb', montre:()=>gOnglets(r).length > 0, rendre(){ return rendreG(r); } };
+}
+// avant la première connexion à la gestion sur cet appareil : une seule rubrique pour relier son compte
+VUES.gestionWeb = { ic:'🔗', t:'Gestion', cls:'gweb', montre:()=>!!S.moi && (!gPerm() || S.vue === 'gestionWeb'), rendre(){ return rendreG(null); } };
+function rendreG(r){
+  const ong = r ? gOnglets(r) : [];
+  const o = r ? (ong.find(([k])=>k === S.ui.gOnglet) || ong[0] || [])[0] : 'home';
+  S.ui.gOnglet = o;
+  const barre = ong.length > 1 ? '<div class="cats" style="margin:0 0 8px">' + ong.map(([k, ic, t])=>'<span class="cat ' + (k === o ? 'on' : '') + '" data-a="gSous" data-v="' + k + '">' + ic + ' ' + T(t) + '</span>').join('') + '</div>' : '';
+  const aide = r ? '' : '<div class="bloc" style="margin-bottom:8px"><b>' + T('Reliez votre compte de gestion') + '</b><div class="mut">' + T('Une seule fois sur cet appareil : votre nom d\'utilisateur et votre mot de passe de l\'app de gestion. Ensuite, votre code PIN suffit.') + '</div>' +
+    (gPerm() ? '' : '<button class="btn c sm" style="margin-top:8px" data-a="gAucun">' + T('Je n\'ai pas de compte de gestion') + '</button>') + '</div>';
+  return '<div class="col" style="flex:1;min-height:0;display:flex;flex-direction:column">' + aide + barre + '<div id="place-gweb" style="flex:1;min-height:200px;display:flex;align-items:center;justify-content:center"><div class="mut">' + T('Chargement…') + '</div></div></div>';
+}
+const cadresG = {};   // un cadre par employé connecté sur cet appareil
 function cadreGestion(){
-  // hors ligne aussi : l'app de gestion garde une copie d'elle-même (sw-gestion.js) après une première ouverture avec internet
-  const place = S.vue === 'gestionWeb' && document.getElementById('place-gweb');
-  if(!place){ if(cadreG) cadreG.style.display = 'none'; return; }
-  if(!cadreG){
-    cadreG = document.createElement('iframe');
-    cadreG.src = URL_GESTION; cadreG.title = 'Gestion';
-    cadreG.setAttribute('allow', 'clipboard-write');
-    cadreG.style.cssText = 'position:fixed;border:0;background:#fff;z-index:5';
-    document.body.appendChild(cadreG);
+  const r = S.vue;
+  const place = (RUBRIQUES_G[r] || r === 'gestionWeb') && document.getElementById('place-gweb');
+  for(const [id, f] of Object.entries(cadresG)) if(!place || !S.moi || id !== S.moi.id) f.style.display = 'none';
+  if(!place) return;
+  const mod = S.ui.gOnglet || 'home';
+  let f = cadresG[S.moi.id];
+  if(!f){
+    f = cadresG[S.moi.id] = document.createElement('iframe');
+    f.src = 'gestion/index.html?u=' + encodeURIComponent(S.moi.id) + '&m=' + encodeURIComponent(mod);
+    f.title = T('Gestion');
+    f.style.cssText = 'position:fixed;border:0;background:var(--fond);z-index:5';
+    document.body.appendChild(f);
+  } else {
+    try{ const w = f.contentWindow; if(w.session && w.activeModule !== mod) w.showModule(mod); }catch(e){}
   }
-  const r = place.getBoundingClientRect();
-  Object.assign(cadreG.style, { display:'block', left:r.left + 'px', top:r.top + 'px', width:r.width + 'px', height:r.height + 'px' });
+  const b = place.getBoundingClientRect();
+  Object.assign(f.style, { display:'block', left:b.left + 'px', top:b.top + 'px', width:b.width + 'px', height:b.height + 'px' });
 }
 addEventListener('resize', ()=>cadreGestion());
+/* appelé par la gestion quand la connexion est ouverte : on garde ses droits pour afficher les bonnes rubriques */
+window.gestionPrete = (app, session)=>{
+  const id = String(app || '').replace(/^u-/, '');
+  if(!S.moi || id !== S.moi.id) return;
+  let dettes = false; try{ dettes = !!cadresG[id].contentWindow.hasDettesAccess(); }catch(e){}
+  const avant = JSON.stringify(gPerm());
+  const g = { isAdmin:!!session.isAdmin, permissions:session.permissions || {}, dettes, nom:session.displayName || session.username };
+  ls.set('gperm-' + id, g);
+  if(avant !== JSON.stringify(g)){
+    if(S.vue === 'gestionWeb'){ const r = Object.keys(RUBRIQUES_G).find(x=>gOnglets(x).length); if(r){ S.vue = r; S.ui = {}; } }
+    rendre();
+  }
+};
+function oublierCadresGestion(){ for(const [id, f] of Object.entries(cadresG)){ f.remove(); delete cadresG[id]; } }
 Object.assign(A, {
-  rechargerGestion(){ if(cadreG){ cadreG.remove(); cadreG = null; } rendre(); }
+  gSous(v){ S.ui.gOnglet = v; rendre(); },
+  gAucun(){ ls.set('gperm-' + S.moi.id, { aucun:true }); S.vue = vuesNav()[0]; S.ui = {}; rendre(); },
+  rechargerGestion(){ oublierCadresGestion(); rendre(); }
 });

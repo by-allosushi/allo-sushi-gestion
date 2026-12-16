@@ -1,0 +1,6 @@
+/* App de gestion DANS le logiciel Allo Sushi Gestion : la barre du haut, les onglets de modules et le pied de page
+   sont ceux du logiciel ; ici on ne garde que le contenu de la rubrique. */
+header.top, #module-tabs, footer.foot, .user-chip { display:none !important; }
+body, .display, .mono { font-family:"Segoe UI", system-ui, Roboto, Arial, sans-serif; }
+.mono { font-variant-numeric:tabular-nums; }
+#login-screen .brand { display:none; }

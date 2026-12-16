@@ -1,6 +1,6 @@
 {
   "name": "allo-sushi-caisse",
-  "productName": "Allo Sushi Caisse",
+  "productName": "Allo Sushi Gestion",
   "version": "2.0.4",
   "description": "Caisse Allo Sushi (programme Windows)",
   "author": "Allo Sushi",
@@ -16,7 +16,7 @@
   },
   "build": {
     "appId": "dz.allosushi.caisse",
-    "productName": "Allo Sushi Caisse",
+    "productName": "Allo Sushi Gestion",
     "copyright": "Allo Sushi",
     "directories": { "output": "dist", "buildResources": "build" },
     "files": ["main.js", "preload.js", "accueil.html", "icone.png", "icone-tray.png", "package.json"],
@@ -29,7 +29,7 @@
     "win": {
       "target": [{ "target": "nsis" }],
       "icon": "build/icon.ico",
-      "artifactName": "Allo-Sushi-Caisse-Setup-${version}-${arch}.${ext}"
+      "artifactName": "Allo-Sushi-Gestion-Setup-${version}-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -38,7 +38,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "shortcutName": "Allo Sushi Caisse",
+      "shortcutName": "Allo Sushi Gestion",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
       "installerIcon": "build/icon.ico",

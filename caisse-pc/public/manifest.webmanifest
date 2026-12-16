@@ -1,6 +1,6 @@
 {
-  "name": "Allo Sushi — Caisse",
-  "short_name": "Caisse",
+  "name": "Allo Sushi — Gestion",
+  "short_name": "Allo Sushi",
   "start_url": "./",
   "display": "standalone",
   "orientation": "any",

@@ -1,9 +1,9 @@
-; Allo Sushi Caisse : réglages Windows faits pendant l'installation (en administrateur)
+; Allo Sushi Gestion (ex Allo Sushi Caisse) : réglages Windows faits pendant l'installation (en administrateur)
 !macro customInstall
   ; Pare-feu : les tablettes, téléphones et écrans cuisine doivent joindre la caisse (port 8080)
   nsExec::Exec 'netsh advfirewall firewall delete rule name="Caisse Allo Sushi"'
   nsExec::Exec 'netsh advfirewall firewall add rule name="Caisse Allo Sushi" dir=in action=allow protocol=TCP localport=8080 profile=any'
-  nsExec::Exec 'netsh advfirewall firewall add rule name="Caisse Allo Sushi" dir=in action=allow program="$INSTDIR\Allo Sushi Caisse.exe" profile=any'
+  nsExec::Exec 'netsh advfirewall firewall add rule name="Caisse Allo Sushi" dir=in action=allow program="$INSTDIR\Allo Sushi Gestion.exe" profile=any'
   ; Ancienne caisse (version 1, lancée par une tâche planifiée) : arrêtée et retirée. Ses données sont reprises telles quelles.
   nsExec::Exec 'schtasks /End /TN "Caisse Allo Sushi"'
   nsExec::Exec 'schtasks /Delete /TN "Caisse Allo Sushi" /F'
