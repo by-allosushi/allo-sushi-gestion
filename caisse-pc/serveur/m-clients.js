@@ -104,7 +104,7 @@ module.exports = {
     const c = this.cmd(x.id); this.ouverte(c);
     if(!c.client || !c.client.tel) err('Pas de client sur cette commande');
     const cl = this.s.get('clients', c.client.tel) || err('Client inconnu');
-    if((cl.points || 0) < f.seuil) err('Pas assez de points (' + (cl.points || 0) + ' / ' + f.seuil + ')');
+    if((cl.points || 0) < f.seuil) err(this.voit(moi, 'clients') ? 'Pas assez de points (' + (cl.points || 0) + ' / ' + f.seuil + ')' : 'Pas assez de points pour une récompense');
     if(c.remise) err('Il y a déjà une remise sur cette commande');
     this.s.set('clients', cl.tel, Object.assign({}, cl, { points:(cl.points || 0) - f.seuil }));
     return this.remise(moi, { id:c.id, type:'montant', val:f.valeur, motif:'Fidélité (' + f.seuil + ' points)', systeme:true, points:f.seuil });
@@ -118,7 +118,7 @@ module.exports = {
   /* ---------------- Codes promo (24) ---------------- */
   promos(){ return this.s.liste('promos').sort((a, b)=>a.code.localeCompare(b.code)); },
   enregistrerPromo(moi, x){
-    this.exiger(moi, 'gestion');
+    this.exiger(moi, 'carte');
     const code = txt(x.code, 20).toUpperCase().replace(/\s/g, ''); if(!code) err('Code obligatoire');
     const old = this.s.get('promos', code) || { utilise:0 };
     const v = Object.assign({}, old, { code, type:x.type === 'montant' ? 'montant' : 'pct', val:Math.max(1, entier(x.val)), debut:txt(x.debut, 10), fin:txt(x.fin, 10),
@@ -226,7 +226,7 @@ module.exports = {
       offre:'' }, this.cfg().crm || {});
   },
   crmEnregistrerReglages(moi, x){
-    this.exiger(moi, 'gestion');
+    this.exigerLecture(moi, 'clients');   // lot 2 : listes avec dépenses et points = fiches clients complètes
     const r = this.crmReglages(), m = {};
     for(const k of Object.keys(r.modeles)) m[k] = txt((x.modeles || {})[k] != null ? x.modeles[k] : r.modeles[k], 500);
     this.majCfg(c=>{ c.crm = { perduJours:Math.max(7, entier(x.perduJours) || r.perduJours), nouveauJours:Math.max(1, entier(x.nouveauJours) || r.nouveauJours),
@@ -234,7 +234,7 @@ module.exports = {
     return this.crmReglages();
   },
   crmListes(moi, x){
-    this.exiger(moi, 'gestion');
+    this.exigerLecture(moi, 'clients');   // lot 2 : listes avec dépenses et points = fiches clients complètes
     const r = this.crmReglages(), now = Date.now(), J = 86400000, jours = (iso)=>iso ? Math.floor((now - Date.parse(iso)) / J) : 9999;
     const d = new Date(), mmjj = (t)=>String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
     const prochains = []; for(let i = 0; i < 8; i++) prochains.push(mmjj(new Date(d.getTime() + i * J)));
@@ -252,13 +252,13 @@ module.exports = {
   },
   /* noté quand le message est ouvert dans WhatsApp : évite d'écrire deux fois au même client (pause) */
   crmEnvoye(moi, x){
-    this.exiger(moi, 'gestion');
+    this.exigerLecture(moi, 'clients');   // lot 2 : listes avec dépenses et points = fiches clients complètes
     const tel = telPropre(x.tel), c = this.s.get('clients', tel) || err('Client inconnu');
     this.s.set('clients', tel, Object.assign({}, c, { crmLe:nowISO(), crmQuoi:txt(x.quoi, 20), crmPar:moi.nom }));
     return { ok:true };
   },
   crmStop(moi, x){
-    this.exiger(moi, 'gestion');
+    this.exigerLecture(moi, 'clients');   // lot 2 : listes avec dépenses et points = fiches clients complètes
     const tel = telPropre(x.tel), c = this.s.get('clients', tel) || err('Client inconnu');
     this.s.set('clients', tel, Object.assign({}, c, { stopPub:!!x.stop }));
     return { ok:true };
@@ -270,7 +270,7 @@ module.exports = {
     const note = Math.min(5, Math.max(1, entier(x.note)));
     c.avis = { note, mot:txt(x.mot, 300), le:nowISO() };
     this.sauver(c);
-    this.diffuser('avis', { id:c.id, num:c.num, table:c.table, note, mot:c.avis.mot });
+    this.diffuser('avis', (m)=>this.voit(m, 'avis') ? { id:c.id, num:c.num, table:c.table, note, mot:c.avis.mot } : null);
     return { ok:true };
   }
 };

@@ -56,18 +56,20 @@ test('lot 1 : archivage, réactivation, droits et plafond de remise sont journal
 
 test('lot 1 : seul le gérant refait un code, change un rôle ou des droits', ()=>{
   const { M, admin, resp, caissier } = nouveau();
-  M.enregistrerStaff(admin, { id:resp.id, nom:resp.nom, role:'responsable', droits:{ gestion:true } });   // le gérant donne « Gestion » au responsable
-  const r = M.s.get('staff', resp.id);
-  const base = { id:caissier.id, nom:caissier.nom, role:'caissier' };
+  // lot 2 : « Gestion » n'existe plus et un responsable ne peut jamais recevoir « Personnel et droits » ;
+  // on donne donc « Personnel et droits » au caissier pour vérifier que les règles du lot 1 tiennent toujours
+  M.enregistrerStaff(admin, { id:caissier.id, nom:caissier.nom, role:'caissier', droits:{ personnel:true } });
+  const r = M.s.get('staff', caissier.id);
+  const base = { id:resp.id, nom:resp.nom, role:'responsable' };
   assert.throws(()=>M.enregistrerStaff(r, Object.assign({}, base, { pin:'7777' })), /Seul le gérant peut refaire le code/);
-  assert.throws(()=>M.enregistrerStaff(r, Object.assign({}, base, { role:'responsable' })), /Seul le gérant peut changer le rôle/);
-  assert.throws(()=>M.enregistrerStaff(r, Object.assign({}, base, { droits:{ tableau:true } })), /Seul le gérant peut changer les droits/);
+  assert.throws(()=>M.enregistrerStaff(r, Object.assign({}, base, { role:'caissier' })), /Seul le gérant peut changer le rôle/);
+  assert.throws(()=>M.enregistrerStaff(r, Object.assign({}, base, { droits:{ tiroir:false } })), /Seul le gérant peut changer les droits/);
   // un changement sans toucher aux droits reste possible (ex. téléphone)
   M.enregistrerStaff(r, Object.assign({}, base, { tel:'0550000000' }));
   // un nouvel employé créé par le responsable a seulement les droits de son rôle
-  const { id } = M.enregistrerStaff(r, { nom:'Sara', role:'serveur', pin:'8888', droits:{ gestion:true, encaisser:true } });
+  const { id } = M.enregistrerStaff(r, { nom:'Sara', role:'serveur', pin:'8888', droits:{ personnel:true, encaisser:true } });
   const sara = M.s.get('staff', id);
-  assert.strictEqual(M.droitsDe(sara).gestion, false); assert.strictEqual(M.droitsDe(sara).encaisser, false);
+  assert.strictEqual(M.droitsDe(sara).personnel, false); assert.strictEqual(M.droitsDe(sara).encaisser, false);
   // le gérant, lui, peut tout faire
   M.enregistrerStaff(admin, Object.assign({}, base, { pin:'7777', droits:{ tableau:true } }));
 });

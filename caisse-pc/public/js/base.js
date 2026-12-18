@@ -42,6 +42,9 @@ const S = {
   vue:ls.get('vue', ''), cmdId:null, joignable:true, accueil:null, cnx:{ staff:null, pin:'' }, ui:{}, appels:[]
 };
 const droit = (d)=>!!(S.moi && S.moi.droits && S.moi.droits[d]);
+/* lot 2 : blocs d'information que le gérant a donnés à cet employé (le serveur n'envoie que ceux-là) */
+const voit = (b)=>!!(S.moi && S.moi.lecture && S.moi.lecture[b]);
+const estGerant = ()=>!!(S.moi && S.moi.role === 'admin');
 const nomPoste = (id)=>{ const p = ((S.cfg && S.cfg.postes) || []).find(x=>x.id === id); return p ? (LANGUE === 'ar' && p.nom_ar ? p.nom_ar : p.nom) : (id || '—'); };
 const artDe = (id)=>S.carte.arts.find(a=>a.id === id);
 const posteArt = (a)=>{ if(!a) return ''; if(a.poste) return a.poste; const c = S.carte.cats.find(x=>x.id === a.cat); return c ? c.poste : ''; };
@@ -121,7 +124,7 @@ function ouvrirFlux(){
   on('arrivee', (d)=>{ if(window.recevoirArrivee) recevoirArrivee(d); });
   on('envoi', (d)=>{ if(window.recevoirEnvoi) recevoirEnvoi(d); });
   on('alerte', (d)=>{ if(droit('livraison') || droit('encaisser')){ son('appel'); toast(d.texte, true); } });
-  on('avis', (d)=>{ if(droit('tableau')) toast('⭐ ' + T('Avis') + ' ' + (d.table ? T('Table') + ' ' + d.table : '#' + d.num) + ' : ' + '★'.repeat(d.note)); });
+  on('avis', (d)=>{ if(voit('avis')) toast('⭐ ' + T('Avis') + ' ' + (d.table ? T('Table') + ' ' + d.table : '#' + d.num) + ' : ' + '★'.repeat(d.note)); });
 }
 function majCmd(c, duDirect){
   const avant = S.cmds[c.id];
@@ -205,9 +208,9 @@ function demanderTexte(titre, opts){
 function demanderAccord(d, quoi){
   return new Promise((ok)=>{
     const ui = { staff:null, pin:'' };
-    const resp = S.staff.filter(s=>s.id !== (S.moi && S.moi.id) && ((S.ref.DROITS_ROLES || {})[s.role] || []).includes(d));
+    const resp = S.staff.filter(s=>s.id !== (S.moi && S.moi.id) && (d === 'gerant' ? s.role === 'admin' : ((S.ref.DROITS_ROLES || {})[s.role] || []).includes(d)));   // lot 2 : « gerant » = accord du gérant seul
     if(resp.length === 1) ui.staff = resp[0].id;
-    const dessin = ()=>entete('🔐 ' + T('Accord d\'un responsable'), esc(S.moi.nom) + ' · <b>' + esc(T((S.ref.DROITS || {})[d] || d)) + '</b>' + (quoi ? ' · ' + esc(quoi) : '')) +
+    const dessin = ()=>entete('🔐 ' + T(d === 'gerant' ? 'Accord du gérant' : 'Accord d\'un responsable'), esc(S.moi.nom) + ' · <b>' + esc(d === 'gerant' ? T('Accord du gérant') : T((S.ref.DROITS || {})[d] || d)) + '</b>' + (quoi ? ' · ' + esc(quoi) : '')) +
       '<div class="mb"><p class="titre">' + T('Responsable') + '</p><div class="cats">' +
       (resp.length ? resp.map(s=>'<span class="cat ' + (ui.staff === s.id ? 'on' : '') + '" data-a="accordQui" data-v="' + s.id + '">' + esc(s.nom) + ' · ' + roleNom(s.role) + '</span>').join('') : '<span class="mut">' + T('Personne d\'autre n\'a ce droit') + '</span>') + '</div>' +
       '<div class="points" style="margin:14px 0">' + [0, 1, 2, 3, 4, 5].slice(0, Math.max(4, ui.pin.length)).map(i=>'<i class="' + (i < ui.pin.length ? 'p' : '') + '"></i>').join('') + '</div>' +
@@ -326,7 +329,7 @@ function pills(){
   if(imps.length){
     const ko = imps.filter(i=>(e.impression && e.impression.etat && e.impression.etat[i.id] || {}).ok === false).length;
     const file = (e.impression && e.impression.file || []).length;
-    out.push('<span class="pil ' + (ko ? 'ko' : 'ok') + ' cache-t' + (droit('gestion') ? ' click" data-a="vueGestion" data-v="imprimantes' : '') + '">🖨 ' + (imps.length - ko) + '/' + imps.length + (file ? ' · ' + file + ' ' + T('en attente') : '') + '</span>');
+    out.push('<span class="pil ' + (ko ? 'ko' : 'ok') + ' cache-t' + (droit('reglages') ? ' click" data-a="vueGestion" data-v="imprimantes' : '') + '">🖨 ' + (imps.length - ko) + '/' + imps.length + (file ? ' · ' + file + ' ' + T('en attente') : '') + '</span>');
   }
   return out.join('');
 }

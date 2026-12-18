@@ -1,19 +1,23 @@
 'use strict';
 /* Réglages du gérant : restaurant, carte, salle, QR, personnel, imprimantes, livraison, promos, fidélité, sauvegarde, historique… */
 
+/* lot 2 : chaque onglet demande son propre droit (l'ancien droit « Gestion » est découpé) ; « Qui voit quoi » : gérant seul */
 const ONGLETS = [
-  ['resto', '🎨', 'Restaurant et tickets'], ['message', '📢', 'Message du jour'], ['carte', '🍣', 'Carte et prix'], ['salle', '🪑', 'Plan de salle'], ['qr', '📱', 'QR et tablettes'],
-  ['postes', '🔥', 'Postes cuisine'], ['imprimantes', '🖨', 'Imprimantes'], ['livraison', '🛵', 'Zones et livreurs'],
-  ['promos', '🏷', 'Promos et happy hour'], ['fidelite', '⭐', 'Fidélité et objectifs'], ['enligne', '📥', 'Commandes des clients'], ['service', '✅', 'Check-list, frigos, emballages'],
-  ['synchro', '☁️', 'Internet / Firebase'], ['sauvegarde', '💾', 'Sauvegarde'], ['historique', '🕘', 'Historique des actions'], ['systeme', '🖥', 'État du système']
+  ['resto', '🎨', 'Restaurant et tickets', 'reglages'], ['message', '📢', 'Message du jour', 'reglages'], ['carte', '🍣', 'Carte et prix', 'carte'], ['salle', '🪑', 'Plan de salle', 'reglages'], ['qr', '📱', 'QR et tablettes', 'reglages'],
+  ['postes', '🔥', 'Postes cuisine', 'reglages'], ['imprimantes', '🖨', 'Imprimantes', 'reglages'], ['livraison', '🛵', 'Zones et livreurs', 'reglages'],
+  ['promos', '🏷', 'Promos et happy hour', 'carte'], ['fidelite', '⭐', 'Fidélité et objectifs', 'reglages'], ['enligne', '📥', 'Commandes des clients', 'reglages'], ['service', '✅', 'Check-list, frigos, emballages', 'reglages'],
+  ['synchro', '☁️', 'Internet / Firebase', 'reglages'], ['sauvegarde', '💾', 'Sauvegarde', 'sauvegardes'], ['historique', '🕘', 'Historique des actions', 'journal'], ['systeme', '🖥', 'État du système', 'reglages'],
+  ['lecture', '👁', 'Qui voit quoi', 'gerant']
 ];
+const ongletsPermis = ()=>ONGLETS.filter(([, , , d])=>d === 'gerant' ? estGerant() : droit(d));
 VUES.gestion = {
-  ic:'⚙️', t:'Réglages', montre:()=>droit('gestion'),
+  ic:'⚙️', t:'Réglages', montre:()=>ongletsPermis().length > 0,
   rendre(){
-    const o = S.ui.onglet = S.ui.onglet || 'resto';
+    const permis = ongletsPermis();
+    const o = S.ui.onglet = permis.some(x=>x[0] === S.ui.onglet) ? S.ui.onglet : (permis[0] || [])[0];
     let corps = '';
     try{ corps = (G[o] || (()=>''))(); }catch(e){ console.error(e); corps = '<div class="vide">' + esc(e.message) + '</div>'; }
-    return '<div class="reg"><div class="menu bloc" style="padding:6px">' + ONGLETS.map(([k, ic, t])=>'<div class="mreg ' + (k === o ? 'on' : '') + '" data-a="gOnglet" data-v="' + k + '">' + ic + ' ' + T(t) + '</div>').join('') + '</div>' +
+    return '<div class="reg"><div class="menu bloc" style="padding:6px">' + permis.map(([k, ic, t])=>'<div class="mreg ' + (k === o ? 'on' : '') + '" data-a="gOnglet" data-v="' + k + '">' + ic + ' ' + T(t) + '</div>').join('') + '</div>' +
       '<div class="corps" data-scroll="g-' + o + '">' + corps + '</div></div>';
   }
 };
@@ -234,10 +238,10 @@ A.gStaff = (id)=>{
       chk('gs-actif', T('Actif (peut se connecter)'), s.actif !== false) + chk('gs-form', '🎓 ' + T('En formation (rien ne compte, rien ne part en cuisine)'), s.formation) + '</div>' +
       '<div><label class="l">' + T('Langue de l\'application') + '</label><div class="choix">' + Object.entries(S.ref.LANGUES).map(([k, t])=>'<div class="ch ' + (s.langue === k ? 'on' : '') + '" data-a="gsLangue" data-v="' + k + '">' + esc(t) + '</div>').join('') + '</div>' +
       '<p class="mut" style="margin-top:6px">' + T('Choisie ici par le gérant : quand l\'employé se connecte, tout s\'affiche dans cette langue.') + '</p>' +
-      (s.role !== 'admin' ? '<p class="titre" style="margin-top:12px">' + T('Droits') + '</p>' + Object.entries(S.ref.DROITS).map(([k, t])=>{ const val = s.droits && s.droits[k] != null ? s.droits[k] : base.includes(k); return '<label class="ligne-chk"><input type="checkbox" data-c="gsDroit" data-v="' + k + '" ' + (val ? 'checked' : '') + '><span class="f1">' + esc(T(t)) + '</span>' + (s.droits && s.droits[k] != null && s.droits[k] !== base.includes(k) ? '<span class="tag o">' + T('modifié') + '</span>' : '') + '</label>'; }).join('') +
-        champ('gs-rmax', T('Remise maximale (%) — vide = réglage général'), s.remiseMax == null ? '' : s.remiseMax, { type:'number' }) : '<p class="mut">' + T('Le gérant a tous les droits.') + '</p>') +
+      (s.role !== 'admin' ? '<p class="titre" style="margin-top:12px">' + T('Droits') + '</p>' + Object.entries(S.ref.DROITS).map(([k, t])=>{ const interdit = ((S.ref.DROITS_INTERDITS || {})[s.role] || []).includes(k); const val = !interdit && (s.droits && s.droits[k] != null ? s.droits[k] : base.includes(k)); return '<label class="ligne-chk"' + (interdit ? ' style="opacity:.55"' : '') + '><input type="checkbox" data-c="gsDroit" data-v="' + k + '" ' + (val ? 'checked' : '') + (interdit ? ' disabled' : '') + '><span class="f1">' + esc(T(t)) + '</span>' + (interdit ? '<span class="tag">' + T('jamais pour ce rôle') + '</span>' : s.droits && s.droits[k] != null && s.droits[k] !== base.includes(k) ? '<span class="tag o">' + T('modifié') + '</span>' : '') + '</label>'; }).join('') +
+        champ('gs-rmax', T('Remise maximale (%) — vide = réglage général'), s.remiseMax == null ? '' : s.remiseMax, { type:'number' }) + (estGerant() ? blocLectureEmploye(s) : '') : '<p class="mut">' + T('Le gérant a tous les droits.') + '</p>') +
       '<p class="titre" style="margin-top:12px">' + T('Gestion (Stock, RH, Finances)') + '</p>' +
-      (s.role !== 'admin' ? GEST_DROITS_UI.map(([k, t])=>'<label class="ligne-chk"><input type="checkbox" id="gs-g-' + k + '" ' + ((s.gest || {})[k] ? 'checked' : '') + '><span class="f1">' + esc(T(t)) + '</span></label>').join('') : '') +
+      (s.role !== 'admin' ? GEST_DROITS_UI.map(([k, t])=>{ const interdit = ((S.ref.GEST_INTERDITS || {})[s.role] || []).includes(k); return '<label class="ligne-chk"' + (interdit ? ' style="opacity:.55"' : '') + '><input type="checkbox" id="gs-g-' + k + '" ' + ((s.gest || {})[k] && !interdit ? 'checked' : '') + (interdit ? ' disabled' : '') + '><span class="f1">' + esc(T(t)) + '</span>' + (interdit ? '<span class="tag">' + T('jamais pour ce rôle') + '</span>' : '') + '</label>'; }).join('') : '') +
       champ('gs-emp', T('Code pointeuse (n° de l\'employé)'), (s.gest || {}).empCode || '', { type:'number' }) +
       '<p class="mut">' + T('Sert pour sa fiche de paie et ses accès SOP Stock.') + '</p>' +
       champ('gs-compte', T('Compte de gestion sur son téléphone (nom d\'utilisateur)'), (s.gest || {}).compte || '', { ph:'ex. : mejdoub' }) + '</div></div></div>' +
@@ -247,16 +251,41 @@ A.gStaff = (id)=>{
   const m = ouvrir(dessin(), 'large'); m.gs = ui; m.redessiner = ()=>{ lire(); majModale(dessin(), m); const p = $('#gs-pin'); if(p && ui.s.pinTape) p.value = ui.s.pinTape; }; m.lire = lire;
 };
 const mGs = ()=>PILE.find(x=>x.gs);
+/* lot 2 : ce que voit cet employé (gérant seul) ; sans réglage ici, il voit ce que prévoit son rôle */
+function blocLectureEmploye(s){
+  const base = (S.cfg.lectureRoles || {})[s.role] || [];
+  return '<p class="titre" style="margin-top:12px">👁 ' + T('Ce qu\'il voit') + '</p><p class="mut">' + T('Sans réglage ici, il voit ce que prévoit son rôle (Réglages › Qui voit quoi).') + '</p>' +
+    Object.entries(S.ref.LECTURE || {}).map(([k, t])=>{ const val = s.lecture && s.lecture[k] != null ? s.lecture[k] : base.includes(k); return '<label class="ligne-chk"><input type="checkbox" data-c="gsLecture" data-v="' + k + '" ' + (val ? 'checked' : '') + '><span class="f1">' + esc(T(t)) + '</span>' + (s.lecture && s.lecture[k] != null && s.lecture[k] !== base.includes(k) ? '<span class="tag o">' + T('modifié') + '</span>' : '') + '</label>'; }).join('') +
+    '<p class="mut">' + T('Règle fixe : celui qui compte un tiroir ne voit jamais le montant attendu de ce comptage.') + '</p>';
+}
 Object.assign(A, {
-  gsRole(k){ const m = mGs(); m.ga = null; m.gs.s.role = k; m.gs.s.droits = {}; m.redessiner(); },
+  gsRole(k){ const m = mGs(); m.ga = null; m.gs.s.role = k; m.gs.s.droits = {}; m.gs.s.lecture = {}; m.redessiner(); },
+  gsLecture(val, el){ const m = mGs(); const s = m.gs.s; const base = ((S.cfg.lectureRoles || {})[s.role] || []).includes(el.dataset.v); s.lecture = s.lecture || {}; if(val === base) delete s.lecture[el.dataset.v]; else s.lecture[el.dataset.v] = val; m.redessiner(); },
   gsPoste(k){ const m = mGs(); m.gs.s.poste = k; m.redessiner(); },
   gsLangue(k){ const m = mGs(); m.gs.s.langue = k; m.redessiner(); },
   gsDroit(val, el){ const m = mGs(); const s = m.gs.s; const base = ((S.ref.DROITS_ROLES || {})[s.role] || []).includes(el.dataset.v); s.droits = s.droits || {}; if(val === base) delete s.droits[el.dataset.v]; else s.droits[el.dataset.v] = val; },
   async gsOk(){
     const m = mGs(); m.lire(); const s = m.gs.s;
-    const r = await act('gestion/staff', { id:s.id, nom:s.nom, tel:s.tel, role:s.role, poste:s.poste || '', langue:s.langue, actif:s.actif, formation:s.formation, droits:s.droits, gest:s.gest || {}, remiseMax:s.remiseMax, pin:s.pinTape || undefined }, T('Employé enregistré'));
+    const r = await act('gestion/staff', { id:s.id, nom:s.nom, tel:s.tel, role:s.role, poste:s.poste || '', langue:s.langue, actif:s.actif, formation:s.formation, droits:s.droits, gest:s.gest || {}, remiseMax:s.remiseMax, pin:s.pinTape || undefined, lecture:estGerant() ? (s.lecture || {}) : undefined }, T('Employé enregistré'));
     if(r){ fermer(); S.ui.staffL = null; S.ui.rhL = null; if(s.id === S.moi.id) await recharger(true); rendre(); }
   }
+});
+
+/* ---------- lot 2 : qui voit quoi (gérant seul) ---------- */
+const ROLES_LECTURE = ['responsable', 'caissier', 'serveur', 'cuisine'];
+G.lecture = ()=>{
+  const ui = S.ui; ui.lr = ui.lr || JSON.parse(JSON.stringify(S.cfg.lectureRoles || {}));
+  const L = S.ref.LECTURE || {};
+  return '<div class="bloc"><p class="titre">👁 ' + T('Qui voit quoi') + '</p><p class="mut">' + T('Cochez, pour chaque rôle, les informations que ses employés peuvent voir. Le serveur de la caisse n\'envoie jamais à un appareil une information non cochée. Pour un employé en particulier : RH › Accès › son nom › « Ce qu\'il voit ».') + '</p>' +
+    '<div class="scroll"><table><tr><th>' + T('Information') + '</th><th class="d">' + T('Gérant') + '</th>' + ROLES_LECTURE.map(r=>'<th class="d">' + roleNom(r) + '</th>').join('') + '</tr>' +
+    Object.entries(L).map(([b, t])=>'<tr><td>' + esc(T(t)) + '</td><td class="d">✓</td>' + ROLES_LECTURE.map(r=>'<td class="d"><input type="checkbox" data-c="glBloc" data-v="' + r + '|' + b + '" ' + ((ui.lr[r] || []).includes(b) ? 'checked' : '') + ' style="width:20px;height:20px"></td>').join('') + '</tr>').join('') + '</table></div>' +
+    '<p class="mut">' + T('Règle fixe : celui qui compte un tiroir ne voit jamais le montant attendu de ce comptage.') + ' ' + T('Le gérant voit tout.') + ' ' + T('Chaque changement est noté dans l\'historique des actions (avant / après).') + '</p>' +
+    '<div class="flex" style="justify-content:flex-end"><button class="btn c" data-a="glDefaut">' + T('Valeurs de départ') + '</button><button class="btn r g" data-a="glOk">' + T('Enregistrer') + '</button></div></div>';
+};
+Object.assign(A, {
+  glBloc(val, el){ const [r, b] = el.dataset.v.split('|'); const l = S.ui.lr[r] = (S.ui.lr[r] || []).filter(x=>x !== b); if(val) l.push(b); },
+  async glOk(){ const r = await sauverCfg({ lectureRoles:S.ui.lr }, T('Enregistré')); if(r) S.ui.lr = null; rendre(); },
+  async glDefaut(){ if(!await confirmer(T('Remettre les valeurs de départ pour tous les rôles ?'))) return; S.ui.lr = JSON.parse(JSON.stringify(S.ref.LECTURE_ROLES || {})); rendre(); }
 });
 
 /* ---------- postes cuisine et bons papier ---------- */
@@ -366,10 +395,10 @@ G.fidelite = ()=>{
   const J = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
   return '<div class="bloc"><p class="titre">⭐ ' + T('Fidélité') + '</p>' + chk('gf-actif', T('Activer les points fidélité'), f.actif) + '<div class="form3">' + champ('gf-da', T('1 point tous les … DA'), f.daParPoint, { type:'number' }) + champ('gf-seuil', T('Points pour une récompense'), f.seuil, { type:'number' }) + champ('gf-val', T('Récompense (DA de remise)'), f.valeur, { type:'number' }) + '</div>' +
     '<p class="mut">' + T('Exemple : 1 point / 100 DA, 100 points = 500 DA de remise. Les points se gagnent avec le numéro de téléphone du client.') + '</p></div>' +
-    '<div class="bloc"><p class="titre">🎯 ' + T('Objectif de chiffre par jour') + '</p><p class="mut">' + T('L\'équipe ne voit que le pourcentage atteint, jamais le montant.') + '</p><div class="form3">' + J.map((j, d)=>champ('go-' + d, T(j), o[d] || '', { type:'number', ph:'DA' })).join('') + '</div></div>' +
+    (voit('chiffre') ? '<div class="bloc"><p class="titre">🎯 ' + T('Objectif de chiffre par jour') + '</p><p class="mut">' + T('L\'équipe ne voit que le pourcentage atteint, jamais le montant.') + '</p><div class="form3">' + J.map((j, d)=>champ('go-' + d, T(j), o[d] || '', { type:'number', ph:'DA' })).join('') + '</div></div>' : '') +
     '<div class="flex" style="justify-content:flex-end"><button class="btn r g" data-a="gFidOk">' + T('Enregistrer') + '</button></div>';
 };
-A.gFidOk = async ()=>{ const o = {}; for(let d = 0; d < 7; d++) o[d] = num(v('go-' + d)); await sauverCfg({ fidelite:{ actif:v('gf-actif'), daParPoint:num(v('gf-da')), seuil:num(v('gf-seuil')), valeur:num(v('gf-val')) }, objectifs:o }); };
+A.gFidOk = async ()=>{ const o = {}; for(let d = 0; d < 7; d++) o[d] = num(v('go-' + d)); await sauverCfg(Object.assign({ fidelite:{ actif:v('gf-actif'), daParPoint:num(v('gf-da')), seuil:num(v('gf-seuil')), valeur:num(v('gf-val')) } }, voit('chiffre') ? { objectifs:o } : {})); };
 
 /* ---------- commandes des clients (36, 59) ---------- */
 G.enligne = ()=>{
@@ -487,7 +516,7 @@ function gPerm(){
   return { isAdmin:false, permissions:perms, dettes:false, appareil:true };
 }
 function gOngletPermis(k){
-  if(typeof NATIF_G !== 'undefined' && NATIF_G[k]) return droit('gestion');   // fiche RH du logiciel : gérant (droit Gestion)
+  if(typeof NATIF_G !== 'undefined' && NATIF_G[k]) return droit('personnel');   // fiche RH du logiciel : droit « Personnel et droits » (lot 2)
   const g = gPerm(); if(!g) return false;
   if(k === 'users' || k === 'dossiers' || k === 'rentab') return !!g.isAdmin;
   if(k === 'planning') return true;   // tout le monde voit le planning
