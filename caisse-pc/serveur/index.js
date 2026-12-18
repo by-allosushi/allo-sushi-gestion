@@ -240,6 +240,8 @@ function demarrer(opts){
   route('alertes', null, (moi)=>M.alertesPour(moi));
   route('alertes/vu', null, (moi, b)=>M.alerteVue(moi, b));
   route('caisse/sortie', 'encaisser', (moi, b)=>M.sortieCaisse(moi, b));
+  route('caisse/avance', 'encaisser', (moi, b)=>M.avanceCaisse(moi, b));   // lot 7 : avance rattachée à l'employé, accord d'un responsable
+  route('rh/avances', 'personnel', (moi, b)=>M.avancesDe(moi, b));
   route('service/etat', null, ()=>M.etatService());
   route('service/ouvrir', 'encaisser', (moi, b)=>M.ouvrirService(moi, b));
   route('service/materiel', null, async ()=>{

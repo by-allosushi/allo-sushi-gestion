@@ -80,6 +80,8 @@ module.exports = {
     this.exiger(moi, 'encaisser');
     const montant = entier(x.montant); if(montant <= 0) err('Montant vide');
     const motif = txt(x.motif, 120); if(!motif) err('Raison obligatoire');
+    // lot 7 : une avance sur salaire passe par « Avance sur salaire » (employé choisi dans la liste, notée sur sa fiche)
+    if(/avance\s*(sur\s*)?(salaire|paie)|acompte/i.test(motif)) err('Pour une avance sur salaire, utilisez « Avance sur salaire » : l\'employé est choisi dans la liste');
     const caisse = this.exigerCaisse(moi);   // lot 3 : l'argent sort du tiroir de cette caisse
     this.exigerTiroirNonCompte(caisse);
     const resp = this.exigerOuAccord(moi, 'annulerCmd', x.accord);   // un responsable valide la sortie d'argent
