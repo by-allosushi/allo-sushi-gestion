@@ -2,9 +2,9 @@
 /* Service : ouverture (fond de caisse, check-list, températures, matériel), message du jour, journal des actions,
    tiroir sans vente, sorties de caisse, clôture avec comptage des billets, mode formation. */
 const { err, nowISO, entier, txt, idTemps, money } = require('./outils');
-const { BILLETS } = require('./constantes');
+const { BILLETS, CAISSES } = require('./constantes');
 
-const totalBillets = (b)=>BILLETS.reduce((s, v)=>s + v * Math.max(0, entier((b || {})[v])), 0);
+const { totalBillets } = require('./m-caisses');
 
 module.exports = {
   /* Historique des actions sensibles (61) : qui, quoi, quand, avec l'accord de qui */
@@ -35,12 +35,17 @@ module.exports = {
   etatService(){
     const jour = this.jourCourant();
     const j = this.s.get('jours', jour) || {};
-    return { jour, ouverture:j.ouverture || null, reprise:this.reprise };
+    // lot 3 : une ouverture (fond de caisse) par tiroir ; « ouverture » garde la dernière, comme avant
+    const ouvertures = {}; for(const [k, o] of Object.entries(this.ouverturesDuJour(jour))) ouvertures[k] = { le:o.le, par:o.par };
+    const comptes = {}; for(const [k, c] of Object.entries(this.comptesDuJour(jour))) comptes[k] = { le:c.le, par:c.par, enAttente:!!c.enAttente };
+    return { jour, ouverture:j.ouverture || null, ouvertures, comptes, reprise:this.reprise };
   },
   ouvrirService(moi, x){
     this.exiger(moi, 'encaisser');
     const jour = this.jourCourant();
     const j = this.s.get('jours', jour) || { jour };
+    const caisse = CAISSES[x.caisse] ? x.caisse : this.exigerCaisse(moi);   // lot 3 : le fond est compté dans le tiroir de cette caisse
+    this.exigerTiroirNonCompte(caisse);
     const cfg = this.cfg();
     const billets = {}; for(const v of BILLETS) billets[v] = Math.max(0, entier((x.billets || {})[v]));
     const fond = x.fond != null && !x.billets ? Math.max(0, entier(x.fond)) : totalBillets(billets);
@@ -50,11 +55,13 @@ module.exports = {
       const val = v === '' || v == null ? null : Number(v);
       return { nom:f.nom, min:f.min, max:f.max, val, alerte:val != null && (val < f.min || val > f.max) };
     });
-    const ouverture = { le:nowISO(), par:moi.nom, fond, billets, checklist, temperatures, materiel:Array.isArray(x.materiel) ? x.materiel.slice(0, 20) : [],
+    const ouverture = { le:nowISO(), par:moi.nom, caisse, fond, billets, checklist, temperatures, materiel:Array.isArray(x.materiel) ? x.materiel.slice(0, 20) : [],
       manque:checklist.filter(c=>!c.ok).map(c=>c.t), alertes:temperatures.filter(t=>t.alerte).map(t=>t.nom + ' : ' + t.val + ' °C') };
-    if(j.ouverture) ouverture.avant = j.ouverture;   // ouverture refaite : on garde la première
-    this.s.set('jours', jour, Object.assign({}, j, { ouverture }));
-    this.action(moi, 'Ouverture du service — fond de caisse ' + money(fond) + (ouverture.alertes.length ? ' — ALERTE ' + ouverture.alertes.join(', ') : ''), { type:'ouverture', montant:fond });
+    const ouvertures = Object.assign({}, this.ouverturesDuJour(jour));
+    if(ouvertures[caisse]) ouverture.avant = ouvertures[caisse];   // ouverture refaite : on garde la première
+    ouvertures[caisse] = ouverture;
+    this.s.set('jours', jour, Object.assign({}, j, { ouverture, ouvertures }));
+    this.action(moi, 'Ouverture du service — ' + CAISSES[caisse] + ' — fond de caisse ' + money(fond) + (ouverture.alertes.length ? ' — ALERTE ' + ouverture.alertes.join(', ') : ''), { type:'ouverture', montant:fond, caisse });
     this.diffuser('service', this.etatService());
     return this.etatService();
   },
@@ -63,53 +70,72 @@ module.exports = {
   tiroirSansVente(moi, x){
     this.exiger(moi, 'tiroir');
     const motif = txt(x.motif, 120); if(!motif) err('Raison obligatoire');
-    this.action(moi, 'Tiroir ouvert sans vente : ' + motif, { type:'tiroir' });
-    this.imprimer('tiroir', {});
-    return { ok:true };
+    const caisse = this.exigerCaisse(moi);   // lot 3 : c'est le tiroir de cette caisse qui s'ouvre, noté au rapport de ce tiroir
+    this.action(moi, 'Tiroir ouvert sans vente (' + CAISSES[caisse] + ') : ' + motif, { type:'tiroir', caisse });
+    this.imprimer('tiroir', { caisse });
+    return { ok:true, caisse };
   },
   /* Argent sorti de la caisse (achat urgent, avance…) : déduit des espèces attendues */
   sortieCaisse(moi, x){
     this.exiger(moi, 'encaisser');
     const montant = entier(x.montant); if(montant <= 0) err('Montant vide');
     const motif = txt(x.motif, 120); if(!motif) err('Raison obligatoire');
+    const caisse = this.exigerCaisse(moi);   // lot 3 : l'argent sort du tiroir de cette caisse
+    this.exigerTiroirNonCompte(caisse);
     const resp = this.exigerOuAccord(moi, 'annulerCmd', x.accord);   // un responsable valide la sortie d'argent
-    const s = { id:idTemps('s'), jour:this.jourCourant(), le:nowISO(), montant, motif, par:moi.nom, accord:resp ? resp.nom : '' };
+    const s = { id:idTemps('s'), jour:this.jourCourant(), le:nowISO(), montant, motif, par:moi.nom, accord:resp ? resp.nom : '', caisse };
     if(moi.formation) return s;
     this.s.set('sorties', s.id, s);
-    this.action(moi, 'Sortie de caisse ' + money(montant) + ' : ' + motif, { type:'sortie', montant, accord:s.accord });
-    this.imprimer('tiroir', {});
+    this.action(moi, 'Sortie de caisse ' + money(montant) + ' (' + CAISSES[caisse] + ') : ' + motif, { type:'sortie', montant, accord:s.accord, caisse });
+    this.imprimer('tiroir', { caisse });
     return s;
   },
 
-  /* Clôture (14) : comptage des billets, écart avec les espèces attendues, rapport envoyé sur Firebase (31) */
+  /* Clôture (14) — lot 3 : chaque tiroir est compté à l'aveugle avant (comptage obligatoire, écart justifié et signalé au gérant) ;
+     les tables encore ouvertes passent sur la journée suivante (« reportée ») ; la journée clôturée est ensuite verrouillée.
+     Rapport envoyé sur Firebase (31). */
   cloturer(moi, x){
     if(typeof x === 'string' || x == null) x = { jour:x, forcer:arguments[2] };
     this.exiger(moi, 'rapport');
     const jour = x.jour || this.jourCourant();
-    const R = this.rapport(jour);
-    if(R.ouvertes.length && !x.forcer) err('Il reste ' + R.ouvertes.length + ' commande(s) ouverte(s) : encaissez-les ou annulez-les');
-    if(R.cloture) err('Journée déjà clôturée');
-    const j = this.s.get('jours', jour) || { jour };
-    let compte = null;
-    if(x.billets){
-      const billets = {}; for(const v of BILLETS) billets[v] = Math.max(0, entier(x.billets[v]));
-      const total = totalBillets(billets);
-      compte = { billets, total, attendu:R.especesAttendues, ecart:total - R.especesAttendues, garde:Math.max(0, entier(x.garde)), commentaire:txt(x.commentaire, 200), par:moi.nom, parId:moi.id };
+    if(this.verrouille(jour)) err('Journée déjà clôturée');
+    // les billets envoyés avec la clôture = comptage du tiroir de cette caisse (s'il n'est pas déjà fait)
+    if(x.billets || x.vide){
+      const k = CAISSES[x.caisse] ? x.caisse : this.exigerCaisse(moi);
+      const deja = this.compteDuJour(jour, k);
+      if(!deja || deja.enAttente){
+        const r = this.compterTiroir(moi, { jour, caisse:k, billets:x.billets, vide:x.vide, justification:x.justification || x.commentaire, garde:x.garde });
+        if(r.justifier) return Object.assign({ jour, justifier:true }, r);
+      }
     }
+    const R = this.rapport(jour);
+    if(R.aCompter.length) err('Comptage obligatoire avant la clôture : ' + R.aCompter.map(k=>{ const c = R.caisses[k].compte; return 'tiroir de la ' + CAISSES[k] + (c && c.enAttente ? ' (justification de l\'écart)' : ' (à compter)'); }).join(', '));
+    if(R.ouvertes.length && !x.forcer) err('Il reste ' + R.ouvertes.length + ' commande(s) ouverte(s) : encaissez-les, ou confirmez la clôture pour les reporter sur la journée suivante');
+    const j = this.s.get('jours', jour) || { jour };
+    const comptes = this.comptesDuJour(jour);
+    const L = Object.values(comptes);
+    // compte de la journée = total des tiroirs (même forme qu'avant le lot 3)
+    const billets = {}; for(const v of BILLETS) billets[v] = L.reduce((s, c)=>s + entier((c.billets || {})[v]), 0);
+    const compte = L.length ? { billets, total:L.reduce((s, c)=>s + c.total, 0), attendu:L.reduce((s, c)=>s + c.attendu, 0), ecart:L.reduce((s, c)=>s + c.ecart, 0),
+      garde:L.reduce((s, c)=>s + entier(c.garde), 0), commentaire:L.map(c=>c.justification || c.commentaire).filter(Boolean).join(' — '),
+      par:[...new Set(L.map(c=>c.par))].join(', '), parId:L.length === 1 || L.every(c=>c.parId === L[0].parId) ? L[0].parId : '', comptesPar:L.map(c=>c.parId) } : null;
     // le mode formation ne laisse aucune trace dans les chiffres
     for(const c of this.s.liste('cmd').filter(c=>c.jour === jour && c.formation)) this.s.del('cmd', c.id);
-    this.s.set('jours', jour, Object.assign({}, j, { jour, clotureLe:nowISO(), cloturePar:moi.nom, compte }));
+    this.s.set('jours', jour, Object.assign({}, j, { jour, clotureLe:nowISO(), cloturePar:moi.nom, compte, comptes }));
+    // lot 3 : tables encore ouvertes rattachées à la journée suivante, jamais comptées ici
+    const reportees = this.reporterOuvertes(moi, jour);
     const R2 = this.rapport(jour);
     R2.compte = compte;
     this.s.set('jours', jour, Object.assign({}, this.s.get('jours', jour), { z:R2 }));
     this.versSync('pos_jours', jour, R2);
-    this.action(moi, 'Clôture de la journée ' + jour + ' — CA ' + money(R2.ca) + (compte ? ' — écart caisse ' + money(compte.ecart) : ''), { type:'cloture', montant:R2.ca });
+    this.action(moi, 'Clôture de la journée ' + jour + ' — CA ' + money(R2.ca) + (compte ? ' — écart caisse ' + money(compte.ecart) : '') + (reportees.length ? ' — ' + reportees.length + ' commande(s) reportée(s)' : ''), { type:'cloture', montant:R2.ca });
     try{ this.s.copieDuJour(jour); }catch(e){ console.error('Copie du jour impossible', e.message); }
     // lot 1 : le journal des actions n'est plus jamais effacé (historique gardé pour toujours)
     // lot 2 : comptage à l'aveugle — le Z imprimé à côté du tiroir et le rapport rendu à celui qui a compté n'ont ni l'attendu ni l'écart
     const pourLui = this.rapportPour(moi, jour);
     this.imprimer('z', { R:pourLui });
     this.diffuser('jour', { jour:this.jourCourant() });
+    this.diffuser('service', this.etatService());
     return pourLui;
   },
 

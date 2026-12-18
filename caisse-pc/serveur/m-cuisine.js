@@ -56,7 +56,7 @@ module.exports = {
   /* Bon à refaire (43) : le plat repart en préparation, la perte est notée avec sa raison */
   refaire(moi, x){
     this.exiger(moi, 'cuisine');
-    const c = this.cmd(x.id);
+    const c = this.cmd(x.id); this.exigerModifiable(c);   // lot 3 : la perte d'une journée clôturée ne bouge plus
     const l = c.lignes.find(y=>y.id === x.lid) || err('Plat introuvable');
     if(l.statut !== 'envoye') err('Ce plat n\'est pas en cuisine');
     const motif = txt(x.motif, 120); if(!motif) err('Raison obligatoire (brûlé, tombé, erreur…)');

@@ -25,6 +25,16 @@ const USAGES = [
 ];
 const usageAppareil = ()=>ls.get('usageAppareil', 'perso');
 /* page d'ouverture : celle de l'appareil si l'employé y a droit, sinon l'accueil */
+/* lot 3 : bloc « Tiroir-caisse de cet appareil » (gérant) */
+function blocCaisseAppareil(){
+  const k = S.moi.caisseAppareil || '';
+  const imps = S.cfg.imprimantes || [], role = { C1:'caisse-salle', C2:'caisse-comptoir' }[k];
+  const sansImp = k && !imps.some(i=>(i.roles || []).includes(role));
+  return '<label class="l" style="margin-top:14px">🗄 ' + T('Tiroir-caisse de cet appareil') + '</label><div class="cats">' +
+    [['', T('Pas une caisse')], ['C1', nomCaisse('C1')], ['C2', nomCaisse('C2')]].map(([v, t])=>'<span class="cat ' + (v === k ? 'on' : '') + '" data-a="caisseAppareil" data-v="' + v + '">' + esc(t) + '</span>').join('') + '</div>' +
+    '<p class="mut">' + T('Chaque paiement, sortie d\'espèces et ouverture du tiroir est noté sur la caisse de l\'appareil, et c\'est son tiroir qui s\'ouvre. Chaque tiroir est compté à part à la clôture. Tant qu\'aucun appareil n\'est déclaré, il n\'y a qu\'un tiroir.') + '</p>' +
+    (sansImp ? '<div class="alerte o">⚠ ' + T('Aucune imprimante n\'ouvre le tiroir de la {c} : Réglages › Imprimantes, cochez « {r} » sur l\'imprimante reliée à ce tiroir.', { c:nomCaisse(k), r:T(k === 'C1' ? 'Caisse 1 : tickets et tiroir' : 'Caisse 2 : tickets et tiroir') }) + '</div>' : '');
+}
 function vueDepart(){
   const u = USAGES.find(x=>x[0] === usageAppareil()) || USAGES[0];
   const v = u[3];
@@ -63,10 +73,17 @@ Object.assign(A, {
     const u = usageAppareil();
     ouvrir(entete('🖥 ' + T('Cet appareil'), T('Page qui s\'ouvre après la connexion, sur cet appareil seulement')) + '<div class="mb"><div class="choix" style="grid-template-columns:1fr">' +
       USAGES.map(([k, ic, t])=>'<div class="ch ' + (k === u ? 'on' : '') + '" data-a="usageChoix" data-v="' + k + '">' + ic + ' ' + esc(T(t)) + '</div>').join('') + '</div>' +
+      blocCaisseAppareil() +
       (u === 'kds' ? '<label class="l" style="margin-top:10px">' + T('Poste de cet écran') + '</label><div class="cats">' + (S.cfg.postes || []).map(p=>'<span class="cat ' + (ls.get('poste', '') === p.id ? 'on' : '') + '" data-a="usagePoste" data-v="' + p.id + '">' + esc(nomPoste(p.id)) + '</span>').join('') + '</div>' : '') +
       '<p class="mut" style="margin-top:12px">' + T('Chaque employé garde ses propres droits : s\'il n\'a pas accès à cette page, il arrive sur son accueil. Le bouton 🏠 ramène toujours à l\'accueil.') + '</p>' +
       '<p class="mut">' + T('Tickets : dans Réglages › Imprimantes, cochez « Tickets du service à table » sur l\'imprimante de la caisse salle, et « Tickets emporter et livraison » sur celle de l\'autre caisse.') + '</p></div>');
   },
   usageChoix(k){ ls.set('usageAppareil', k); fermer(); toast(T('Enregistré')); A.usageAppareil(); },
+  /* lot 3 : déclarer cet appareil Caisse 1, Caisse 2 ou aucune (le tiroir qui s'ouvre est celui de la caisse qui encaisse) */
+  async caisseAppareil(k){
+    const u = USAGES.find(x=>x[0] === usageAppareil()) || USAGES[0];
+    const r = await act('appareil/caisse', { caisse:k, nom:T(u[2]) + ' · ' + (navigator.platform || '').slice(0, 20) }, T('Enregistré'));
+    if(r){ fermer(); await recharger(true); A.usageAppareil(); }
+  },
   usagePoste(k){ ls.set('poste', k); fermer(); toast(T('Enregistré')); A.usageAppareil(); }
 });

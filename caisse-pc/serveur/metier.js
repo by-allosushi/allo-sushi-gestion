@@ -8,7 +8,7 @@
 const path = require('path');
 const fs = require('fs');
 const { ErreurMetier, err, nowISO, rid, entier, txt, pad, isoLocal, heure, money, hashPin, minutesHHMM, telPropre, idTemps } = require('./outils');
-const { POSTES_DEFAUT, MODES, TYPES, NATURES, SOURCES, ALLERGENES, DROITS, ROLES, LANGUES, BILLETS, DROITS_INTERDITS, LECTURE } = require('./constantes');
+const { POSTES_DEFAUT, MODES, TYPES, NATURES, SOURCES, ALLERGENES, DROITS, ROLES, LANGUES, BILLETS, DROITS_INTERDITS, LECTURE, CAISSES } = require('./constantes');
 const { Secrets, retirerMotdepasse } = require('./secrets');
 
 // Ancien code administrateur de l'installation d'essai (lot 0) : refusé à la création, à changer à la connexion
@@ -25,6 +25,7 @@ const CFG_DEFAUT = ()=>({
   checklist:['Sol et tables propres', 'Riz prêt', 'Mise en place faite', 'Toilettes propres', 'Monnaie suffisante'],
   frigos:[{ nom:'Frigo sushi', min:0, max:4 }, { nom:'Frigo wok', min:0, max:4 }, { nom:'Congélateur', min:-25, max:-18 }],
   objectifs:{}, messageJour:null, alerteRetard:true,
+  seuilEcart:1,        // lot 3 : écart de caisse à justifier et signalé au gérant dès 1 DA (décision E3 §12.1), réglable par le gérant
   fidelite:{ actif:false, daParPoint:100, seuil:100, valeur:500 },
   enligne:{ ouvert:true, tablette:'direct', qr:'validation', site:'appel', messageFerme:'Commandes en ligne fermées pour le moment' },
   sync:{ actif:false, apiKey:'', email:'', motdepasse:'', projet:'allo-sushi-project' }
@@ -91,6 +92,7 @@ class Metier {
     const ouvertes = this.s.liste('cmd').filter(x=>x.statut === 'ouverte' || x.statut === 'a_valider').length;
     this.reprise = { le:nowISO(), ouvertes };
     this.migrerDroitsLot2();   // lot 2 : « Gestion » découpé en droits séparés
+    this.migrerReportsLot3();  // lot 3 : une commande ouverte restée sur une journée clôturée passe sur la journée en cours
     try{ this.syncEquipe(); }catch(e){}
     this.s.set('meta', 'demarrage', this.reprise);
   }
@@ -167,7 +169,8 @@ class Metier {
   }
   moiPublic(st){
     return { id:st.id, nom:st.nom, role:st.role, droits:this.droitsDe(st), gest:st.role === 'admin' ? Object.assign(gestPropre({ sopstock:1, depenses:1, pointage:1, paie:1, restopro:1, achats:1, stocks:1, planning:1, haccp:1, fiches:1 }), { empCode:(st.gest || {}).empCode || '' }) : this.gestEffectif(st), langue:st.langue || 'fr', poste:st.poste || '', formation:!!st.formation,
-      changerPin:!!st.pinProvisoire, taches:st.taches || [], checklist:st.checklist || [], checklistFaite:!!this.s.get('checklists', st.id + '_' + this.jourCourant()), lecture:this.lectureDe(st), remiseMax:st.remiseMax != null ? st.remiseMax : this.cfg().remiseMax };
+      changerPin:!!st.pinProvisoire, taches:st.taches || [], checklist:st.checklist || [], checklistFaite:!!this.s.get('checklists', st.id + '_' + this.jourCourant()), lecture:this.lectureDe(st), remiseMax:st.remiseMax != null ? st.remiseMax : this.cfg().remiseMax,
+      caisse:this.caisseDe(st), caisseAppareil:CAISSES[st.caisse] ? st.caisse : '', unTiroir:!this.caissesDeclarees().length };   // lot 3 : caisse de cet appareil ('' = pas une caisse)
   }
   verifierPin(staffId, pin){
     const st = this.s.get('staff', staffId);
@@ -182,7 +185,7 @@ class Metier {
     delete bloc[staffId];
     return st;
   }
-  connexion(staffId, pin, appareil){
+  connexion(staffId, pin, appareil, appareilId){
     let st = this.verifierPin(staffId, pin);
     // lot 0 : l'ancien code administrateur d'essai 000000 doit être changé ; le gérant choisit son code dès cette connexion
     if(st.role === 'admin' && String(pin) === CODE_ADMIN_ESSAI && !st.pinProvisoire){
@@ -190,7 +193,7 @@ class Metier {
       this.action(st, 'Code administrateur 000000 : changement obligatoire demandé');
     }
     const jeton = rid(24);
-    this.s.set('jetons', jeton, { staff:st.id, appareil:txt(appareil, 60), le:nowISO() });
+    this.s.set('jetons', jeton, { staff:st.id, appareil:txt(appareil, 60), appareilId:txt(appareilId, 60), le:nowISO() });   // lot 3 : l'appareil dit de quelle caisse il est
     this.s.set('staff', st.id, Object.assign({}, st, { vuLe:nowISO() }));
     return { jeton, moi:this.moiPublic(st) };
   }
@@ -437,6 +440,7 @@ class Metier {
     if(x.bonsPapier) c.bonsPapier = x.bonsPapier;
     for(const k of ['fraisLivraison', 'remiseMax', 'coupureHeure', 'quotaPersonnel']) if(x[k] != null) c[k] = Math.max(0, entier(x[k]));
     for(const k of ['ticketAuto', 'tiroirAuto', 'alerteRetard']) if(x[k] != null) c[k] = !!x[k];
+    if(x.seuilEcart != null) c.seuilEcart = Math.max(1, entier(x.seuilEcart));   // lot 3 : gérant seul (exigerPourCfg)
     if(x.ticketLangue) c.ticketLangue = ['fr', 'ar', 'fr+ar'].includes(x.ticketLangue) ? x.ticketLangue : 'fr';
     if(x.notesRapides) c.notesRapides = x.notesRapides.map(n=>txt(n, 40)).filter(Boolean).slice(0, 30);
     if(x.checklist) c.checklist = x.checklist.map(n=>txt(n, 80)).filter(Boolean).slice(0, 30);
@@ -547,7 +551,7 @@ class Metier {
     }
     return v;
   }
-  ouverte(c){ if(c.statut !== 'ouverte' && c.statut !== 'a_valider') err('Cette commande est déjà ' + (c.statut === 'payee' ? 'payée' : 'annulée')); }
+  ouverte(c){ if(c.statut !== 'ouverte' && c.statut !== 'a_valider') err('Cette commande est déjà ' + (c.statut === 'payee' ? 'payée' : 'annulée')); this.exigerModifiable(c); }
   trace(c, moi, quoi){ c.historique = (c.historique || []).concat([{ le:nowISO(), par:moi ? moi.nom : 'Client', quoi }]).slice(-200); }
 
   majCmd(moi, x){
@@ -772,16 +776,19 @@ class Metier {
     const recu = x.mode === 'especes' && x.recu ? entier(x.recu) : null;
     if(recu != null && recu < montant) err('Somme reçue inférieure au montant');
     const pourboire = Math.max(0, entier(x.pourboire));
+    // lot 3 : chaque paiement note la caisse qui encaisse et la journée où l'argent est reçu ; les espèces vont dans le tiroir de cette caisse
+    const caisse = x.mode === 'especes' ? this.exigerCaisse(moi) : this.caisseDe(moi);
+    if(x.mode === 'especes') this.exigerTiroirNonCompte(caisse);
     if(montant > 0 || pourboire > 0) c.paiements.push({ id:'p' + rid(3), mode:x.mode, montant, recu, rendu:recu != null ? recu - montant - pourboire : null, pourboire, bon:x.mode === 'bon' ? txt(x.bon, 30) : '',
-      par:moi.nom, parId:moi.id, le:nowISO(), lignes:Array.isArray(x.lignes) ? x.lignes.slice(0, 100) : null });
+      par:moi.nom, parId:moi.id, le:nowISO(), jour:this.jourCourant(), caisse, lignes:Array.isArray(x.lignes) ? x.lignes.slice(0, 100) : null });
     if(recu != null && recu - montant - pourboire < 0) err('Somme reçue inférieure au montant + pourboire');
     for(const lid of x.lignes || []){ const l = c.lignes.find(y=>y.id === lid); if(l) l.payee = true; }
     const resteApres = total - c.paiements.reduce((s, p)=>s + p.montant, 0);
     this.trace(c, moi, 'Paiement ' + money(montant) + ' (' + MODES[x.mode] + ')' + (pourboire ? ' + pourboire ' + money(pourboire) : ''));
     if(resteApres <= 0) this.cloreCmd(moi, c);
     this.sauver(c);
-    if(x.mode === 'especes' && this.cfg().tiroirAuto) this.imprimer('tiroir', { type:c.type });
-    if(c.statut === 'payee' && (this.cfg().ticketAuto || x.ticket)) this.imprimer('ticket', { cmd:c, langue:x.langue });
+    if(x.mode === 'especes' && this.cfg().tiroirAuto) this.imprimer('tiroir', { caisse });   // lot 3 : le tiroir de la caisse qui encaisse
+    if(c.statut === 'payee' && (this.cfg().ticketAuto || x.ticket)) this.imprimer('ticket', { cmd:c, langue:x.langue, caisse });
     return c;
   }
   /* Commande soldée : on libère les tables, on note le client (fidélité, dernière commande) */
@@ -804,9 +811,10 @@ class Metier {
   }
   annulerPaiement(moi, x){
     const c = this.cmd(x.id);
-    const resp = this.exigerOuAccord(moi, 'annulerCmd', x.accord);
     const i = c.paiements.findIndex(p=>p.id === x.pid); if(i < 0) err('Paiement introuvable');
     const p = c.paiements[i];
+    this.exigerModifiable(c, p);   // lot 3 : jamais sur une journée clôturée
+    const resp = this.exigerOuAccord(moi, 'annulerCmd', x.accord);
     if(p.mode === 'credit' && c.client && c.client.tel){
       const cl = this.s.get('clients', c.client.tel);
       if(cl){ const cr = cl.credit || { plafond:0, solde:0 }; this.s.set('clients', cl.tel, Object.assign({}, cl, { credit:{ plafond:cr.plafond, solde:cr.solde - p.montant } })); }
@@ -927,11 +935,13 @@ class Metier {
     const cr = cl.credit || { plafond:0, solde:0 };
     if(m > cr.solde) err('Le client ne doit que ' + money(cr.solde));
     const mode = MODES[x.mode] && x.mode !== 'credit' && x.mode !== 'bon' ? x.mode : 'especes';
-    const r = { le:nowISO(), montant:-m, mode, par:moi.nom, jour:this.jourCourant() };
+    const caisse = mode === 'especes' ? this.exigerCaisse(moi) : this.caisseDe(moi);   // lot 3 : dans le tiroir de la caisse qui encaisse
+    if(mode === 'especes') this.exigerTiroirNonCompte(caisse);
+    const r = { le:nowISO(), montant:-m, mode, par:moi.nom, jour:this.jourCourant(), caisse };
     this.s.set('clients', cl.tel, Object.assign({}, cl, { credit:{ plafond:cr.plafond, solde:cr.solde - m }, mouvements:(cl.mouvements || []).concat([r]).slice(-500) }));
-    this.s.set('reglements', 'r' + Date.now().toString(36) + rid(2), { tel:cl.tel, nom:cl.nom, montant:m, mode, par:moi.nom, le:r.le, jour:r.jour });
+    this.s.set('reglements', 'r' + Date.now().toString(36) + rid(2), { tel:cl.tel, nom:cl.nom, montant:m, mode, par:moi.nom, le:r.le, jour:r.jour, caisse });
     this.action(moi, 'Remboursement crédit ' + (cl.nom || cl.tel) + ' : ' + money(m), { montant:m });
-    if(mode === 'especes' && this.cfg().tiroirAuto) this.imprimer('tiroir', {});
+    if(mode === 'especes' && this.cfg().tiroirAuto) this.imprimer('tiroir', { caisse });
     return this.clientVue(moi, this.s.get('clients', cl.tel));
   }
 
@@ -964,7 +974,6 @@ class Metier {
         }
         for(const p of l.parts) for(const r of p.refaits || []){ R.pertes.push({ num:c.num, nom:p.n, motif:r.motif, par:r.par, valeur:Math.round(l.prix / Math.max(1, l.parts.length)) }); R.totPertes += Math.round(l.prix / Math.max(1, l.parts.length)); }
       }
-      for(const p of c.paiements) if(p.pourboire){ R.pourboires += p.pourboire; R.pourboiresParServeur[c.serveur || '—'] = (R.pourboiresParServeur[c.serveur || '—'] || 0) + p.pourboire; }
       if(c.avis){ R.avis.n++; R.avis.somme += c.avis.note; R.avis.notes[c.avis.note] = (R.avis.notes[c.avis.note] || 0) + 1; }
       if(c.statut === 'annulee'){ R.annuleesCmd++; continue; }
       if(c.nature && c.nature !== 'normal'){
@@ -980,23 +989,40 @@ class Metier {
         const lv = R.parLivreur[c.livreur || '—'] || (R.parLivreur[c.livreur || '—'] = { nb:0, frais:0, montant:0 });
         lv.nb++; lv.frais += entier(c.fraisLivraison); lv.montant += tot;
       }
-      for(const p of c.paiements) R.parMode[p.mode] = (R.parMode[p.mode] || 0) + p.montant;
       const t = R.parType[c.type] || (R.parType[c.type] = { nb:0, ca:0 }); t.nb++; t.ca += tot;
       const s = R.parServeur[c.serveur || '—'] || (R.parServeur[c.serveur || '—'] = { nb:0, ca:0, couverts:0 }); s.nb++; s.ca += tot; s.couverts += c.couverts || 0;
       const so = R.parSource[c.source || 'caisse'] || (R.parSource[c.source || 'caisse'] = { nb:0, ca:0 }); so.nb++; so.ca += tot;
       const h = new Date(c.creeLe).getHours(); R.parHeure[h] = (R.parHeure[h] || 0) + tot;
       if(c.remise){ const v = this.valeurRemise(c); R.totRemises += v; R.remises.push({ num:c.num, valeur:v, motif:c.remise.motif, par:c.remise.par, accord:c.remise.accord }); }
     }
+    // lot 3 (dictionnaire I-20, I-21) : encaissements et pourboires comptés à la date où l'argent est reçu, même sur une commande pas encore soldée
+    R.pourboiresParMode = {}; R.encaissementsEnCours = 0;
+    for(const c of this.s.liste('cmd')){
+      if(c.formation) continue;
+      for(const p of c.paiements || []){
+        if((p.jour || c.jour) !== jour) continue;
+        R.parMode[p.mode] = (R.parMode[p.mode] || 0) + p.montant;
+        if(c.statut === 'ouverte' || c.statut === 'a_valider') R.encaissementsEnCours += p.montant;
+        if(p.pourboire){ R.pourboires += p.pourboire; R.pourboiresParMode[p.mode] = (R.pourboiresParMode[p.mode] || 0) + p.pourboire; R.pourboiresParServeur[c.serveur || '—'] = (R.pourboiresParServeur[c.serveur || '—'] || 0) + p.pourboire; }
+      }
+    }
     for(const r of this.s.liste('reglements').filter(r=>r.jour === jour)){ R.reglementsCredit += r.montant; R.parModeReglements = R.parModeReglements || {}; R.parModeReglements[r.mode] = (R.parModeReglements[r.mode] || 0) + r.montant; }
     R.ventesBons = this.s.liste('ventesBons').filter(v=>v.jour === jour).reduce((s, v)=>s + v.montant, 0);
     R.parModeBons = {}; for(const v of this.s.liste('ventesBons').filter(v=>v.jour === jour)) R.parModeBons[v.mode] = (R.parModeBons[v.mode] || 0) + v.montant;
     R.credit = R.parMode.credit || 0;
     const j = this.s.get('jours', jour) || {};
-    R.fond = j.ouverture ? j.ouverture.fond : 0;
+    // lot 3 : espèces attendues calculées tiroir par tiroir (I-22) ; le total reste pour le rapport du gérant
+    R.caisses = this.tiroirs(jour);
+    const T = Object.values(R.caisses);
+    R.fond = T.reduce((s, t)=>s + t.fond, 0);
     R.sorties = this.s.liste('sorties').filter(s=>s.jour === jour);
     R.totSorties = R.sorties.reduce((s, x)=>s + x.montant, 0);
-    R.tiroirs = this.s.liste('actions').filter(a=>a.jour === jour && a.type === 'tiroir').length;
-    R.especesAttendues = R.fond + (R.parMode.especes || 0) + ((R.parModeReglements || {}).especes || 0) + (R.parModeBons.especes || 0) + R.pourboires - R.totSorties;
+    R.tiroirs = T.reduce((s, t)=>s + t.tiroirs, 0);
+    R.pourboiresEspeces = R.pourboiresParMode.especes || 0;   // seul le pourboire donné en espèces est dans le tiroir
+    R.especesAttendues = T.reduce((s, t)=>s + t.attendu, 0);
+    R.aCompter = Object.entries(R.caisses).filter(([, t])=>!t.compte || t.compte.enAttente).map(([k])=>k);
+    R.reportees = this.s.liste('cmd').filter(c=>c.reportee && c.reportee.de === jour).map(c=>({ num:c.num, numAvant:c.reportee.num, table:c.table, type:c.type, vers:c.jour }));
+    R.reporteesIci = this.s.liste('cmd').filter(c=>c.reportee && c.jour === jour).map(c=>({ num:c.num, numAvant:c.reportee.num, table:c.table, de:c.reportee.de }));
     R.ticketMoyen = R.nbCmd ? Math.round(R.ca / R.nbCmd) : 0;
     R.topPlats = Object.entries(R.topPlats).sort((a, b)=>b[1] - a[1]).slice(0, 10).map(([nom, qte])=>({ nom, qte }));
     for(const k of Object.keys(R.tempsPrep)){ const t = R.tempsPrep[k]; t.moyenne = t.n ? Math.round(t.somme / t.n * 10) / 10 : 0; delete t.somme; }
@@ -1004,7 +1030,7 @@ class Metier {
     R.avis.moyenne = R.avis.n ? Math.round(R.avis.somme / R.avis.n * 10) / 10 : null;
     R.epuises = this.s.liste('arts').filter(a=>a.epuise && !a.supprime).map(a=>a.nom);
     R.objectif = entier((this.cfg().objectifs || {})[new Date(jour + 'T12:00:00').getDay()]);
-    R.cloture = j.clotureLe ? { le:j.clotureLe, par:j.cloturePar, compte:j.compte || null } : null;
+    R.cloture = j.clotureLe ? { le:j.clotureLe, par:j.cloturePar, compte:j.compte || null, comptes:this.comptesDuJour(jour) } : null;
     R.ouverture = j.ouverture || null;
     return R;
   }
@@ -1014,6 +1040,6 @@ class Metier {
 
 Object.assign(Metier.prototype,
   require('./m-service'), require('./m-salle'), require('./m-cuisine'),
-  require('./m-clients'), require('./m-enligne'), require('./m-stats'), require('./m-droits'));
+  require('./m-clients'), require('./m-enligne'), require('./m-stats'), require('./m-droits'), require('./m-caisses'));
 
 module.exports = { Metier, ErreurMetier, DROITS, ROLES, MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS, money, heure, entier, txt };

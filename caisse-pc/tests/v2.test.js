@@ -373,7 +373,8 @@ test('RH : un seul administrateur, fiche employé, check-list du début de servi
 test('deux caisses : le ticket sort sur l\'imprimante de la bonne caisse', ()=>{
   const src = fs.readFileSync(path.join(__dirname, '..', 'serveur', 'index.js'), 'utf8');
   assert.match(src, /caisse-salle/); assert.match(src, /caisse-comptoir/);
-  assert.match(src, /impCaisse\(d && d\.cmd \? d\.cmd\.type/);
+  // lot 3 : d'abord l'imprimante de la caisse qui encaisse (tiroir et ticket), sinon celle du type de commande
+  assert.match(src, /\(d && d\.caisse && impDeCaisse\(d\.caisse\)\) \|\| impCaisse\(quoi === 'tiroir' \? null : d && d\.cmd \? d\.cmd\.type/);
 });
 
 test('code admin oublié : le code du gérant est refait (après vérification en ligne)', ()=>{

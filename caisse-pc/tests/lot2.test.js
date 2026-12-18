@@ -149,7 +149,9 @@ test('lot 2 : comptage à l\'aveugle — celui qui compte ne voit jamais l\'atte
   M.ouvrirService(caissier, { billets:{ 1000:2 } });
   const c = vente(M, caissier);
   M.enregistrerStaff(admin, { id:caissier.id, nom:caissier.nom, role:'caissier', lecture:{ especes:true } });   // même avec le bloc « Espèces attendues »
-  const R = M.cloturer(frais(caissier), { billets:{ 1000:2 } });
+  // lot 3 : il y a un écart, la clôture demande d'abord sa justification (sans dire le montant)
+  assert.deepStrictEqual(M.cloturer(frais(caissier), { billets:{ 1000:2 } }).justifier, true);
+  const R = M.cloturer(frais(caissier), { billets:{ 1000:2 }, justification:'Erreur de rendu' });
   assert.strictEqual(R.especesAttendues, undefined); assert.strictEqual(R.compte.attendu, undefined); assert.strictEqual(R.compte.ecart, undefined);
   assert.strictEqual(R.compte.total, 2000, 'il garde ce qu\'il a compté lui-même');
   const Z = imprimes.filter(([q])=>q === 'z').pop()[1].R;

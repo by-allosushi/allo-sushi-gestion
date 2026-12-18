@@ -9,7 +9,7 @@ const path = require('path');
 const os = require('os');
 const { Stockage } = require('./stockage');
 const { Metier, ErreurMetier, DROITS, ROLES, MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS } = require('./metier');
-const { LECTURE, LECTURE_ROLES, DROITS_INTERDITS, GEST_INTERDITS } = require('./constantes');
+const { LECTURE, LECTURE_ROLES, DROITS_INTERDITS, GEST_INTERDITS, CAISSES, ROLE_IMPRIMANTE_CAISSE } = require('./constantes');
 const { FileImpression, Bon, verifier, listerImprimantesWindows } = require('./impression');
 const B = require('./bons');
 const { Synchro } = require('./synchro');
@@ -73,6 +73,8 @@ function demarrer(opts){
   /* deux caisses possibles : « service à table » (caisse-salle) et « emporter et livraison » (caisse-comptoir) ;
      sans réglage particulier, l'imprimante « Caisse » sert pour tout */
   const impCaisse = (type)=>(type ? impsPour(type === 'salle' ? 'caisse-salle' : 'caisse-comptoir')[0] : null) || impsPour('caisse')[0] || (M.cfg().imprimantes || [])[0] || null;
+  /* lot 3 : le tiroir (et le ticket) de la caisse qui encaisse : Caisse 1 = imprimante « caisse-salle », Caisse 2 = « caisse-comptoir » */
+  const impDeCaisse = (k)=>(ROLE_IMPRIMANTE_CAISSE[k] ? impsPour(ROLE_IMPRIMANTE_CAISSE[k])[0] : null) || null;
   const largeurPx = (i)=>(i.largeur || 48) <= 32 ? 384 : 576;
   /* Bon en image (pour l'arabe) quand le programme Windows sait dessiner ; sinon null */
   function enImage(i, rendu){
@@ -100,7 +102,11 @@ function demarrer(opts){
         }
         return;
       }
-      const i = impCaisse(d && d.cmd ? d.cmd.type : d && d.type); if(!i) return;
+      // lot 3 : le tiroir qui s'ouvre est celui de la caisse qui encaisse (jamais selon le type de commande)
+      if(quoi === 'tiroir' && d && d.caisse && CAISSES[d.caisse] && !impDeCaisse(d.caisse) && M.caissesDeclarees().length > 1){
+        console.error('Tiroir ' + d.caisse + ' : aucune imprimante « ' + ROLE_IMPRIMANTE_CAISSE[d.caisse] + ' » réglée'); return;
+      }
+      const i = (d && d.caisse && impDeCaisse(d.caisse)) || impCaisse(quoi === 'tiroir' ? null : d && d.cmd ? d.cmd.type : d && d.type); if(!i) return;
       if(quoi === 'ticket' || quoi === 'addition'){
         const paye = quoi === 'ticket';
         const langue = d.langue || cfg.ticketLangue || 'fr';
@@ -149,12 +155,12 @@ function demarrer(opts){
   const R = {};
   const route = (nom, droit, fn)=>{ R[nom] = { droit, fn }; };
   const ref = { DROITS, LECTURE, LECTURE_ROLES, DROITS_INTERDITS, GEST_INTERDITS, ROLES:Object.fromEntries(Object.entries(ROLES).map(([k, v])=>[k, v.nom])), DROITS_ROLES:Object.fromEntries(Object.entries(ROLES).map(([k, v])=>[k, v.droits])),
-    MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS };
+    MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS, CAISSES };
 
   route('ping', false, ()=>({ ok:true, app:'allo-sushi-caisse', version:VERSION, resto:(M.cfg().resto || {}).nom }));
   route('accueil', false, ()=>({ staff:M.staffPublic(), aucunAdmin:M.aucunAdmin(), resto:(M.cfg().resto || {}).nom, logo:((M.cfg().theme || {}).logo) || '', version:VERSION, reprise:M.reprise }));
-  route('premier-admin', false, (_, b)=>{ const { id } = M.premierAdmin(b.nom, b.pin); return M.connexion(id, b.pin, b.appareil); });
-  route('connexion', false, (_, b)=>M.connexion(b.staff, b.pin, b.appareil));
+  route('premier-admin', false, (_, b)=>{ const { id } = M.premierAdmin(b.nom, b.pin); return M.connexion(id, b.pin, b.appareil, b.appareilId); });
+  route('connexion', false, (_, b)=>M.connexion(b.staff, b.pin, b.appareil, b.appareilId));
   /* Code admin oublié : on prouve qu'on est l'administrateur de l'app de gestion en ligne (nom d'utilisateur + mot de passe Firebase).
      Personne d'autre ne peut reprendre l'accès gérant. Internet nécessaire. 5 essais par quart d'heure. */
   const essaisSecours = [];
@@ -185,7 +191,7 @@ function demarrer(opts){
   route('deconnexion', null, (moi, b, jeton)=>{ M.deconnexion(jeton); return { ok:true }; });
   route('moi/pin', null, (moi, b)=>M.changerPin(moi, b));
   route('init', null, (moi)=>({ moi:M.moiPublic(moi), cfg:M.cfgPour(moi), carte:M.carte(), cmds:M.cmdsPour(moi), staff:M.staffPublic(), etat:etatSysteme(), ref,
-    service:M.etatService(), resas:M.resas({ du:M.jourCourant(), au:M.jourCourant() }), attente:M.attente(), livreurs:M.livreurs(), top:M.topVentes(), tableau:M.tableau(moi) }));
+    service:M.etatService(), resas:M.resas({ du:M.jourCourant(), au:M.jourCourant() }), attente:M.attente(), livreurs:M.livreurs(), top:M.topVentes(), tableau:M.tableau(moi), alertes:M.alertesPour(moi) }));
   route('etat', null, ()=>etatSysteme());
 
   route('cmd/creer', 'commande', (moi, b)=>M.creerCmd(moi, b));
@@ -226,6 +232,12 @@ function demarrer(opts){
   });
 
   route('tiroir', 'tiroir', (moi, b)=>M.tiroirSansVente(moi, b));
+  // lot 3 : caisse de l'appareil, comptage à l'aveugle d'un tiroir, alertes du gérant
+  route('appareil/caisse', 'reglages', (moi, b, jeton)=>M.declarerCaisse(moi, Object.assign({}, b, { appareilId:M.appareilDuJeton(jeton) })));
+  route('appareil/liste', 'reglages', ()=>M.appareils());
+  route('caisse/compter', 'rapport', (moi, b)=>M.compterTiroir(moi, b));
+  route('alertes', null, (moi)=>M.alertesPour(moi));
+  route('alertes/vu', null, (moi, b)=>M.alerteVue(moi, b));
   route('caisse/sortie', 'encaisser', (moi, b)=>M.sortieCaisse(moi, b));
   route('service/etat', null, ()=>M.etatService());
   route('service/ouvrir', 'encaisser', (moi, b)=>M.ouvrirService(moi, b));
@@ -420,6 +432,7 @@ function demarrer(opts){
         if(r.droit !== false){
           moi = M.parJeton(jeton);
           if(!moi) return envoyerJson(res, 401, { erreur:'Session expirée : reconnectez-vous' });
+          moi = Object.assign({}, moi, { caisse:M.caisseDuJeton(jeton) });   // lot 3 : la caisse de l'appareil d'où vient la demande
           if(r.droit) M.exiger(moi, r.droit);
         }
         const out = await r.fn(moi, corps, jeton);

@@ -301,7 +301,7 @@ Object.assign(A, {
 /* ---------- imprimantes ---------- */
 G.imprimantes = ()=>{
   const e = (S.etat || {}).impression || {};
-  const roles = [['caisse', T('Caisse (tickets, Z)')], ['caisse-salle', T('Tickets du service à table')], ['caisse-comptoir', T('Tickets emporter et livraison')]].concat((S.cfg.postes || []).map(p=>[p.id, p.nom]));
+  const roles = [['caisse', T('Caisse (tickets, Z)')], ['caisse-salle', T('Caisse 1 : tickets et tiroir')], ['caisse-comptoir', T('Caisse 2 : tickets et tiroir')]].concat((S.cfg.postes || []).map(p=>[p.id, p.nom]));
   const l = (S.cfg.imprimantes || []).map((i, k)=>{ const st = (e.etat || {})[i.id]; return '<div class="bloc"><div class="lig"><b>🖨 ' + esc(i.nom) + '</b>' + (st ? '<span class="tag ' + (st.ok ? 'v' : 'r') + '">' + (st.ok ? '✓ OK' : esc(st.err)) + '</span>' : '') + '</div>' +
     '<div class="form3">' + champ('gi-nom-' + k, T('Nom'), i.nom) + champ('gi-type-' + k, T('Branchement'), i.type, { select:[['reseau', T('Réseau (câble / Wi-Fi)')], ['windows', T('USB (imprimante Windows)')]] }) + champ('gi-larg-' + k, T('Largeur'), i.largeur, { select:[[48, '80 mm'], [42, '80 mm (police B)'], [32, '58 mm']] }) + '</div>' +
     '<div class="form3">' + champ('gi-ip-' + k, T('Adresse IP'), i.ip, { ph:'192.168.1.61' }) + champ('gi-port-' + k, T('Port'), i.port || 9100, { type:'number' }) + champ('gi-win-' + k, T('Nom dans Windows'), i.nomWindows, { ph:'XP-80C' }) + '</div>' +
