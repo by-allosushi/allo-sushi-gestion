@@ -8,7 +8,7 @@
 const path = require('path');
 const fs = require('fs');
 const { ErreurMetier, err, nowISO, rid, entier, txt, pad, isoLocal, heure, money, hashPin, minutesHHMM, telPropre, idTemps } = require('./outils');
-const { POSTES_DEFAUT, MODES, TYPES, NATURES, SOURCES, ALLERGENES, DROITS, ROLES, LANGUES, BILLETS } = require('./constantes');
+const { POSTES_DEFAUT, MODES, TYPES, NATURES, SOURCES, ALLERGENES, DROITS, ROLES, LANGUES, BILLETS, DROITS_INTERDITS, LECTURE } = require('./constantes');
 const { Secrets, retirerMotdepasse } = require('./secrets');
 
 // Ancien code administrateur de l'installation d'essai (lot 0) : refusé à la création, à changer à la connexion
@@ -90,11 +90,12 @@ class Metier {
     // reprise après coupure : on note le redémarrage (l'écran l'annonce) ; les commandes ouvertes sont intactes sur le disque
     const ouvertes = this.s.liste('cmd').filter(x=>x.statut === 'ouverte' || x.statut === 'a_valider').length;
     this.reprise = { le:nowISO(), ouvertes };
+    this.migrerDroitsLot2();   // lot 2 : « Gestion » découpé en droits séparés
     try{ this.syncEquipe(); }catch(e){}
     this.s.set('meta', 'demarrage', this.reprise);
   }
   cfg(){ return this.s.get('cfg', 'general'); }
-  majCfg(fn, moi){ const c = JSON.parse(JSON.stringify(this.cfg())); fn(c); this.ecrireCfg(c, moi); this.diffuser('cfg', this.cfgPublic()); return c; }
+  majCfg(fn, moi){ const c = JSON.parse(JSON.stringify(this.cfg())); fn(c); this.ecrireCfg(c, moi); this.diffuser('cfg', (m)=>this.cfgPour(m)); return c; }
   /* Lot 1 : tout changement de réglage est écrit au journal, avec la valeur avant et après (un réglage par ligne) */
   ecrireCfg(c, moi){
     const avant = this.cfg() || {};
@@ -160,12 +161,13 @@ class Metier {
     const base = (ROLES[st.role] || ROLES.serveur).droits;
     const d = {}; for(const k of Object.keys(DROITS)) d[k] = base.includes(k);
     if(st.role === 'admin') return d;
-    Object.assign(d, st.droits || {});
+    for(const [k, v] of Object.entries(st.droits || {})) if(DROITS[k]) d[k] = !!v;
+    for(const k of DROITS_INTERDITS[st.role] || []) d[k] = false;   // lot 2 : jamais pour ce rôle, quoi qu'il arrive
     return d;
   }
   moiPublic(st){
-    return { id:st.id, nom:st.nom, role:st.role, droits:this.droitsDe(st), gest:st.role === 'admin' ? Object.assign(gestPropre({ sopstock:1, depenses:1, pointage:1, paie:1, restopro:1, achats:1, stocks:1, planning:1, haccp:1, fiches:1 }), { empCode:(st.gest || {}).empCode || '' }) : (st.gest || {}), langue:st.langue || 'fr', poste:st.poste || '', formation:!!st.formation,
-      changerPin:!!st.pinProvisoire, taches:st.taches || [], checklist:st.checklist || [], checklistFaite:!!this.s.get('checklists', st.id + '_' + this.jourCourant()), remiseMax:st.remiseMax != null ? st.remiseMax : this.cfg().remiseMax };
+    return { id:st.id, nom:st.nom, role:st.role, droits:this.droitsDe(st), gest:st.role === 'admin' ? Object.assign(gestPropre({ sopstock:1, depenses:1, pointage:1, paie:1, restopro:1, achats:1, stocks:1, planning:1, haccp:1, fiches:1 }), { empCode:(st.gest || {}).empCode || '' }) : this.gestEffectif(st), langue:st.langue || 'fr', poste:st.poste || '', formation:!!st.formation,
+      changerPin:!!st.pinProvisoire, taches:st.taches || [], checklist:st.checklist || [], checklistFaite:!!this.s.get('checklists', st.id + '_' + this.jourCourant()), lecture:this.lectureDe(st), remiseMax:st.remiseMax != null ? st.remiseMax : this.cfg().remiseMax };
   }
   verifierPin(staffId, pin){
     const st = this.s.get('staff', staffId);
@@ -210,7 +212,7 @@ class Metier {
   }
   pinLibre(pin, id){ return !this.s.liste('staff').some(s=>s.id !== id && s.pin && hashPin(pin, s.pin.sel) === s.pin.hash); }
   enregistrerStaff(moi, x){
-    if(moi) this.exiger(moi, 'gestion');
+    if(moi) this.exiger(moi, 'personnel');
     const id = x.id || 'e-' + rid(4);
     const old = this.s.get('staff', id) || {};
     const nom = txt(x.nom, 40); if(!nom) err('Nom obligatoire');
@@ -222,7 +224,9 @@ class Metier {
     const gerant = !moi || moi.role === 'admin';
     if(!gerant && old.id && x.pin && moi.id !== id) err('Seul le gérant peut refaire le code d\'un employé', 403);
     if(!gerant && old.role && old.role !== role) err('Seul le gérant peut changer le rôle d\'un employé', 403);
-    if(!gerant && !old.id){ x = Object.assign({}, x, { droits:{}, gest:{} }); }   // nouvel employé créé par un autre que le gérant : droits de son rôle seulement
+    if(!gerant && !old.id){ x = Object.assign({}, x, { droits:{}, gest:{}, lecture:{} }); }   // nouvel employé créé par un autre que le gérant : droits de son rôle seulement
+    // lot 2 : ce qu'un employé voit (blocs de lecture) est réglé par le gérant seul
+    if(!gerant && x.lecture !== undefined && JSON.stringify(this.lecturePropre(x.lecture)) !== JSON.stringify(this.lecturePropre(old.lecture))) err('Seul le gérant règle ce que voit un employé', 403);
     const st = Object.assign({}, old, { id, nom, role, actif:x.actif !== false, droits:x.droits || old.droits || {},
       remiseMax:x.remiseMax != null && x.remiseMax !== '' ? entier(x.remiseMax) : null,
       langue:LANGUES[x.langue] ? x.langue : (old.langue || 'fr'),
@@ -232,7 +236,11 @@ class Metier {
       gest:x.gest != null ? gestPropre(x.gest) : (old.gest || {}),
       fiche:x.fiche != null ? fichePropre(x.fiche) : (old.fiche || {}),
       taches:x.taches != null ? listePropre(x.taches) : (old.taches || []),
-      checklist:x.checklist != null ? listePropre(x.checklist) : (old.checklist || []) });
+      checklist:x.checklist != null ? listePropre(x.checklist) : (old.checklist || []),
+      lecture:x.lecture !== undefined && gerant ? this.lecturePropre(x.lecture) : (old.lecture || {}) });
+    if(st.droits) st.droits = Object.fromEntries(Object.entries(st.droits).filter(([k])=>DROITS[k]));
+    this.verifierInterdits(role, x.droits || {}, st.gest);   // lot 2 : un responsable ne reçoit jamais carte et prix, personnel, ni paie
+    if(role !== 'admin') for(const k of DROITS_INTERDITS[role] || []) if(st.droits[k] != null) delete st.droits[k];
     if(x.pin){
       const pin = String(x.pin);
       if(!/^\d{4,6}$/.test(pin)) err('Le code PIN doit avoir 4 à 6 chiffres');
@@ -252,6 +260,9 @@ class Metier {
       if(gAvant !== gApres) this.action(moi, 'Droits de gestion de ' + nom + ' modifiés : ' + diff(JSON.parse(gAvant), JSON.parse(gApres)), { type:'droits', avant:gAvant, apres:gApres });
       const rAvant = old.remiseMax == null ? 'réglage général' : old.remiseMax + ' %', rApres = st.remiseMax == null ? 'réglage général' : st.remiseMax + ' %';
       if(rAvant !== rApres) this.action(moi, 'Plafond de remise de ' + nom + ' : ' + rAvant + ' → ' + rApres, { type:'droits', avant:rAvant, apres:rApres });
+      const lAvant = JSON.stringify(this.lectureDe(old)), lApres = JSON.stringify(this.lectureDe(st));
+      if(lAvant !== lApres){ const a = JSON.parse(lAvant), b = JSON.parse(lApres);
+        this.action(moi, 'Ce que voit ' + nom + ' : ' + Object.keys(b).filter(k=>a[k] !== b[k]).map(k=>(b[k] ? '+' : '−') + LECTURE[k]).join(', '), { type:'lecture', avant:lAvant, apres:lApres }); }
       if((old.actif !== false) !== st.actif) this.action(moi, (st.actif ? 'Employé réactivé : ' : 'Employé archivé (accès coupés) : ') + nom, { type:'personnel' });
     }
     if(old.role && old.role !== role && moi) this.action(moi, 'Rôle de ' + nom + ' : ' + ROLES[old.role].nom + ' → ' + ROLES[role].nom, { type:'droits', avant:old.role, apres:role });
@@ -266,11 +277,11 @@ class Metier {
   syncFiche(st){ this.versSync('rh_fiches', st.id, { nom:st.nom, role:st.role, poste:st.poste || '', tel:st.tel || '', actif:st.actif !== false, empCode:(st.gest || {}).empCode || '', fiche:st.fiche || {}, taches:st.taches || [], checklist:st.checklist || [], maj:nowISO() }); }
   /* liste RH complète (gérant / droit Gestion) */
   staffRH(moi){
-    this.exiger(moi, 'gestion');
+    this.exiger(moi, 'personnel');
     const jour = this.jourCourant();
     return this.s.liste('staff').map(st=>{ const c = this.s.get('checklists', st.id + '_' + jour);
       return { id:st.id, nom:st.nom, role:st.role, poste:st.poste || '', tel:st.tel || '', actif:st.actif !== false, langue:st.langue || 'fr', formation:!!st.formation, pinProvisoire:!!st.pinProvisoire, vuLe:st.vuLe || '',
-        droits:st.droits || {}, remiseMax:st.remiseMax, gest:st.gest || {}, fiche:st.fiche || {}, taches:st.taches || [], checklist:st.checklist || [], checklistJour:c || null }; })
+        droits:st.droits || {}, lecture:st.lecture || {}, remiseMax:st.remiseMax, gest:st.gest || {}, fiche:st.fiche || {}, taches:st.taches || [], checklist:st.checklist || [], checklistJour:c || null }; })
       .sort((a, b)=>(b.actif - a.actif) || a.nom.localeCompare(b.nom, 'fr'));
   }
   /* check-list de début de service : cochée par l'employé à sa première connexion du jour */
@@ -310,7 +321,7 @@ class Metier {
   /* ---------------- Carte ---------------- */
   carte(){ return { cats:this.s.liste('cats').sort((a, b)=>a.ordre - b.ordre), arts:this.s.liste('arts').sort((a, b)=>a.ordre - b.ordre) }; }
   enregistrerCat(moi, x){
-    this.exiger(moi, 'gestion');
+    this.exiger(moi, 'carte');
     const id = x.id || 'c-' + rid(3);
     const old = this.s.get('cats', id) || {};
     const v = Object.assign({}, old, { id, nom:txt(x.nom, 40) || err('Nom obligatoire'), nom_ar:txt(x.nom_ar, 40), nom_en:txt(x.nom_en, 40), poste:txt(x.poste, 20), ordre:entier(x.ordre),
@@ -319,12 +330,12 @@ class Metier {
   }
   embDe(l){ return (Array.isArray(l) ? l : []).map(e=>({ id:txt(e.id, 20), q:Math.max(0, Number(e.q) || 0) })).filter(e=>e.id && e.q); }
   supprimerCat(moi, id){
-    this.exiger(moi, 'gestion');
+    this.exiger(moi, 'carte');
     if(this.s.liste('arts').some(a=>a.cat === id && !a.supprime)) err('Catégorie non vide : déplacez ou supprimez d\'abord ses plats');
     this.s.del('cats', id); this.diffuser('carte', this.carte()); this.syncCarte();
   }
   enregistrerArt(moi, x){
-    this.exiger(moi, 'gestion');
+    this.exiger(moi, 'carte');
     const id = x.id || 'a-' + rid(4);
     const old = this.s.get('arts', id) || {};
     if(!this.s.get('cats', x.cat)) err('Catégorie inconnue');
@@ -344,7 +355,7 @@ class Metier {
   }
   /* Photo d'un plat (prise à la tablette ou choisie sur le PC) : fichier JPEG dans donnees/photos */
   photoArt(moi, x){
-    this.exiger(moi, 'gestion');
+    this.exiger(moi, 'carte');
     const a = this.s.get('arts', x.id) || err('Plat inconnu');
     const m = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(String(x.image || ''));
     if(!x.retirer && !m) err('Image illisible');
@@ -377,7 +388,7 @@ class Metier {
     this.diffuser('carte', this.carte());
   }
   supprimerArt(moi, id){
-    this.exiger(moi, 'gestion');
+    this.exiger(moi, 'carte');
     const a = this.s.get('arts', id) || err('Plat inconnu');
     this.s.set('arts', id, Object.assign({}, a, { actif:false, supprime:true }));   // gardé pour l'historique des ventes
     this.diffuser('carte', this.carte()); this.syncCarte();
@@ -415,7 +426,7 @@ class Metier {
 
   /* ---------------- Réglages ---------------- */
   enregistrerCfg(moi, x){
-    this.exiger(moi, 'gestion');
+    this.exigerPourCfg(moi, x);   // lot 2 : chaque réglage demande son propre droit (carte, réglages, sauvegardes ; qui voit quoi : gérant)
     const c = Object.assign({}, this.cfg());
     if(x.resto) c.resto = { nom:txt(x.resto.nom, 60), adresse:txt(x.resto.adresse, 120), tel:txt(x.resto.tel, 40), pied:txt(x.resto.pied, 200), pied_ar:txt(x.resto.pied_ar, 200),
       nif:txt(x.resto.nif, 30), rc:txt(x.resto.rc, 30), ai:txt(x.resto.ai, 30), nis:txt(x.resto.nis, 30) };
@@ -435,6 +446,7 @@ class Metier {
     if(x.happyHours) c.happyHours = x.happyHours.map(h=>({ id:txt(h.id, 20) || 'h' + rid(2), nom:txt(h.nom, 40), debut:txt(h.debut, 5), fin:txt(h.fin, 5), pct:Math.min(90, Math.max(0, entier(h.pct))),
       jours:(h.jours || []).map(entier).filter(j=>j >= 0 && j <= 6), cats:(h.cats || []).map(v=>txt(v, 40)), arts:(h.arts || []).map(v=>txt(v, 40)), actif:h.actif !== false }));
     if(x.platDuJour !== undefined) c.platDuJour = x.platDuJour && x.platDuJour.art ? { art:txt(x.platDuJour.art, 40), prix:Math.max(0, entier(x.platDuJour.prix)), jour:this.jourCourant() } : null;
+    if(x.lectureRoles) c.lectureRoles = this.enregistrerLectureRoles(moi, x.lectureRoles);
     if(x.objectifs) { c.objectifs = {}; for(let j = 0; j < 7; j++) c.objectifs[j] = Math.max(0, entier(x.objectifs[j])); }
     if(x.fidelite) c.fidelite = { actif:!!x.fidelite.actif, daParPoint:Math.max(1, entier(x.fidelite.daParPoint) || 100), seuil:Math.max(1, entier(x.fidelite.seuil) || 100), valeur:Math.max(0, entier(x.fidelite.valeur)) };
     if(x.enligne){ const e = x.enligne, ok = (v, d)=>['direct', 'validation', 'appel'].includes(v) ? v : d;
@@ -443,10 +455,10 @@ class Metier {
     if(x.sync){ c.sync = Object.assign({}, c.sync, { actif:!!x.sync.actif, apiKey:txt(x.sync.apiKey, 80), email:txt(x.sync.email, 80), projet:txt(x.sync.projet, 60) || 'allo-sushi-project' }); if(x.sync.motdepasse) this.secrets.set('syncMotdepasse', String(x.sync.motdepasse)); delete c.sync.motdepasse; }
     this.ecrireCfg(c, moi);
     if(x.sync && x.sync.motdepasse) this.action(moi, 'Mot de passe Firebase de la caisse changé');
-    this.diffuser('cfg', this.cfgPublic());
+    this.diffuser('cfg', (m)=>this.cfgPour(m));
     if(x.platDuJour !== undefined || x.happyHours) this.diffuser('carte', this.carte());
     if(x.enligne) this.syncEnLigne && this.syncEnLigne();
-    return this.cfgPublic();
+    return this.cfgPour(moi);
   }
   cfgPublic(){
     const c = JSON.parse(JSON.stringify(this.cfg()));
@@ -467,7 +479,9 @@ class Metier {
     c.paye = c.paiements.reduce((s, p)=>s + p.montant, 0);
     c.suite = c.lignes.filter(l=>l.statut === 'brouillon' && l.tenir).map(l=>l.qte + ' ' + l.nom).join(', ');
     this.s.set('cmd', c.id, c);
-    this.diffuser('cmd', c);
+    // lot 2 : une commande terminée n'est envoyée qu'aux appareils qui ont le droit de la voir ; les autres la retirent de leur écran
+    this.diffuser('cmd', (m)=>this.cmdVisible(m, c) ? c : null);
+    this.diffuser('cmdSupprimee', (m)=>this.cmdVisible(m, c) ? null : { id:c.id });
     if(c.statut !== 'ouverte' && c.statut !== 'a_valider') this.versSync('pos_commandes', c.id, c);
     if(c.source === 'site' && this.suiviEnLigne) this.suiviEnLigne(c);
     if(c.livreurId && c.sortie) this.syncLivreur(c.livreurId);   // téléphone du livreur à jour
@@ -750,7 +764,7 @@ class Metier {
       const cl = this.s.get('clients', tel) || err('Client inconnu');
       const cr = cl.credit || { plafond:0, solde:0 };
       if(!cr.plafond) err('Ce client n\'a pas de compte crédit (plafond à régler dans Clients)');
-      if(cr.solde + montant > cr.plafond){ const resp = this.exigerOuAccord(moi, 'gestion', x.accord); if(resp) this.action(moi, 'Plafond crédit dépassé pour ' + (cl.nom || tel), { accord:resp.nom, montant }); }
+      if(cr.solde + montant > cr.plafond){ const g = this.exigerGerantOuAccord(moi, x.accord); this.action(moi, 'Plafond ardoise dépassé pour ' + (cl.nom || tel), { accord:g ? g.nom : moi.nom, montant }); }   // lot 2 : accord du gérant seul
       if(!c.formation) this.s.set('clients', tel, Object.assign({}, cl, { credit:{ plafond:cr.plafond, solde:cr.solde + montant },
         mouvements:(cl.mouvements || []).concat([{ le:nowISO(), montant, cmd:c.id, num:c.num, jour:c.jour, par:moi.nom }]).slice(-500) }));
     }
@@ -759,7 +773,7 @@ class Metier {
     if(recu != null && recu < montant) err('Somme reçue inférieure au montant');
     const pourboire = Math.max(0, entier(x.pourboire));
     if(montant > 0 || pourboire > 0) c.paiements.push({ id:'p' + rid(3), mode:x.mode, montant, recu, rendu:recu != null ? recu - montant - pourboire : null, pourboire, bon:x.mode === 'bon' ? txt(x.bon, 30) : '',
-      par:moi.nom, le:nowISO(), lignes:Array.isArray(x.lignes) ? x.lignes.slice(0, 100) : null });
+      par:moi.nom, parId:moi.id, le:nowISO(), lignes:Array.isArray(x.lignes) ? x.lignes.slice(0, 100) : null });
     if(recu != null && recu - montant - pourboire < 0) err('Somme reçue inférieure au montant + pourboire');
     for(const lid of x.lignes || []){ const l = c.lignes.find(y=>y.id === lid); if(l) l.payee = true; }
     const resteApres = total - c.paiements.reduce((s, p)=>s + p.montant, 0);
@@ -772,7 +786,7 @@ class Metier {
   }
   /* Commande soldée : on libère les tables, on note le client (fidélité, dernière commande) */
   cloreCmd(moi, c){
-    c.statut = 'payee'; c.payeLe = nowISO(); c.encaissePar = moi ? moi.nom : '';
+    c.statut = 'payee'; c.payeLe = nowISO(); c.encaissePar = moi ? moi.nom : ''; c.encaisseParId = moi ? moi.id : '';
     c.additionDemandee = false;
     if(c.formation) return;
     if(c.client && c.client.tel){
@@ -882,22 +896,29 @@ class Metier {
   }
 
   /* ---------------- Clients ---------------- */
-  chercherClients(q){
+  chercherClients(q, moi){
     q = txt(q, 40).replace(/\s/g, '').toLowerCase(); if(q.length < 2) return [];
     return this.s.liste('clients').filter(c=>c.tel.includes(q) || (c.nom || '').toLowerCase().replace(/\s/g, '').includes(q) || ((c.entreprise || {}).nom || '').toLowerCase().replace(/\s/g, '').includes(q))
-      .sort((a, b)=>(b.nb || 0) - (a.nb || 0)).slice(0, 10);
+      .sort((a, b)=>(b.nb || 0) - (a.nb || 0)).slice(0, 10).map(c=>moi ? this.clientVue(moi, c) : c);
   }
   enregistrerClient(moi, x){
     const tel = telPropre(x.tel); if(!tel) err('Téléphone obligatoire');
     const old = this.s.get('clients', tel) || { tel, creeLe:nowISO(), credit:{ plafond:0, solde:0 }, nb:0, points:0 };
+    if(moi && !this.voit(moi, 'clients')) x = Object.assign({}, x, { naissance:undefined });   // lot 2 : l'anniversaire est réservé à la fiche complète
     const v = Object.assign({}, old, { nom:txt(x.nom, 60), adresse:txt(x.adresse, 200), notes:txt(x.notes, 300), allergie:txt(x.allergie, 120),
       naissance:/^\d{2}-\d{2}$/.test(x.naissance || '') ? x.naissance : (x.naissance === '' ? '' : (old.naissance || '')), zone:txt(x.zone, 20) || old.zone || '' });
-    if(x.plafond != null){ this.exiger(moi, 'gestion'); v.credit = { plafond:Math.max(0, entier(x.plafond)), solde:(old.credit || {}).solde || 0 }; }
+    // lot 2 : autoriser l'ardoise, régler son plafond et son délai : gérant seul
+    if(x.plafond != null || x.delai != null){
+      this.exigerGerant(moi, 'ardoise des clients');
+      const cr = old.credit || { plafond:0, solde:0 };
+      v.credit = { plafond:x.plafond != null ? Math.max(0, entier(x.plafond)) : (cr.plafond || 0), solde:cr.solde || 0, delai:x.delai != null ? Math.max(1, entier(x.delai) || 30) : (cr.delai || 30) };
+      if(JSON.stringify(v.credit) !== JSON.stringify(Object.assign({ delai:30 }, cr, { solde:cr.solde || 0 }))) this.action(moi, 'Ardoise de ' + (v.nom || tel) + ' : plafond ' + money(cr.plafond || 0) + ' → ' + money(v.credit.plafond) + ', délai ' + (cr.delai || 30) + ' → ' + v.credit.delai + ' jours', { type:'ardoise' });
+    }
     if(x.entreprise !== undefined){
       v.entreprise = x.entreprise && x.entreprise.nom ? { nom:txt(x.entreprise.nom, 80), nif:txt(x.entreprise.nif, 30), rc:txt(x.entreprise.rc, 30), ai:txt(x.entreprise.ai, 30), nis:txt(x.entreprise.nis, 30), adresse:txt(x.entreprise.adresse, 200) } : null;
     }
     if(x.habitude !== undefined) v.habitude = Array.isArray(x.habitude) ? x.habitude.slice(0, 40).map(h=>({ art:txt(h.art, 40), qte:Math.max(1, entier(h.qte)), note:txt(h.note, 120) })) : null;
-    this.s.set('clients', tel, v); return v;
+    this.s.set('clients', tel, v); return moi ? this.clientVue(moi, v) : v;
   }
   rembourserCredit(moi, x){
     this.exiger(moi, 'encaisser');
@@ -911,7 +932,7 @@ class Metier {
     this.s.set('reglements', 'r' + Date.now().toString(36) + rid(2), { tel:cl.tel, nom:cl.nom, montant:m, mode, par:moi.nom, le:r.le, jour:r.jour });
     this.action(moi, 'Remboursement crédit ' + (cl.nom || cl.tel) + ' : ' + money(m), { montant:m });
     if(mode === 'especes' && this.cfg().tiroirAuto) this.imprimer('tiroir', {});
-    return this.s.get('clients', cl.tel);
+    return this.clientVue(moi, this.s.get('clients', cl.tel));
   }
 
   /* ---------------- Rapport de la journée ---------------- */
@@ -993,6 +1014,6 @@ class Metier {
 
 Object.assign(Metier.prototype,
   require('./m-service'), require('./m-salle'), require('./m-cuisine'),
-  require('./m-clients'), require('./m-enligne'), require('./m-stats'));
+  require('./m-clients'), require('./m-enligne'), require('./m-stats'), require('./m-droits'));
 
 module.exports = { Metier, ErreurMetier, DROITS, ROLES, MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS, money, heure, entier, txt };

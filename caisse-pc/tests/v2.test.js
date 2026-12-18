@@ -180,8 +180,11 @@ test('ouverture + clôture avec comptage des billets et écart', ()=>{
   M.tiroirSansVente(caissier, { motif:'Monnaie' });
   const att = 3000 + c.total - 500;
   const R = M.cloturer(caissier, { billets:{ 1000:Math.floor(att / 1000) }, commentaire:'ok' });
-  assert.strictEqual(R.compte.attendu, att);
-  assert.strictEqual(R.compte.ecart, Math.floor(att / 1000) * 1000 - att);
+  // lot 2 : comptage à l'aveugle — le caissier qui a compté ne reçoit ni l'attendu ni l'écart ; ils sont gardés pour le gérant
+  assert.strictEqual(R.cloture.compte.attendu, undefined); assert.strictEqual(R.cloture.compte.ecart, undefined); assert.strictEqual(R.especesAttendues, undefined);
+  const Z = M.s.get('jours', R.jour).z;
+  assert.strictEqual(Z.compte.attendu, att);
+  assert.strictEqual(Z.compte.ecart, Math.floor(att / 1000) * 1000 - att);
   assert.strictEqual(R.tiroirs, 1);
 });
 

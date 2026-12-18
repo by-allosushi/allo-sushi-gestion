@@ -86,7 +86,7 @@ module.exports = {
     if(!minutes) this.s.del('pauses', poste);
     else this.s.set('pauses', poste, { poste, minutes, jusqu:new Date(Date.now() + minutes * 60000).toISOString(), par:moi.nom, le:nowISO() });
     this.action(moi, minutes ? 'Poste ' + poste + ' saturé : +' + minutes + ' min' : 'Poste ' + poste + ' de nouveau normal');
-    this.diffuser('cfg', this.cfgPublic());
+    this.diffuser('cfg', (m)=>this.cfgPour(m));
     if(this.syncEnLigne) this.syncEnLigne();
     return this.pauses();
   },

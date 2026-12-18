@@ -9,10 +9,12 @@ module.exports = {
     const R = this.rapport();
     return { pct:this.objectifPct(R) };
   },
+  /* lot 2 : le tableau est filtré selon ce que l'employé a le droit de voir (blocs de lecture réglés par le gérant) */
   tableau(moi){
-    const R = this.rapport();
-    const pct = this.objectifPct(R);
+    const L = this.lectureDe(moi);
+    const pct = L.objectif ? this.objectifPct(this.rapport()) : null;
     if(!this.droitsDe(moi).tableau) return { pct };
+    const R = this.rapportPour(moi);
     const actives = this.cmdsActives().filter(c=>!c.formation);
     const postes = this.cfg().postes || [];
     const enCuisine = {}, retards = [];
@@ -24,9 +26,19 @@ module.exports = {
       if(m > P.delai) retards.push({ num:c.num, table:c.table, plat:l.nom, poste:p.poste, minutes:Math.round(m) });
     }
     const ouvertes = actives.filter(c=>c.statut === 'ouverte');
-    return { pct, R, enCours:{ tables:ouvertes.filter(c=>c.type === 'salle').length, emporter:ouvertes.filter(c=>c.type === 'emporter').length, livraison:ouvertes.filter(c=>c.type === 'livraison').length,
-      montantOuvert:ouvertes.reduce((s, c)=>s + this.total(c), 0), aValider:this.aValider().length }, enCuisine, retards:retards.sort((a, b)=>b.minutes - a.minutes).slice(0, 20),
-      presents:this.cuisiniersPresents(), prevision:this.prevision() };
+    const enCours = { tables:ouvertes.filter(c=>c.type === 'salle').length, emporter:ouvertes.filter(c=>c.type === 'emporter').length, livraison:ouvertes.filter(c=>c.type === 'livraison').length,
+      aValider:this.aValider().length };
+    if(L.chiffre) enCours.montantOuvert = ouvertes.reduce((s, c)=>s + this.total(c), 0);
+    const out = { pct, R, enCours, enCuisine, presents:this.cuisiniersPresents(), prevision:this.previsionPour(moi) };
+    if(L.attente) out.retards = retards.sort((a, b)=>b.minutes - a.minutes).slice(0, 20);
+    return out;
+  },
+  /* prévision filtrée : le chiffre attendu demande « Chiffre du jour », le nombre de commandes « Nombre de commandes » */
+  previsionPour(moi, jour){
+    const p = this.prevision(jour), L = this.lectureDe(moi);
+    if(!L.chiffre){ delete p.ca; delete p.objectif; }
+    if(!L.nbCmd) delete p.nb;
+    return p;
   },
   /* Même jour de la semaine sur les 4 dernières semaines */
   prevision(jour){

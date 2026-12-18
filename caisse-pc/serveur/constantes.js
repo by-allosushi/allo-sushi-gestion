@@ -24,9 +24,48 @@ const DROITS = {
   cuisine:      'Écrans cuisine et passe',
   livraison:    'Livraisons et livreurs',
   reservations: 'Réservations et liste d\'attente',
-  tableau:      'Tableau du service avec les montants',
+  tableau:      'Tableau du service (chiffres selon « Ce qu\'il voit »)',
   epuise:       'Marquer un plat épuisé',
-  gestion:      'Gestion (carte, salle, personnel, réglages)'
+  // lot 2 : l'ancien droit « Gestion » est découpé en cinq droits séparés
+  carte:        'Carte et prix (plats, promotions, happy hour, plat du jour)',
+  personnel:    'Personnel et droits',
+  reglages:     'Réglages (restaurant, salle, imprimantes, livraison, commandes en ligne…)',
+  sauvegardes:  'Sauvegardes',
+  journal:      'Rapports et journal des actions'
+};
+/* Lot 2 : droits qu'un rôle ne peut jamais recevoir, même donnés par le gérant (« paie » = droit de gestion « Pointage et paie ») */
+const DROITS_INTERDITS = { responsable:['carte', 'personnel'] };
+const GEST_INTERDITS = { responsable:['pointage'] };
+/* Lot 2 : autorisations de lecture. Chaque information est un bloc donné ou retiré par le gérant, par rôle et par employé.
+   Le serveur n'envoie jamais à un appareil un bloc qui n'est pas donné. */
+const LECTURE = {
+  chiffre:     'Chiffre du jour',
+  nbCmd:       'Nombre de commandes',
+  ticketMoyen: 'Ticket moyen',
+  paiements:   'Paiements par moyen',
+  especes:     'Espèces attendues',
+  fondSorties: 'Fond et sorties',
+  pourboires:  'Pourboires',
+  remises:     'Remises, offerts, annulations en DA',
+  pertesNb:    'Pertes en nombre',
+  pertesDA:    'Pertes en DA',
+  attente:     'Temps d\'attente et retards',
+  passe:       'Attente au passe et temps par cuisinier',
+  avis:        'Avis',
+  objectif:    'Objectif du jour en %',
+  joursPasses: 'Jours passés',
+  benefice:    'Bénéfice',
+  tresorerie:  'Trésorerie',
+  clients:     'Fiches clients complètes',
+  export:      'Export'
+};
+/* Valeurs de départ (le gérant voit tout, toujours) : responsables = chiffres d'exploitation sans aucun montant en DA ;
+   caissier = ses commandes et le comptage de son tiroir ; toute l'équipe = objectif du jour en % (jamais le montant) */
+const LECTURE_ROLES = {
+  responsable:['nbCmd', 'pertesNb', 'attente', 'passe', 'avis', 'objectif'],
+  caissier:['objectif'],
+  serveur:['objectif'],
+  cuisine:['objectif']
 };
 const ROLES = {
   admin:      { nom:'Gérant (administrateur)', droits:Object.keys(DROITS) },
@@ -38,4 +77,4 @@ const ROLES = {
 const LANGUES = { fr:'Français', ar:'العربية', en:'English' };
 const BILLETS = [2000, 1000, 500, 200, 100, 50, 20, 10, 5];
 
-module.exports = { POSTES_DEFAUT, MODES, TYPES, NATURES, SOURCES, ALLERGENES, DROITS, ROLES, LANGUES, BILLETS };
+module.exports = { POSTES_DEFAUT, MODES, TYPES, NATURES, SOURCES, ALLERGENES, DROITS, ROLES, LANGUES, BILLETS, DROITS_INTERDITS, GEST_INTERDITS, LECTURE, LECTURE_ROLES };

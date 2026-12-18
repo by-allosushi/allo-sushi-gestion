@@ -10,7 +10,7 @@ const codeQR = ()=>crypto.randomBytes(5).toString('base64url').replace(/[-_]/g, 
 module.exports = {
   /* ---------------- Appareils et QR des tables ---------------- */
   qrTables(moi){
-    this.exiger(moi, 'gestion');
+    this.exiger(moi, 'reglages');
     const out = [];
     for(const t of this.tablesListe()){
       let q = this.s.liste('qr').find(x=>x.table === t.id);
@@ -20,7 +20,7 @@ module.exports = {
     return out;
   },
   refaireQR(moi, x){
-    this.exiger(moi, 'gestion');
+    this.exiger(moi, 'reglages');
     for(const q of this.s.liste('qr').filter(q=>q.table === x.table)) this.s.del('qr', q.id);
     return this.qrTables(moi);
   },
@@ -138,7 +138,7 @@ module.exports = {
     this.majCfg(c=>{ c.enligne.ouvert = !!x.ouvert; if(x.message) c.enligne.messageFerme = txt(x.message, 120); }, moi);
     this.action(moi, 'Commandes clients ' + (x.ouvert ? 'rouvertes' : 'ARRÊTÉES'));
     this.syncEnLigne();
-    return this.cfgPublic();
+    return this.cfgPour(moi);
   },
   /* État envoyé au site internet (lu dans Firebase) */
   syncEnLigne(){

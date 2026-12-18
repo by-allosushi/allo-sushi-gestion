@@ -51,7 +51,7 @@ VUES.accueil = {
     h += '<p class="titre" style="margin-top:14px">' + T('Moi') + '</p><div class="tuiles">' +
       ((moi.taches || []).length || (moi.checklist || []).length ? tuile('data-a="mesTaches"', '📋', 'Mes tâches', (moi.taches || []).length + ' ' + T('tâche(s)')) : '') +
       tuile('data-a="changerCode"', '🔑', 'Changer mon code', 'Code personnel, ne le donnez à personne') +
-      (droit('gestion') ? tuile('data-a="usageAppareil"', '🖥', 'Cet appareil', (USAGES.find(x=>x[0] === usageAppareil()) || USAGES[0])[2]) : '') +
+      (droit('reglages') ? tuile('data-a="usageAppareil"', '🖥', 'Cet appareil', (USAGES.find(x=>x[0] === usageAppareil()) || USAGES[0])[2]) : '') +
       tuile('data-a="deconnexion"', '⏻', 'Se déconnecter', '') + '</div></div>';
     return h;
   }

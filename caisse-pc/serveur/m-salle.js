@@ -7,7 +7,7 @@ const FORMES = ['carre', 'rond', 'long'];
 module.exports = {
   tablesListe(){ return ((this.cfg().salle || {}).tables || []); },
   enregistrerSalle(moi, x){
-    this.exiger(moi, 'gestion');
+    this.exiger(moi, 'reglages');
     const zones = (x.zones || []).map(z=>({ id:txt(z.id, 20) || 'z' + Date.now().toString(36), nom:txt(z.nom, 30) })).filter(z=>z.nom);
     if(!zones.length) zones.push({ id:'salle', nom:'Salle' });
     const vus = new Set(), renommes = {};
@@ -29,7 +29,7 @@ module.exports = {
     }
     this.majCfg(c=>{ c.salle = { zones, tables }; c.nbTables = tables.length; }, moi);
     this.action(moi, 'Plan de salle modifié (' + tables.length + ' tables)');
-    return this.cfgPublic();
+    return this.cfgPour(moi);
   },
 
   /* Plusieurs tables collées pour un grand groupe : une seule commande « 5+6+7 », une addition. Défait quand la commande est payée. */

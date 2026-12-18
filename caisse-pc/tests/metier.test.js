@@ -98,7 +98,9 @@ test('crédit client : plafond, paiement sur compte puis remboursement', ()=>{
   assert.strictEqual(c.statut, 'payee');
   let cl = M.s.get('clients', '0661000000'); assert.strictEqual(cl.credit.solde, 1600);
   cl = M.rembourserCredit(caissier, { tel:'0661000000', montant:1000, mode:'especes' });
-  assert.strictEqual(cl.credit.solde, 600);
+  // lot 2 : le caissier voit seulement si le client peut payer à l'ardoise et combien il lui reste
+  assert.strictEqual(cl.credit, undefined); assert.deepStrictEqual(cl.ardoise, { autorisee:true, reste:2400 });
+  assert.strictEqual(M.s.get('clients', '0661000000').credit.solde, 600);
   const R = M.rapport();
   assert.strictEqual(R.credit, 1600); assert.strictEqual(R.reglementsCredit, 1000); assert.strictEqual(R.especesAttendues, 1000);
 });

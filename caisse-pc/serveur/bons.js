@@ -141,42 +141,42 @@ function rapportZ(cfg, imp, R){
   b.align('c').taille(2, 2).gras(true).ln('RAPPORT Z').taille(1, 1).ln('Journée du ' + jourFr(R.jour)).gras(false);
   if(R.cloture) b.ln('Clôturé ' + dt(R.cloture.le) + ' par ' + R.cloture.par);
   b.align('l').trait();
-  b.gras(true).lr('CHIFFRE D\'AFFAIRES', money(R.ca)).gras(false);
-  b.lr('Commandes', String(R.nbCmd)); b.lr('Ticket moyen', money(R.ticketMoyen));
+  // lot 2 : le Z est imprimé avec ce que la personne a le droit de voir (une ligne absente du rapport n'est pas imprimée)
+  const da = (v)=>v == null ? '' : money(v), nbS = (v)=>v == null ? '' : ' (' + v + ')';
+  if(R.ca != null) b.gras(true).lr('CHIFFRE D\'AFFAIRES', money(R.ca)).gras(false);
+  if(R.nbCmd != null) b.lr('Commandes', String(R.nbCmd));
+  if(R.ticketMoyen != null) b.lr('Ticket moyen', money(R.ticketMoyen));
   if(R.couverts) b.lr('Couverts', String(R.couverts));
-  b.trait().ln('PAR MOYEN DE PAIEMENT');
-  for(const [k, v] of Object.entries(R.parMode)) b.lr('  ' + (MODES[k] || k), money(v));
+  if(R.parMode){ b.trait().ln('PAR MOYEN DE PAIEMENT'); for(const [k, v] of Object.entries(R.parMode)) b.lr('  ' + (MODES[k] || k), money(v)); }
   if(R.reglementsCredit) b.lr('  Remb. crédits clients', money(R.reglementsCredit));
-  b.trait().ln('PAR CANAL');
-  for(const [k, v] of Object.entries(R.parType)) b.lr('  ' + (TYPES[k] || k) + ' (' + v.nb + ')', money(v.ca));
+  if(R.parType){ b.trait().ln('PAR CANAL'); for(const [k, v] of Object.entries(R.parType)) b.lr('  ' + (TYPES[k] || k) + nbS(v.nb), da(v.ca)); }
   if(R.livraison) b.lr('  dont frais de livraison', money(R.livraison));
-  b.trait().ln('PAR SERVEUR / CAISSIER');
-  for(const [k, v] of Object.entries(R.parServeur)) b.lr('  ' + k + ' (' + v.nb + ')', money(v.ca));
+  if(R.parServeur){ b.trait().ln('PAR SERVEUR / CAISSIER'); for(const [k, v] of Object.entries(R.parServeur)) b.lr('  ' + k + nbS(v.nb), da(v.ca)); }
   b.trait().ln('CONTROLE');
-  b.lr('  Remises (' + R.remises.length + ')', money(R.totRemises));
-  b.lr('  Annulations (' + R.annulations.length + ')', money(R.totAnnul));
-  b.lr('  Plats offerts (' + R.offerts.length + ')', money(R.totOfferts));
-  for(const [k, v] of Object.entries(R.natures)) b.lr('  ' + (NATURES[k] || k) + ' (' + v.nb + ')', money(v.valeur));
+  b.lr('  Remises (' + R.remises.length + ')', da(R.totRemises));
+  b.lr('  Annulations (' + R.annulations.length + ')', da(R.totAnnul));
+  b.lr('  Plats offerts (' + R.offerts.length + ')', da(R.totOfferts));
+  for(const [k, v] of Object.entries(R.natures)) b.lr('  ' + (NATURES[k] || k) + ' (' + v.nb + ')', da(v.valeur));
   if(R.annuleesCmd) b.lr('  Commandes annulées', String(R.annuleesCmd));
-  for(const r of R.remises) b.bloc('   - N°' + r.num + ' ' + money(r.valeur) + ' ' + r.par + (r.accord ? ' (ok ' + r.accord + ')' : '') + ' : ' + r.motif);
+  for(const r of R.remises) b.bloc('   - N°' + r.num + (r.valeur != null ? ' ' + money(r.valeur) : '') + ' ' + r.par + (r.accord ? ' (ok ' + r.accord + ')' : '') + ' : ' + r.motif);
   for(const a of R.annulations) b.bloc('   - N°' + a.num + ' ' + a.qte + 'x ' + a.nom + ' ' + a.par + ' : ' + a.motif + (a.perte ? ' [perte]' : ''));
-  if(Object.keys(R.tempsPrep).length){
+  if(Object.keys(R.tempsPrep || {}).length){
     b.trait().ln('TEMPS DE PREPARATION');
     for(const [k, t] of Object.entries(R.tempsPrep)) b.lr('  ' + (((cfg.postes || []).find(p=>p.id === k) || {}).nom || k) + ' : moy. ' + String(t.moyenne).replace('.', ',') + ' min', t.retards + ' retard(s)');
   }
   if(R.topPlats.length){ b.trait().ln('TOP PLATS'); for(const p of R.topPlats.slice(0, 5)) b.lr('  ' + p.nom, String(p.qte)); }
   if(R.pourboires){ b.trait().lr('POURBOIRES (hors CA)', money(R.pourboires)); for(const [k, v] of Object.entries(R.pourboiresParServeur)) b.lr('  ' + k, money(v)); }
   if(R.ventesBons) b.lr('Bons cadeaux vendus (hors CA)', money(R.ventesBons));
-  if(Object.keys(R.parLivreur || {}).length){ b.trait().ln('LIVREURS'); for(const [k, v] of Object.entries(R.parLivreur)) b.lr('  ' + k + ' (' + v.nb + ' courses)', money(v.montant)); }
+  if(Object.keys(R.parLivreur || {}).length){ b.trait().ln('LIVREURS'); for(const [k, v] of Object.entries(R.parLivreur)) b.lr('  ' + k + (v.nb != null ? ' (' + v.nb + ' courses)' : ''), da(v.montant)); }
   if((R.emballages || []).length){ b.trait().ln('EMBALLAGES SORTIS'); for(const e of R.emballages) b.lr('  ' + e.nom, String(e.q)); }
-  if((R.pertes || []).length){ b.trait().lr('PLATS REFAITS (' + R.pertes.length + ')', money(R.totPertes)); for(const p of R.pertes) b.bloc('   - N°' + p.num + ' ' + p.nom + ' : ' + p.motif); }
+  if((R.pertes || []).length){ b.trait().lr('PLATS REFAITS (' + R.pertes.length + ')', da(R.totPertes)); for(const p of R.pertes) b.bloc('   - N°' + p.num + ' ' + p.nom + ' : ' + p.motif); }
   if(R.avis && R.avis.n) b.trait().lr('AVIS CLIENTS (' + R.avis.n + ')', String(R.avis.moyenne).replace('.', ',') + ' / 5');
   b.trait().ln('CAISSE');
-  b.lr('  Fond de caisse', money(R.fond || 0));
+  if(R.fond != null) b.lr('  Fond de caisse', money(R.fond || 0));
   if(R.totSorties){ b.lr('  Sorties (' + R.sorties.length + ')', '-' + money(R.totSorties)); for(const x of R.sorties) b.bloc('   - ' + money(x.montant) + ' ' + x.motif + ' (' + x.par + ')'); }
   if(R.tiroirs) b.lr('  Tiroir ouvert sans vente', R.tiroirs + ' fois');
-  b.gras(true).lr('  Espèces attendues', money(R.especesAttendues)).gras(false);
-  if(R.compte){ b.lr('  Espèces comptées', money(R.compte.total)); b.gras(true).lr('  ECART', (R.compte.ecart > 0 ? '+' : '') + money(R.compte.ecart)).gras(false); if(R.compte.commentaire) b.bloc('  ' + R.compte.commentaire); }
+  if(R.especesAttendues != null) b.gras(true).lr('  Espèces attendues', money(R.especesAttendues)).gras(false);
+  if(R.compte){ if(R.compte.total != null) b.lr('  Espèces comptées', money(R.compte.total)); if(R.compte.ecart != null) b.gras(true).lr('  ECART', (R.compte.ecart > 0 ? '+' : '') + money(R.compte.ecart)).gras(false); if(R.compte.commentaire) b.bloc('  ' + R.compte.commentaire); }
   if(R.ouvertes.length){ b.trait().gras(true).ln('ATTENTION : ' + R.ouvertes.length + ' commande(s) encore ouverte(s)').gras(false); }
   b.trait().avance(4).couper();
   return b.buffer();

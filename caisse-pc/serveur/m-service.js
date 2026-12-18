@@ -15,7 +15,7 @@ module.exports = {
     return a;
   },
   actions(moi, x){
-    this.exiger(moi, 'gestion');
+    this.exiger(moi, 'journal');
     x = x || {};
     let l = this.s.liste('actions');
     if(x.jour) l = l.filter(a=>a.jour === x.jour);
@@ -25,7 +25,7 @@ module.exports = {
 
   /* Message du jour (53) : affiché à chaque employé à sa première connexion de la journée */
   messageDuJour(moi, x){
-    this.exiger(moi, 'gestion');
+    this.exiger(moi, 'reglages');
     const t = txt(x.texte, 500);
     this.majCfg(c=>{ c.messageJour = t ? { texte:t, le:nowISO(), par:moi.nom, jour:this.jourCourant() } : null; }, moi);
     return { ok:true };
@@ -94,7 +94,7 @@ module.exports = {
     if(x.billets){
       const billets = {}; for(const v of BILLETS) billets[v] = Math.max(0, entier(x.billets[v]));
       const total = totalBillets(billets);
-      compte = { billets, total, attendu:R.especesAttendues, ecart:total - R.especesAttendues, garde:Math.max(0, entier(x.garde)), commentaire:txt(x.commentaire, 200) };
+      compte = { billets, total, attendu:R.especesAttendues, ecart:total - R.especesAttendues, garde:Math.max(0, entier(x.garde)), commentaire:txt(x.commentaire, 200), par:moi.nom, parId:moi.id };
     }
     // le mode formation ne laisse aucune trace dans les chiffres
     for(const c of this.s.liste('cmd').filter(c=>c.jour === jour && c.formation)) this.s.del('cmd', c.id);
@@ -106,9 +106,11 @@ module.exports = {
     this.action(moi, 'Clôture de la journée ' + jour + ' — CA ' + money(R2.ca) + (compte ? ' — écart caisse ' + money(compte.ecart) : ''), { type:'cloture', montant:R2.ca });
     try{ this.s.copieDuJour(jour); }catch(e){ console.error('Copie du jour impossible', e.message); }
     // lot 1 : le journal des actions n'est plus jamais effacé (historique gardé pour toujours)
-    this.imprimer('z', { R:R2 });
+    // lot 2 : comptage à l'aveugle — le Z imprimé à côté du tiroir et le rapport rendu à celui qui a compté n'ont ni l'attendu ni l'écart
+    const pourLui = this.rapportPour(moi, jour);
+    this.imprimer('z', { R:pourLui });
     this.diffuser('jour', { jour:this.jourCourant() });
-    return R2;
+    return pourLui;
   },
 
   /* Mode formation (32) : tout marche, rien ne compte (pas de cuisine, pas de chiffres, pas d'envoi Firebase) */

@@ -9,6 +9,7 @@ const path = require('path');
 const os = require('os');
 const { Stockage } = require('./stockage');
 const { Metier, ErreurMetier, DROITS, ROLES, MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS } = require('./metier');
+const { LECTURE, LECTURE_ROLES, DROITS_INTERDITS, GEST_INTERDITS } = require('./constantes');
 const { FileImpression, Bon, verifier, listerImprimantesWindows } = require('./impression');
 const B = require('./bons');
 const { Synchro } = require('./synchro');
@@ -36,9 +37,18 @@ function demarrer(opts){
   const flux = new Set();      // connexions « en direct » des employés
   const fluxPublic = new Set(); // écran TV, écran client, tablettes à table
 
+  /* lot 2 : data peut être une fonction (employé connecté -> données ou null) : chaque appareil ne reçoit que ce qu'il a le droit de voir */
   function diffuser(type, data){
-    const msg = 'event: ' + type + '\ndata: ' + JSON.stringify(data) + '\n\n';
-    for(const c of flux){ try{ c.res.write(msg); }catch(e){} }
+    const pourTous = typeof data !== 'function';
+    const msg = pourTous ? 'event: ' + type + '\ndata: ' + JSON.stringify(data) + '\n\n' : null;
+    for(const c of flux){
+      try{
+        if(pourTous){ c.res.write(msg); continue; }
+        const st = M.s.get('staff', c.moi); if(!st || st.actif === false) continue;
+        const d = data(st); if(d == null) continue;
+        c.res.write('event: ' + type + '\ndata: ' + JSON.stringify(d) + '\n\n');
+      }catch(e){}
+    }
     if(type === 'cmd' || type === 'cmdSupprimee') majPublic();
   }
   function diffuserPublic(type, data, filtre){
@@ -138,7 +148,7 @@ function demarrer(opts){
   /* ---------------- Routes : nom -> { droit (false = public, null = connecté), fn(moi, corps, jeton) } ---------------- */
   const R = {};
   const route = (nom, droit, fn)=>{ R[nom] = { droit, fn }; };
-  const ref = { DROITS, ROLES:Object.fromEntries(Object.entries(ROLES).map(([k, v])=>[k, v.nom])), DROITS_ROLES:Object.fromEntries(Object.entries(ROLES).map(([k, v])=>[k, v.droits])),
+  const ref = { DROITS, LECTURE, LECTURE_ROLES, DROITS_INTERDITS, GEST_INTERDITS, ROLES:Object.fromEntries(Object.entries(ROLES).map(([k, v])=>[k, v.nom])), DROITS_ROLES:Object.fromEntries(Object.entries(ROLES).map(([k, v])=>[k, v.droits])),
     MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS };
 
   route('ping', false, ()=>({ ok:true, app:'allo-sushi-caisse', version:VERSION, resto:(M.cfg().resto || {}).nom }));
@@ -174,7 +184,7 @@ function demarrer(opts){
   });
   route('deconnexion', null, (moi, b, jeton)=>{ M.deconnexion(jeton); return { ok:true }; });
   route('moi/pin', null, (moi, b)=>M.changerPin(moi, b));
-  route('init', null, (moi)=>({ moi:M.moiPublic(moi), cfg:M.cfgPublic(), carte:M.carte(), cmds:M.cmdsActives(), staff:M.staffPublic(), etat:etatSysteme(), ref,
+  route('init', null, (moi)=>({ moi:M.moiPublic(moi), cfg:M.cfgPour(moi), carte:M.carte(), cmds:M.cmdsPour(moi), staff:M.staffPublic(), etat:etatSysteme(), ref,
     service:M.etatService(), resas:M.resas({ du:M.jourCourant(), au:M.jourCourant() }), attente:M.attente(), livreurs:M.livreurs(), top:M.topVentes(), tableau:M.tableau(moi) }));
   route('etat', null, ()=>etatSysteme());
 
@@ -200,9 +210,9 @@ function demarrer(opts){
   route('cmd/valider-client', 'commande', (moi, b)=>M.validerClient(moi, b));
   route('cmd/depart', 'livraison', (moi, b)=>M.departLivraison(moi, b));
   route('cmd/facture', 'encaisser', (moi, b)=>M.emettreFacture(moi, b));
-  route('cmd/get', null, (moi, b)=>M.cmd(b.id));
+  route('cmd/get', null, (moi, b)=>M.cmdPour(moi, b.id));
   route('cmd/imprimer', null, (moi, b)=>{
-    const c = M.cmd(b.id);
+    const c = M.cmdPour(moi, b.id);
     if(b.quoi === 'addition'){ imprimer('addition', { cmd:c, langue:b.langue }); if(c.statut === 'ouverte' && !c.additionDemandee){ c.additionDemandee = true; M.sauver(c); } }
     else if(b.quoi === 'ticket') imprimer('ticket', { cmd:c, langue:b.langue });
     else if(b.quoi === 'cuisine'){ M.exiger(moi, 'commande'); imprimer('cuisine', { cmd:c, lignes:c.lignes.filter(l=>l.statut === 'envoye'), envoi:c.envois }); }
@@ -231,7 +241,7 @@ function demarrer(opts){
   });
   route('formation', null, (moi, b)=>M.formation(moi, b));
   route('tableau', null, (moi)=>M.tableau(moi));
-  route('prevision', 'tableau', (moi, b)=>M.prevision(b.jour));
+  route('prevision', 'tableau', (moi, b)=>M.previsionPour(moi, b.jour));
 
   route('cuisine/statut', 'cuisine', (moi, b)=>M.statutParts(moi, b));
   route('cuisine/sortie', 'cuisine', (moi, b)=>M.sortie(moi, b));
@@ -243,18 +253,19 @@ function demarrer(opts){
   route('carte/epuise', null, (moi, b)=>{ M.epuise(moi, b.id, b.val); return { ok:true }; });
   route('carte/stock', null, (moi, b)=>{ M.stockArt(moi, b.id, b.stock); return { ok:true }; });
 
-  route('clients/chercher', null, (moi, b)=>M.chercherClients(b.q));
-  route('clients/get', null, (moi, b)=>store.get('clients', String(b.tel || '').replace(/[\s.\-]/g, '')));
+  route('clients/chercher', null, (moi, b)=>M.chercherClients(b.q, moi));
+  route('clients/get', null, (moi, b)=>M.clientVue(moi, store.get('clients', String(b.tel || '').replace(/[\s.\-]/g, ''))));
   route('clients/enregistrer', 'commande', (moi, b)=>M.enregistrerClient(moi, b));
-  route('clients/credit', 'encaisser', ()=>store.liste('clients').filter(c=>c.credit && (c.credit.plafond || c.credit.solde)));
-  route('clients/entreprises', 'encaisser', ()=>store.liste('clients').filter(c=>c.entreprise));
+  // lot 2 : la liste des ardoises est réservée au gérant
+  route('clients/credit', 'encaisser', (moi)=>{ M.exigerGerant(moi, 'liste des ardoises'); return store.liste('clients').filter(c=>c.credit && (c.credit.plafond || c.credit.solde)); });
+  route('clients/entreprises', 'encaisser', (moi)=>store.liste('clients').filter(c=>c.entreprise).map(c=>M.clientVue(moi, c)));
   route('clients/rembourser', 'encaisser', (moi, b)=>M.rembourserCredit(moi, b));
   route('clients/factures', 'encaisser', (moi, b)=>M.factures(b));
   route('clients/facture', 'encaisser', (moi, b)=>store.get('factures', String(b.num || '')));
-  route('crm/listes', 'gestion', (moi, b)=>M.crmListes(moi, b));
-  route('crm/reglages', 'gestion', (moi, b)=>M.crmEnregistrerReglages(moi, b));
-  route('crm/envoye', 'gestion', (moi, b)=>M.crmEnvoye(moi, b));
-  route('crm/stop', 'gestion', (moi, b)=>M.crmStop(moi, b));
+  route('crm/listes', null, (moi, b)=>M.crmListes(moi, b));
+  route('crm/reglages', null, (moi, b)=>M.crmEnregistrerReglages(moi, b));
+  route('crm/envoye', null, (moi, b)=>M.crmEnvoye(moi, b));
+  route('crm/stop', null, (moi, b)=>M.crmStop(moi, b));
   route('livreurs/liste', null, ()=>M.livreurs());
   route('livreurs/enregistrer', 'livraison', (moi, b)=>M.enregistrerLivreur(moi, b));
   route('livreurs/lien', 'livraison', (moi, b)=>M.lienLivreur(moi, b.id));
@@ -264,8 +275,8 @@ function demarrer(opts){
   route('attente/liste', null, ()=>M.attente());
   route('attente/ajouter', 'reservations', (moi, b)=>M.ajouterAttente(moi, b));
   route('attente/sortir', 'reservations', (moi, b)=>M.sortirAttente(moi, b));
-  route('promos/liste', 'gestion', ()=>M.promos());
-  route('promos/enregistrer', 'gestion', (moi, b)=>M.enregistrerPromo(moi, b));
+  route('promos/liste', 'carte', ()=>M.promos());
+  route('promos/enregistrer', 'carte', (moi, b)=>M.enregistrerPromo(moi, b));
   route('bons/liste', 'encaisser', ()=>M.bons());
   route('bons/vendre', 'encaisser', (moi, b)=>M.vendreBon(moi, b));
   route('bons/verifier', null, (moi, b)=>M.verifierBon(b.code));
@@ -278,43 +289,45 @@ function demarrer(opts){
     return { ok:true };
   });
 
-  route('rapport', 'rapport', (moi, b)=>M.rapport(b.jour));
-  route('rapport/imprimer', 'rapport', (moi, b)=>{ imprimer('z', { R:M.rapport(b.jour) }); return { ok:true }; });
+  // lot 2 : rapport filtré selon ce que l'employé voit ; un jour passé demande « Jours passés »
+  const rapportLu = (moi, jour)=>{ if(jour && jour !== M.jourCourant()) M.exigerLecture(moi, 'joursPasses'); return M.rapportPour(moi, jour); };
+  route('rapport', 'rapport', (moi, b)=>rapportLu(moi, b.jour));
+  route('rapport/imprimer', 'rapport', (moi, b)=>{ imprimer('z', { R:rapportLu(moi, b.jour) }); return { ok:true }; });
   route('rapport/cloturer', 'rapport', async (moi, b)=>{
     const R = M.cloturer(moi, b);
     if(M.cfg().dossierSauvegarde){ try{ R.copie = SYS.sauvegarderDans(store, M.cfg().dossierSauvegarde); }catch(e){ R.copieErr = e.message; } }
     if(M.cfg().usbAuto){ try{ const l = await SYS.lecteursAmovibles(); if(l[0]) R.usb = await SYS.sauvegarderSur(store, l[0].lettre); }catch(e){ R.usbErr = e.message; } }
     return R;
   });
-  route('historique', 'rapport', (moi, b)=>({ jours:M.joursConnus(), cmds:b.jour ? M.historique(b.jour) : [] }));
-  route('actions', 'gestion', (moi, b)=>M.actions(moi, b));
+  route('historique', 'rapport', (moi, b)=>({ jours:M.joursPour(moi), cmds:b.jour ? M.historiquePour(moi, b.jour) : [] }));
+  route('actions', 'journal', (moi, b)=>M.actions(moi, b));
 
-  route('gestion/cfg', 'gestion', (moi, b)=>{ if(b.usbAuto != null) M.majCfg(c=>{ c.usbAuto = !!b.usbAuto; }, moi); return M.enregistrerCfg(moi, b); });
-  route('gestion/message', 'gestion', (moi, b)=>M.messageDuJour(moi, b));
-  route('gestion/cat', 'gestion', (moi, b)=>b.supprimer ? (M.supprimerCat(moi, b.id), { ok:true }) : M.enregistrerCat(moi, b));
-  route('gestion/art', 'gestion', (moi, b)=>b.supprimer ? (M.supprimerArt(moi, b.id), { ok:true }) : M.enregistrerArt(moi, b));
-  route('gestion/photo', 'gestion', (moi, b)=>M.photoArt(moi, b));
-  route('gestion/salle', 'gestion', (moi, b)=>M.enregistrerSalle(moi, b));
-  route('gestion/qr', 'gestion', (moi, b)=>b.refaire ? M.refaireQR(moi, b) : M.qrTables(moi));
-  route('gestion/staff', 'gestion', (moi, b)=>M.enregistrerStaff(moi, b));
-  route('rh/liste', 'gestion', (moi)=>M.staffRH(moi));
+  route('gestion/cfg', null, (moi, b)=>{ M.exigerPourCfg(moi, b); if(b.usbAuto != null) M.majCfg(c=>{ c.usbAuto = !!b.usbAuto; }, moi); const x = Object.assign({}, b); delete x.usbAuto; return M.enregistrerCfg(moi, x); });
+  route('gestion/message', 'reglages', (moi, b)=>M.messageDuJour(moi, b));
+  route('gestion/cat', 'carte', (moi, b)=>b.supprimer ? (M.supprimerCat(moi, b.id), { ok:true }) : M.enregistrerCat(moi, b));
+  route('gestion/art', 'carte', (moi, b)=>b.supprimer ? (M.supprimerArt(moi, b.id), { ok:true }) : M.enregistrerArt(moi, b));
+  route('gestion/photo', 'carte', (moi, b)=>M.photoArt(moi, b));
+  route('gestion/salle', 'reglages', (moi, b)=>M.enregistrerSalle(moi, b));
+  route('gestion/qr', 'reglages', (moi, b)=>b.refaire ? M.refaireQR(moi, b) : M.qrTables(moi));
+  route('gestion/staff', 'personnel', (moi, b)=>M.enregistrerStaff(moi, b));
+  route('rh/liste', 'personnel', (moi)=>M.staffRH(moi));
   route('rh/checklist', null, (moi, b)=>M.validerChecklist(moi, b));
-  route('gestion/staff-liste', 'gestion', ()=>store.liste('staff').map(s=>({ id:s.id, nom:s.nom, role:s.role, actif:s.actif !== false, droits:s.droits || {}, remiseMax:s.remiseMax,
+  route('gestion/staff-liste', 'personnel', ()=>store.liste('staff').map(s=>({ id:s.id, nom:s.nom, role:s.role, actif:s.actif !== false, droits:s.droits || {}, lecture:s.lecture || {}, remiseMax:s.remiseMax,
     langue:s.langue || 'fr', poste:s.poste || '', tel:s.tel || '', formation:!!s.formation, gest:s.gest || {}, pinProvisoire:!!s.pinProvisoire, vuLe:s.vuLe || null })));
-  route('gestion/test-imprimante', 'gestion', (moi, b)=>{
+  route('gestion/test-imprimante', 'reglages', (moi, b)=>{
     const i = (M.cfg().imprimantes || []).find(x=>x.id === b.id); if(!i) throw new ErreurMetier('Imprimante inconnue (enregistrez d\'abord)');
     imp.ajouter(i.id, B.test(i), 'Test');
     if(i.arabe && opts.rasteriser) imp.ajouter(i.id, enImage(i, { html:'<div class="inv">تجربة الطباعة</div><div class="xx">طاولة 5</div><div class="c">Allo Sushi — ' + new Date().toLocaleString('fr-FR') + '</div>', rtl:true }), 'Test arabe');
     return { ok:true };
   });
-  route('gestion/verifier-imprimante', 'gestion', (moi, b)=>verifier((M.cfg().imprimantes || []).find(x=>x.id === b.id) || b));
-  route('gestion/imprimantes-windows', 'gestion', ()=>listerImprimantesWindows());
-  route('gestion/annuler-impression', 'gestion', (moi, b)=>{ imp.annuler(b.id); return { ok:true }; });
-  route('gestion/sync-maintenant', 'gestion', ()=>{ sync.tour(); return { ok:true }; });
-  route('gestion/sauvegarde', 'gestion', (moi)=>{ const d = JSON.parse(JSON.stringify(store.data)); retirerMotdepasse(d); M.action(moi, 'Sauvegarde téléchargée'); return d; });
-  route('gestion/usb', 'gestion', async ()=>{ const l = await SYS.lecteursAmovibles(); for(const d of l) d.sauvegardes = await SYS.sauvegardesSur(d.lettre); return l; });
-  route('gestion/usb-copier', 'gestion', async (moi, b)=>{ const r = await SYS.sauvegarderSur(store, b.lettre); M.action(moi, 'Sauvegarde sur clé USB ' + b.lettre); return r; });
-  route('gestion/restaurer', 'gestion', async (moi, b)=>{
+  route('gestion/verifier-imprimante', 'reglages', (moi, b)=>verifier((M.cfg().imprimantes || []).find(x=>x.id === b.id) || b));
+  route('gestion/imprimantes-windows', 'reglages', ()=>listerImprimantesWindows());
+  route('gestion/annuler-impression', 'reglages', (moi, b)=>{ imp.annuler(b.id); return { ok:true }; });
+  route('gestion/sync-maintenant', 'reglages', ()=>{ sync.tour(); return { ok:true }; });
+  route('gestion/sauvegarde', 'sauvegardes', (moi)=>{ const d = JSON.parse(JSON.stringify(store.data)); retirerMotdepasse(d); M.action(moi, 'Sauvegarde téléchargée'); return d; });
+  route('gestion/usb', 'sauvegardes', async ()=>{ const l = await SYS.lecteursAmovibles(); for(const d of l) d.sauvegardes = await SYS.sauvegardesSur(d.lettre); return l; });
+  route('gestion/usb-copier', 'sauvegardes', async (moi, b)=>{ const r = await SYS.sauvegarderSur(store, b.lettre); M.action(moi, 'Sauvegarde sur clé USB ' + b.lettre); return r; });
+  route('gestion/restaurer', 'sauvegardes', async (moi, b)=>{
     if(moi.role !== 'admin') throw new ErreurMetier('Seul le gérant peut restaurer', 403);
     M.verifierPin(moi.id, b.pin);
     const f = path.join(String(b.dossier || ''), 'etat.json');
@@ -421,8 +434,8 @@ function demarrer(opts){
   });
 
   const etatCopie = { dernier:null, erreur:'' };
-  route('gestion/copie-maintenant', 'gestion', (moi)=>{ const r = SYS.sauvegarderDans(store, M.cfg().dossierSauvegarde); etatCopie.dernier = r; etatCopie.erreur = ''; M.action(moi, 'Copie de sauvegarde dans ' + M.cfg().dossierSauvegarde); return r; });
-  route('gestion/copie-etat', 'gestion', ()=>etatCopie);
+  route('gestion/copie-maintenant', 'sauvegardes', (moi)=>{ const r = SYS.sauvegarderDans(store, M.cfg().dossierSauvegarde); etatCopie.dernier = r; etatCopie.erreur = ''; M.action(moi, 'Copie de sauvegarde dans ' + M.cfg().dossierSauvegarde); return r; });
+  route('gestion/copie-etat', 'sauvegardes', ()=>etatCopie);
   const minuteurs = [
     setInterval(()=>diffuser('etat', etatSysteme()), 30000),
     setInterval(()=>{ try{ M.tic(); }catch(e){ console.error('tic', e.message); } }, 30000),
