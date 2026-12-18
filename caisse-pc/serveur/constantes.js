@@ -24,6 +24,7 @@ const DROITS = {
   cuisine:      'Écrans cuisine',
   passeur:      'Passeur : cocher les plats au passe, sortir les commandes',   // lot 5 : séparé du droit « Cuisine »
   livraison:    'Livraisons et livreurs',
+  fraisLivraison:'Offrir ou changer les frais de livraison (avec motif)',   // lot 6 : responsable ou gérant, jamais le caissier seul (décision E2 §11.1)
   reservations: 'Réservations et liste d\'attente',
   tableau:      'Tableau du service (chiffres selon « Ce qu\'il voit »)',
   epuise:       'Marquer un plat épuisé',
@@ -35,7 +36,7 @@ const DROITS = {
   journal:      'Rapports et journal des actions'
 };
 /* Lot 2 : droits qu'un rôle ne peut jamais recevoir, même donnés par le gérant (« paie » = droit de gestion « Pointage et paie ») */
-const DROITS_INTERDITS = { responsable:['carte', 'personnel'] };
+const DROITS_INTERDITS = { responsable:['carte', 'personnel'], caissier:['fraisLivraison'], serveur:['fraisLivraison'], cuisine:['fraisLivraison'] };   // lot 6 : frais de livraison changés par un responsable ou le gérant seulement
 const GEST_INTERDITS = { responsable:['pointage'] };
 /* Lot 2 : autorisations de lecture. Chaque information est un bloc donné ou retiré par le gérant, par rôle et par employé.
    Le serveur n'envoie jamais à un appareil un bloc qui n'est pas donné. */
@@ -70,7 +71,7 @@ const LECTURE_ROLES = {
 };
 const ROLES = {
   admin:      { nom:'Gérant (administrateur)', droits:Object.keys(DROITS) },
-  responsable:{ nom:'Responsable', droits:['commande', 'encaisser', 'remise', 'offrir', 'annulerEnvoye', 'annulerCmd', 'rapport', 'tiroir', 'cuisine', 'passeur', 'livraison', 'reservations', 'tableau', 'epuise'] },
+  responsable:{ nom:'Responsable', droits:['commande', 'encaisser', 'remise', 'offrir', 'annulerEnvoye', 'annulerCmd', 'rapport', 'tiroir', 'cuisine', 'passeur', 'livraison', 'fraisLivraison', 'reservations', 'tableau', 'epuise'] },
   caissier:   { nom:'Caissier',    droits:['commande', 'encaisser', 'remise', 'rapport', 'tiroir', 'cuisine', 'livraison', 'reservations', 'epuise'] },
   serveur:    { nom:'Serveur',     droits:['commande', 'reservations'] },
   cuisine:    { nom:'Cuisinier',   droits:['cuisine', 'epuise'] }

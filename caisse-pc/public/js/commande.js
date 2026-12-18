@@ -146,7 +146,8 @@ function ticketHtml(c, plein){
     '<div class="lignes" data-scroll="ticket">' + (lignes || '<div class="vide">' + T('Touchez un plat pour l\'ajouter') + '</div>') + sugg + '</div>' +
     '<div class="tot">' + info + nature + rem + frais + paye + '<div class="lig"><b>' + (c.paye ? T('Reste') : T('Total')) + '</b><span class="big num">' + money(c.total - (c.paye || 0)) + '</span></div><div style="margin-top:10px">' + boutons + '</div></div></div>';
 }
-const remiseVal = (c)=>{ if(!c.remise) return 0; const st = c.lignes.filter(l=>l.statut !== 'annule' && !l.offert).reduce((s, l)=>s + l.prix * l.qte, 0); return Math.min(st, c.remise.type === 'pct' ? Math.round(st * c.remise.val / 100) : c.remise.val); };
+const remiseVal = (c)=>{ if(!c.remise) return 0; if(c.valRemise != null) return c.valRemise;   // lot 6 : calculée par le serveur (règle de cumul)
+ const st = c.lignes.filter(l=>l.statut !== 'annule' && !l.offert).reduce((s, l)=>s + l.prix * l.qte, 0); return Math.min(st, c.remise.type === 'pct' ? Math.round(st * c.remise.val / 100) : c.remise.val); };
 
 /* Écran tourné vers le client (16) */
 let dernierEcran = '';
@@ -368,10 +369,21 @@ Object.assign(A, {
   async natureChoisie(k){
     let motif = '', pour = '';
     if(k !== 'normal'){
-      if(k === 'personnel'){ pour = await demanderTexte(T('Repas de qui ?'), { rapides:S.staff.map(s=>s.nom) }); if(!pour) return; }
+      if(k === 'personnel'){ pour = await choisirEmploye(T('Repas de qui ?')); if(!pour) return; }   // lot 6 : employé choisi dans la liste (identifiant)
       motif = await demanderTexte(T('Raison'), { rapides:k === 'personnel' ? ['Repas du service'] : ['Client fidèle', 'Geste commercial', 'Erreur grave', 'Dégustation nouveau plat'] }); if(!motif) return;
     }
-    if(await act('cmd/maj', { id:S.cmdId, nature:k, motif, pour }, T('C\'est noté'))) fermerTout();
+    // lot 6 : jusqu'à deux accords (« Offrir » d'un responsable, puis le gérant au-delà de la limite de repas du personnel)
+    const corps = { id:S.cmdId, nature:k, motif, pour };
+    for(let i = 0; i < 3; i++){
+      try{ const r = await api('cmd/maj', corps, { sansAccord:true }); if(r && r.lignes) majCmd(r); toast(T('C\'est noté')); fermerTout(); return; }
+      catch(e){
+        const m = /^ACCORD:(\w+)$/.exec(e.code || '');
+        if(!m){ if(e.message !== 'Annulé') toast(e.message, true); return; }
+        const acc = await demanderAccord(m[1], m[1] === 'gerant' ? T('Repas du personnel au-delà de la limite') : '');
+        if(!acc) return;
+        if(m[1] === 'gerant' && corps.accord) corps.accordGerant = acc; else corps.accord = acc;
+      }
+    }
   },
   async habitude(){ if(await act('cmd/habitude', { id:S.cmdId }, T('Enregistrée : « comme d\'habitude » la prochaine fois'))) fermerTout(); },
   async annulerCmd(){
@@ -405,18 +417,27 @@ Object.assign(A, {
     const c = cmdCourante();
     ouvrir(entete('🕘 ' + T('Historique') + ' #' + c.num) + '<div class="mb"><table>' + (c.historique || []).slice().reverse().map(h=>'<tr><td class="mut">' + hhmm(h.le) + '</td><td>' + esc(h.par) + '</td><td>' + esc(h.quoi) + '</td></tr>').join('') + '</table></div>');
   },
-  async livraisonReglages(){
+  async livraisonReglages(){   // lot 6 : changer les frais demande l'accord d'un responsable (affiché sous le champ)
     const c = cmdCourante();
     const zones = S.cfg.zones || [];
     ouvrir(entete('🛵 ' + T('Livraison') + ' #' + c.num) + '<div class="mb">' +
       (zones.length ? '<p class="titre">' + T('Zone') + '</p><div class="cats">' + zones.map(z=>'<span class="cat ' + (c.zone === z.id ? 'on' : '') + '" data-a="zoneCmd" data-v="' + z.id + '">' + esc(z.nom) + ' · ' + nb(z.prix) + '</span>').join('') + '</div>' : '') +
       '<label class="l">' + T('Frais de livraison') + '</label><input id="lv-frais" type="number" value="' + (c.fraisLivraison || 0) + '">' +
+      (c.fraisModif ? '<div class="mut">' + T('Tarif') + ' ' + money(c.fraisModif.tarif) + ' · ' + esc(c.fraisModif.motif) + ' · ok ' + esc(c.fraisModif.accord) + '</div>' : '<div class="mut">' + T('Offrir ou changer les frais : accord d\'un responsable et raison obligatoires') + '</div>') +
       '<label class="l">' + T('Le client paiera avec (pour préparer la monnaie)') + '</label><input id="lv-avec" type="number" placeholder="2000" value="' + (c.paieAvec || '') + '">' +
       '<p class="titre" style="margin-top:12px">' + T('Livreur') + '</p><div class="cats">' + (S.livreurs || []).map(l=>'<span class="cat ' + (c.livreurId === l.id ? 'on' : '') + '" data-a="livreurCmd" data-v="' + l.id + '">🛵 ' + esc(l.nom) + '</span>').join('') + '</div></div>' +
       '<div class="mf"><button class="btn n g f1" data-a="livraisonOk">' + T('Enregistrer') + '</button></div>');
   },
   async zoneCmd(z){ if(await act('cmd/maj', { id:S.cmdId, zone:z })){ fermer(); A.livraisonReglages(); } },
-  async livraisonOk(){ if(await act('cmd/maj', { id:S.cmdId, fraisLivraison:num($('#lv-frais').value), paieAvec:num($('#lv-avec').value) }, T('C\'est noté'))) fermerTout(); },
+  async livraisonOk(){
+    const c = cmdCourante(), frais = num($('#lv-frais').value), corps = { id:S.cmdId, paieAvec:num($('#lv-avec').value) };
+    // lot 6 : frais offerts ou changés = accord d'un responsable et motif obligatoire (décision E2 §11.1)
+    if(frais !== (c.fraisLivraison || 0)){
+      const motif = await demanderTexte(T('Pourquoi changer les frais de livraison ?'), { rapides:['Client fidèle', 'Retard de livraison', 'Geste commercial', 'Erreur de zone'] }); if(!motif) return;
+      Object.assign(corps, { fraisLivraison:frais, motifFrais:motif });
+    }
+    if(await act('cmd/maj', corps, T('C\'est noté'), { quoi:corps.fraisLivraison != null ? T('Frais de livraison') + ' ' + moneyTxt(frais) : '' })) fermerTout();
+  },
   livreurCmd(id){
     const c = cmdCourante(), frais = c.fraisLivraison || 0, cmdSeule = Math.max(0, (c.total || 0) - frais);
     ouvrir(entete('🛵 ' + T('Le livreur part maintenant avec la commande #{n} ?', { n:c.num })) + '<div class="mb"><p>' + T('Qui paie la commande ?') + '</p>' +

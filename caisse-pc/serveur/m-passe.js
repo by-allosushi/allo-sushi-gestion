@@ -146,12 +146,36 @@ module.exports = {
     this.diffuserPretsDeSuite();
     return this.pretsDeSuite();
   },
-  /* repas du personnel déjà pris aujourd'hui par cet employé (prêts tout de suite + commandes « repas personnel » à son nom) */
-  repasDuJour(st){
-    const j = this.jourCourant();
+  /* repas du personnel déjà pris dans le service par cet employé (prêts tout de suite + commandes « repas personnel »).
+     Lot 6 : rattachés à l'employé par son identifiant ; le nom ne sert plus que pour les anciennes commandes.
+     Le service = la journée de caisse tant que midi et soir ne sont pas séparés (lots 12 et 20). */
+  repasDuJour(st, sauf){
+    const j = this.jourCourant(), nom = st.nom.trim().toLowerCase();
     const pds = this.s.liste('pretsDeSuite').filter(p=>p.jour === j && p.statut === 'personnel' && p.personnel.staff === st.id).length;
-    const cmds = this.s.liste('cmd').filter(c=>c.jour === j && c.nature === 'personnel' && c.statut !== 'annulee' && (c.naturePour || '').trim().toLowerCase() === st.nom.trim().toLowerCase()).length;
+    const cmds = this.s.liste('cmd').filter(c=>c.id !== sauf && c.jour === j && c.nature === 'personnel' && c.statut !== 'annulee' && !c.formation &&
+      (c.naturePourId ? c.naturePourId === st.id : (c.naturePour || '').trim().toLowerCase() === nom)).length;
     return pds + cmds;
+  },
+  /* lot 6 (E2-A 3) : commande entière en « repas du personnel » — employé choisi dans la liste ; au-delà de la limite par employé
+     et par service (réglage « quotaPersonnel »), refusé sauf accord du gérant (son code), noté au journal */
+  repasCommande(moi, c, x){
+    const st = this.s.get('staff', txt(x.pour, 40));
+    if(!st || st.actif === false) err('Repas du personnel : choisissez l\'employé dans la liste');
+    const quota = entier(this.cfg().quotaPersonnel);
+    const deja = this.repasDuJour(st, c.id);
+    let g = null;
+    if(deja + 1 > quota){
+      if(moi.role !== 'admin'){
+        // le code du gérant déjà tapé pour « Offrir » suffit ; sinon on le demande à part (accordGerant)
+        const acc = x.accordGerant || (x.accord && x.accord.staff && (this.s.get('staff', x.accord.staff) || {}).role === 'admin' ? x.accord : null);
+        if(!acc || !acc.staff) err('ACCORD:gerant', 403);
+        g = this.verifierPin(acc.staff, acc.pin);
+        if(g.role !== 'admin') err(st.nom + ' a déjà ' + deja + ' repas dans ce service (limite ' + quota + ') : seul le gérant peut en accorder un de plus', 403);
+      } else g = moi;
+      this.action(moi, 'Repas du personnel au-delà de la limite pour ' + st.nom + ' (' + (deja + 1) + ' / ' + quota + ') — commande n°' + c.num, { accord:g.nom, type:'personnel', cmd:c.id });
+    }
+    c.naturePour = st.nom; c.naturePourId = st.id;
+    if(g) c.natureAccordGerant = g.nom;
   },
   /* À la clôture : ce qui reste invendu devient une perte « commande annulée », comptée ce jour-là */
   pertesPretsDeSuite(moi, jour){

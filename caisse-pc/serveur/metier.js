@@ -26,11 +26,18 @@ const CFG_DEFAUT = ()=>({
   frigos:[{ nom:'Frigo sushi', min:0, max:4 }, { nom:'Frigo wok', min:0, max:4 }, { nom:'Congélateur', min:-25, max:-18 }],
   objectifs:{}, messageJour:null, alerteRetard:true,
   delais:{ priorite:['salle', 'emporter', 'livraison'], seuilGerant:15 },   // lot 4 : priorité par canal (décision E4 §13.4) et alerte au gérant au-delà de 15 min de retard
+  cumulPromos:{ code:false, manuelle:false, points:false },   // lot 6 (G3) : pas de cumul par défaut avec une promotion (happy hour, plat du jour) ; le gérant l'autorise type par type
   seuilEcart:1,        // lot 3 : écart de caisse à justifier et signalé au gérant dès 1 DA (décision E3 §12.1), réglable par le gérant
   fidelite:{ actif:false, daParPoint:100, seuil:100, valeur:500 },
   enligne:{ ouvert:true, tablette:'direct', qr:'validation', site:'appel', messageFerme:'Commandes en ligne fermées pour le moment' },
   sync:{ actif:false, apiKey:'', email:'', motdepasse:'', projet:'allo-sushi-project' }
 });
+
+// lot 6 : champs de la carte suivis au journal (le prix a sa propre ligne, l'ordre d'affichage n'est pas suivi)
+const CHAMPS_ART = { nom:'nom', nom_ar:'nom en arabe', nom_en:'nom en anglais', desc:'description', desc_ar:'description en arabe', desc_en:'description en anglais',
+  cat:'catégorie', poste:'poste', options:'options et suppléments', formule:'formule', allergenes:'allergènes', prep:'temps de préparation', emb:'emballages',
+  enLigne:'canaux (visible pour les clients)', favori:'favori', epuise:'épuisé', stock:'portions restantes' };
+const CHAMPS_CAT = { nom:'nom', nom_ar:'nom en arabe', nom_en:'nom en anglais', poste:'poste', emb:'emballages', boisson:'boisson', icone:'icône' };
 
 // Droits de l'app de gestion donnés dans la fiche employé (Stock, Dépenses, Pointage, Fiche de paie, Tableau à distance) + code pointeuse
 const GEST_DROITS = ['sopstock', 'depenses', 'pointage', 'paie', 'restopro', 'achats', 'stocks', 'planning', 'haccp', 'fiches'];
@@ -73,6 +80,7 @@ class Metier {
       c.resto = Object.assign({}, d.resto, c.resto);
       c.enligne = Object.assign({}, d.enligne, c.enligne);
       c.fidelite = Object.assign({}, d.fidelite, c.fidelite);
+      c.cumulPromos = Object.assign({}, d.cumulPromos, c.cumulPromos);
     }
     if(!c.salle) c.salle = this.planDepuisNombre(c.nbTables || 12, c.tablesNoms || {});
     // lot 1 : le mot de passe Firebase quitte les données (et donc les sauvegardes) pour le fichier des secrets
@@ -106,7 +114,8 @@ class Metier {
       const s = JSON.stringify(v); return s.length > 1000 ? s.slice(0, 1000) + '…' : s; };
     for(const k of [...new Set([...Object.keys(avant), ...Object.keys(c)])]){
       if(JSON.stringify(avant[k]) === JSON.stringify(c[k])) continue;
-      this.action(moi || null, 'Réglage modifié : ' + k, { type:'reglage', cle:k, avant:court(k, avant[k]), apres:court(k, c[k]) });
+      const carte = ['happyHours', 'platDuJour', 'cumulPromos'].includes(k);   // lot 6 : happy hours, plat du jour et cumul suivis avec la carte
+      this.action(moi || null, (carte ? 'Carte — réglage modifié : ' : 'Réglage modifié : ') + k, { type:carte ? 'carte' : 'reglage', cle:k, avant:court(k, avant[k]), apres:court(k, c[k]) });
     }
     this.s.set('cfg', 'general', c);
   }
@@ -323,6 +332,17 @@ class Metier {
   }
 
   /* ---------------- Carte ---------------- */
+  /* lot 6 (E2-A 4) : toute modification de la carte est écrite au journal, un champ par ligne, avec la valeur avant et après */
+  journalCarte(moi, quoi, avant, apres, extra){
+    const court = (v)=>{ if(v === undefined || v === null || v === '') return '(vide)'; const t = typeof v === 'string' ? v : JSON.stringify(v); return t.length > 1000 ? t.slice(0, 1000) + '…' : t; };
+    this.action(moi, quoi, Object.assign({ type:'carte', avant:court(avant), apres:court(apres) }, extra || {}));
+  }
+  journalDiff(moi, sujet, old, v, champs, extra){
+    for(const [k, lib] of Object.entries(champs)){
+      if(JSON.stringify(old[k] === undefined ? null : old[k]) === JSON.stringify(v[k] === undefined ? null : v[k])) continue;
+      this.journalCarte(moi, sujet + ' : ' + lib + ' modifié', old[k], v[k], Object.assign({ cle:k }, extra || {}));
+    }
+  }
   carte(){ return { cats:this.s.liste('cats').sort((a, b)=>a.ordre - b.ordre), arts:this.s.liste('arts').sort((a, b)=>a.ordre - b.ordre) }; }
   enregistrerCat(moi, x){
     this.exiger(moi, 'carte');
@@ -330,12 +350,16 @@ class Metier {
     const old = this.s.get('cats', id) || {};
     const v = Object.assign({}, old, { id, nom:txt(x.nom, 40) || err('Nom obligatoire'), nom_ar:txt(x.nom_ar, 40), nom_en:txt(x.nom_en, 40), poste:txt(x.poste, 20), ordre:entier(x.ordre),
       emb:this.embDe(x.emb), boisson:!!x.boisson, icone:txt(x.icone, 8) });
+    if(!old.id) this.journalCarte(moi, 'Carte : catégorie créée — ' + v.nom, null, v, { cat:id });
+    else this.journalDiff(moi, 'Carte : catégorie ' + v.nom, old, v, CHAMPS_CAT, { cat:id });
     this.s.set('cats', id, v); this.diffuser('carte', this.carte()); this.syncCarte(); return v;
   }
   embDe(l){ return (Array.isArray(l) ? l : []).map(e=>({ id:txt(e.id, 20), q:Math.max(0, Number(e.q) || 0) })).filter(e=>e.id && e.q); }
   supprimerCat(moi, id){
     this.exiger(moi, 'carte');
     if(this.s.liste('arts').some(a=>a.cat === id && !a.supprime)) err('Catégorie non vide : déplacez ou supprimez d\'abord ses plats');
+    const old = this.s.get('cats', id);
+    if(old) this.journalCarte(moi, 'Carte : catégorie supprimée — ' + old.nom, old, null, { cat:id });
     this.s.del('cats', id); this.diffuser('carte', this.carte()); this.syncCarte();
   }
   enregistrerArt(moi, x){
@@ -354,7 +378,13 @@ class Metier {
       enLigne:x.enLigne !== false, favori:!!x.favori,
       stock:x.stock === '' || x.stock == null ? null : Math.max(0, entier(x.stock)),
       majLe:nowISO(), majPar:moi.nom });
-    if(old.prix != null && old.prix !== v.prix){ v.prixAnciens = (old.prixAnciens || []).concat([{ prix:old.prix, jusqu:nowISO() }]).slice(-20); this.action(moi, 'Prix de ' + v.nom + ' : ' + money(old.prix) + ' → ' + money(v.prix)); }
+    if(old.prix != null && old.prix !== v.prix){ v.prixAnciens = (old.prixAnciens || []).concat([{ prix:old.prix, jusqu:nowISO() }]).slice(-20); this.action(moi, 'Prix de ' + v.nom + ' : ' + money(old.prix) + ' → ' + money(v.prix), { type:'carte', cle:'prix', avant:String(old.prix), apres:String(v.prix), art:id }); }
+    if(!old.id) this.journalCarte(moi, 'Carte : plat créé — ' + v.nom + ' (' + money(v.prix) + ')', null, v, { art:id });
+    else {
+      if(old.actif !== false && v.actif === false) this.journalCarte(moi, 'Carte : plat retiré de la vente — ' + v.nom, 'en vente', 'retiré', { art:id, cle:'actif' });
+      else if(old.actif === false && v.actif !== false) this.journalCarte(moi, 'Carte : plat réactivé — ' + v.nom, 'retiré', 'en vente', { art:id, cle:'actif' });
+      this.journalDiff(moi, 'Carte : ' + v.nom, old, v, CHAMPS_ART, { art:id });
+    }
     this.s.set('arts', id, v); this.diffuser('carte', this.carte()); this.syncCarte(); return v;
   }
   /* Photo d'un plat (prise à la tablette ou choisie sur le PC) : fichier JPEG dans donnees/photos */
@@ -365,6 +395,7 @@ class Metier {
     if(!x.retirer && !m) err('Image illisible');
     const dir = path.join(this.s.dossier, 'photos'); fs.mkdirSync(dir, { recursive:true });
     const f = path.join(dir, a.id + '.jpg');
+    this.journalCarte(moi, 'Carte : photo ' + (x.retirer ? 'retirée' : (a.photo ? 'changée' : 'ajoutée')) + ' — ' + a.nom, a.photo ? 'photo' : null, x.retirer ? null : 'photo', { art:a.id, cle:'photo' });
     if(x.retirer){ try{ fs.unlinkSync(f); }catch(e){} this.s.set('arts', a.id, Object.assign({}, a, { photo:null })); }
     else {
       const buf = Buffer.from(m[2], 'base64'); if(buf.length > 1.5e6) err('Photo trop lourde');
@@ -395,6 +426,7 @@ class Metier {
     this.exiger(moi, 'carte');
     const a = this.s.get('arts', id) || err('Plat inconnu');
     this.s.set('arts', id, Object.assign({}, a, { actif:false, supprime:true }));   // gardé pour l'historique des ventes
+    this.journalCarte(moi, 'Carte : plat retiré (gardé pour l\'historique) — ' + a.nom, a.supprime ? 'retiré' : (a.actif === false ? 'hors vente' : 'en vente'), 'retiré', { art:id, cle:'supprime' });
     this.diffuser('carte', this.carte()); this.syncCarte();
   }
   posteDe(art){ if(art.poste) return art.poste; const c = this.s.get('cats', art.cat); return c ? c.poste : ''; }
@@ -442,6 +474,7 @@ class Metier {
     for(const k of ['fraisLivraison', 'remiseMax', 'coupureHeure', 'quotaPersonnel']) if(x[k] != null) c[k] = Math.max(0, entier(x[k]));
     for(const k of ['ticketAuto', 'tiroirAuto', 'alerteRetard']) if(x[k] != null) c[k] = !!x[k];
     if(x.delais) c.delais = this.lireReglagesDelais(x.delais);   // lot 4 : gérant seul (exigerPourCfg)
+    if(x.cumulPromos) c.cumulPromos = { code:!!x.cumulPromos.code, manuelle:!!x.cumulPromos.manuelle, points:!!x.cumulPromos.points };   // lot 6 : gérant seul (exigerPourCfg)
     if(x.seuilEcart != null) c.seuilEcart = Math.max(1, entier(x.seuilEcart));   // lot 3 : gérant seul (exigerPourCfg)
     if(x.ticketLangue) c.ticketLangue = ['fr', 'ar', 'fr+ar'].includes(x.ticketLangue) ? x.ticketLangue : 'fr';
     if(x.notesRapides) c.notesRapides = x.notesRapides.map(n=>txt(n, 40)).filter(Boolean).slice(0, 30);
@@ -482,6 +515,7 @@ class Metier {
   sauver(c){
     c.maj = nowISO();
     c.total = this.total(c);
+    c.valRemise = this.valeurRemise(c);   // lot 6 : la remise calculée par le serveur (hors plats en promotion quand il n'y a pas de cumul)
     c.paye = c.paiements.reduce((s, p)=>s + p.montant, 0);
     c.suite = c.lignes.filter(l=>l.statut === 'brouillon' && l.tenir).map(l=>l.qte + ' ' + l.nom).join(', ');
     this.s.set('cmd', c.id, c);
@@ -494,9 +528,23 @@ class Metier {
     return c;
   }
   sousTotal(c){ return c.lignes.filter(l=>l.statut !== 'annule' && !l.offert).reduce((s, l)=>s + l.prix * l.qte, 0); }
+  /* lot 6 (G3) : plats déjà en promotion (happy hour, plat du jour, « prêt tout de suite » vendu avec remise) */
+  enPromo(l){ return !!(l.promo || l.remisePDS); }
+  sousTotalHorsPromo(c){ return c.lignes.filter(l=>l.statut !== 'annule' && !l.offert && !this.enPromo(l)).reduce((s, l)=>s + l.prix * l.qte, 0); }
+  /* Base d'une remise de commande (code promo, remise manuelle, points) selon la règle de cumul du gérant (G3).
+     Sans cumul, la remise ne porte jamais sur un plat déjà en promotion. Refusée s'il ne reste rien à remettre. */
+  baseRemise(c, sorte){
+    const cumul = !!(this.cfg().cumulPromos || {})[sorte];
+    const st = this.sousTotal(c);
+    if(cumul) return { cumul:true, base:st };
+    const base = this.sousTotalHorsPromo(c);
+    if(st > 0 && base <= 0) err('Pas de cumul des promotions : tous les plats de cette commande sont déjà en promotion (happy hour ou plat du jour). Le gérant peut autoriser le cumul dans Promotions.');
+    return { cumul:false, base };
+  }
   valeurRemise(c){
     if(!c.remise) return 0;
-    const st = this.sousTotal(c);
+    // une remise posée sans cumul (lot 6) ne porte que sur les plats hors promotion ; les anciennes remises gardent leur calcul d'origine
+    const st = c.remise.surPromos === false ? this.sousTotalHorsPromo(c) : this.sousTotal(c);
     return Math.min(st, c.remise.type === 'pct' ? Math.round(st * c.remise.val / 100) : c.remise.val);
   }
   total(c){
@@ -563,7 +611,8 @@ class Metier {
     if(x.type && TYPES[x.type] && x.type !== c.type){
       c.type = x.type; this.trace(c, moi, 'Type → ' + TYPES[c.type]);
       if(c.type !== 'salle'){ c.table = ''; c.tables = []; }
-      c.fraisLivraison = c.type === 'livraison' ? (c.fraisLivraison || entier(this.cfg().fraisLivraison)) : 0;
+      c.fraisLivraison = c.type === 'livraison' ? this.tarifLivraison(c) : 0;   // lot 6 : toujours le tarif ; un changement passe par un responsable
+      c.fraisModif = null;
     }
     if(x.table != null && c.type === 'salle'){
       const t = txt(x.table, 20);
@@ -580,8 +629,12 @@ class Metier {
     if(x.note != null) c.note = txt(x.note, 200);
     if(x.paieAvec != null) c.paieAvec = Math.max(0, entier(x.paieAvec)) || null;
     if(x.emporterEmb != null) c.sansEmballage = !x.emporterEmb;
-    if(x.zone != null && c.type === 'livraison'){ const z = (this.cfg().zones || []).find(v=>v.id === x.zone); c.zone = z ? z.id : ''; if(z) c.fraisLivraison = z.prix; }
-    if(x.fraisLivraison != null && c.type === 'livraison') c.fraisLivraison = Math.max(0, entier(x.fraisLivraison));
+    if(x.zone != null && c.type === 'livraison' && x.zone !== c.zone){
+      const z = (this.cfg().zones || []).find(v=>v.id === x.zone); c.zone = z ? z.id : '';
+      if(c.fraisModif) this.trace(c, moi, 'Zone changée : frais offerts ou changés annulés, retour au tarif');
+      c.fraisLivraison = this.tarifLivraison(c); c.fraisModif = null;
+    }
+    if(x.fraisLivraison != null && c.type === 'livraison' && Math.max(0, entier(x.fraisLivraison)) !== entier(c.fraisLivraison)) this.changerFrais(moi, c, x);
     if(x.programmee !== undefined) this.programmer(c, x.programmee);
     if(x.pretPour !== undefined){
       // lot 4 : une fois promise, l'heure ne s'écrase plus ; un changement devient un nouveau délai, daté
@@ -595,9 +648,10 @@ class Metier {
         const resp = this.exigerOuAccord(moi, 'offrir', x.accord);
         c.natureMotif = txt(x.motif, 120); if(!c.natureMotif) err('Raison obligatoire');
         c.natureAccord = resp ? resp.nom : moi.nom;
-        if(x.nature === 'personnel') c.naturePour = txt(x.pour, 40);
+        if(x.nature === 'personnel') this.repasCommande(moi, c, x);   // lot 6 : employé choisi dans la liste, limite par employé et par service
         this.action(moi, NATURES[x.nature] + ' — commande n°' + c.num + ' : ' + c.natureMotif, { accord:c.natureAccord, cmd:c.id });
       }
+      if(x.nature !== 'personnel'){ c.naturePourId = ''; if(c.nature === 'personnel') c.naturePour = ''; }
       this.trace(c, moi, 'Nature → ' + NATURES[x.nature]); c.nature = x.nature;
     }
     this.sauver(c);
@@ -609,6 +663,22 @@ class Metier {
     if(avant.note !== (c.note || '')) chg.push('NOTE : ' + (c.note || '—'));
     if(chg.length) this.signalerCuisine(c, moi, 'modification', 'MODIFIÉ : ' + chg.join(' · '), this.postesDe(c.lignes.filter(l=>l.statut === 'envoye')));
     return c;
+  }
+
+  /* lot 6 : tarif de livraison de la commande (zone, sinon frais par défaut) */
+  tarifLivraison(c){ const z = c.zone && (this.cfg().zones || []).find(v=>v.id === c.zone); return z ? entier(z.prix) : entier(this.cfg().fraisLivraison); }
+  /* lot 6 (décision E2 §11.1) : frais de livraison offerts ou changés au cas par cas — responsable (ou son code), motif obligatoire,
+     journalisés et comptés au rapport de clôture ; le caissier ne peut plus les changer seul. L'accord du gérant à distance viendra avec le lot 20. */
+  changerFrais(moi, c, x){
+    const frais = Math.max(0, entier(x.fraisLivraison)), avant = entier(c.fraisLivraison), tarif = this.tarifLivraison(c);
+    const motif = txt(x.motifFrais, 120); if(!motif) err('Raison obligatoire pour changer les frais de livraison');
+    const resp = this.exigerOuAccord(moi, 'fraisLivraison', x.accord);
+    const accord = resp ? resp.nom : moi.nom;
+    c.fraisLivraison = frais;
+    c.fraisModif = frais === tarif ? null : { tarif, frais, motif, par:moi.nom, accord, le:nowISO() };
+    const quoi = 'Frais de livraison n°' + c.num + ' : ' + money(avant) + ' → ' + money(frais) + (frais === 0 ? ' (offerts)' : '') + ' — tarif ' + money(tarif) + ' — ' + motif;
+    this.trace(c, moi, quoi);
+    this.action(moi, quoi, { type:'fraisLivraison', accord, montant:tarif - frais, cmd:c.id, avant:String(avant), apres:String(frais) });
   }
 
   /* Ajout de plats : { art, qte, opts:[indices par groupe], choix:[indice par groupe de formule], note, tenir } */
@@ -761,7 +831,11 @@ class Metier {
     const val = Math.max(0, entier(x.val)); if(!val) err('Valeur de remise vide');
     if(type === 'pct' && val > 100) err('Remise de plus de 100 %');
     const motif = txt(x.motif, 120); if(!motif) err('Raison obligatoire');
-    const st = this.sousTotal(c);
+    // lot 6 (G3) : une seule remise de commande à la fois ; un code promo ou des points se retirent d'abord (pour les rendre)
+    if(c.remise && (c.remise.code || c.remise.points) && !x.code && !x.points) err('Il y a déjà ' + (c.remise.code ? 'le code ' + c.remise.code : 'une récompense fidélité') + ' sur cette commande : retirez-le d\'abord');
+    const sorte = x.code ? 'code' : x.points ? 'points' : 'manuelle';
+    const br = this.baseRemise(c, sorte);
+    const st = br.base;
     const pct = type === 'pct' ? val : (st ? val * 100 / st : 100);
     let resp = null;
     if(!x.systeme){
@@ -774,8 +848,9 @@ class Metier {
         if(!this.droitsDe(resp).remise || pct > rmax + 1e-9) err(resp.nom + ' ne peut pas accorder cette remise', 403);
       }
     }
-    c.remise = { type, val, motif, par:moi.nom, accord:resp ? resp.nom : '', le:nowISO(), code:x.code || '', points:x.points || 0 };
-    this.trace(c, moi, 'Remise ' + (type === 'pct' ? val + ' %' : money(val)) + ' : ' + motif);
+    c.remise = { type, val, motif, par:moi.nom, accord:resp ? resp.nom : '', le:nowISO(), code:x.code || '', points:x.points || 0, sorte, surPromos:br.cumul };
+    const horsPromo = !br.cumul && c.lignes.some(l=>l.statut !== 'annule' && !l.offert && this.enPromo(l));
+    this.trace(c, moi, 'Remise ' + (type === 'pct' ? val + ' %' : money(val)) + ' : ' + motif + (horsPromo ? ' (sans cumul : hors plats déjà en promotion)' : ''));
     if(!x.systeme) this.action(moi, 'Remise ' + (type === 'pct' ? val + ' %' : money(val)) + ' (n°' + c.num + ') — ' + motif, { accord:c.remise.accord, montant:this.valeurRemise(c), cmd:c.id });
     return this.sauver(c);
   }
@@ -997,7 +1072,7 @@ class Metier {
     const cmds = this.s.liste('cmd').filter(c=>c.jour === jour && !c.formation);
     const R = { jour, nbCmd:0, ca:0, parMode:{}, parType:{}, parServeur:{}, parSource:{}, parHeure:{}, parLivreur:{}, remises:[], annulations:[], offerts:[], natures:{}, ouvertes:[], annuleesCmd:0,
       totRemises:0, totAnnul:0, totOfferts:0, totNatures:0, topPlats:{}, couverts:0, livraison:0, credit:0, reglementsCredit:0, tempsPrep:{}, pourboires:0, pourboiresParServeur:{},
-      emballages:{}, pertes:[], totPertes:0, avis:{ n:0, somme:0, notes:{} }, refusDelai:{ n:0, parCanal:{} }, oublis:{} };
+      emballages:{}, pertes:[], totPertes:0, avis:{ n:0, somme:0, notes:{} }, refusDelai:{ n:0, parCanal:{} }, oublis:{}, fraisModifies:[], totFraisModifies:0 };
     const embCfg = this.cfg().emballages || [];
     for(const c of cmds){
       if(c.statut === 'ouverte' || c.statut === 'a_valider'){ R.ouvertes.push({ id:c.id, num:c.num, table:c.table, type:c.type, total:this.total(c) }); continue; }
@@ -1039,6 +1114,7 @@ class Metier {
       R.nbCmd++; R.ca += tot; R.couverts += c.couverts || 0;
       if(c.type === 'livraison'){
         R.livraison += entier(c.fraisLivraison);
+        if(c.fraisModif){ R.fraisModifies.push({ num:c.num, tarif:c.fraisModif.tarif, frais:c.fraisModif.frais, valeur:c.fraisModif.tarif - c.fraisModif.frais, motif:c.fraisModif.motif, par:c.fraisModif.par, accord:c.fraisModif.accord }); R.totFraisModifies += c.fraisModif.tarif - c.fraisModif.frais; }   // lot 6
         const lv = R.parLivreur[c.livreur || '—'] || (R.parLivreur[c.livreur || '—'] = { nb:0, frais:0, montant:0 });
         lv.nb++; lv.frais += entier(c.fraisLivraison); lv.montant += tot;
       }
