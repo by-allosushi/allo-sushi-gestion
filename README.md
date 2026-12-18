@@ -20,11 +20,16 @@ En ligne : https://by-allosushi.github.io/allo-sushi-gestion/ (GitHub Pages). Do
 | `js/depenses.js` | Rubrique Dépenses et archivage automatique |
 | `js/cuisine-stock.js` | Saisie des cuisiniers, SOP Stock, magasinier, inventaire |
 | `js/caisse-maison.js` | Rubrique Caisse maison (rapports Z envoyés par la caisse du PC) |
-| `caisse-pc/` | **Caisse maison** : programme du PC du restaurant (hors ligne), voir `caisse-pc/LISEZMOI.md` |
 | `firestore.rules` | Règles de sécurité Firestore (copie de ce qui est publié dans la console Firebase) |
 
 Les fichiers `js/` sont chargés dans cet ordre par `index.html`. Ce sont des scripts classiques (pas d'outil de construction) :
 une fonction utilisée au chargement doit être définie dans un fichier chargé avant.
+
+## La caisse du restaurant
+
+La caisse (programme du PC du restaurant, hors ligne) est dans un dépôt séparé : `by-allosushi/allo-sushi-caisse`.
+Elle a sa propre base Firebase et n'a aucun lien avec cette application. Le dossier `caisse-pc/` a été retiré d'ici le 19/12/2026
+(dernière version présente : 2.8.0, commit `64a59e1`).
 
 ## Version de test
 
