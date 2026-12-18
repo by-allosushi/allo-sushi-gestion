@@ -203,6 +203,11 @@ service cloud.firestore {
       allow read: if isSync() || active();
       allow write: if isSync();
     }
+    // Lot 8 (accord du gérant du 18/12/2026) : copie de la trésorerie de la caisse, en lecture seule. Écrite par le compte du PC ; lue par le gérant seul.
+    match /pos_tresorerie/{docId} {
+      allow read: if isSync() || (active() && isAdmin());
+      allow write: if isSync();
+    }
     match /pos_meta/{docId} {
       allow read: if docId == 'enligne' || isSync() || (active() && (isAdmin() || hasPerm('restopro')));
       allow write: if isSync();
