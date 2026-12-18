@@ -30,6 +30,11 @@ La caisse (programme du PC du restaurant, hors ligne) est dans un dépôt sépar
 Elle a sa propre base Firebase et n'a aucun lien avec cette application. Le dossier `caisse-pc/` a été retiré d'ici le 19/12/2026
 (dernière version présente : 2.8.0, commit `64a59e1`).
 
+Nettoyage du 19/12/2026 (à la demande du gérant) : retirés aussi le Tableau à distance, les comptes d'appareil, la page des livreurs
+et les rubriques HACCP, Planning, Dossiers du personnel, Rentabilité, Stock par lieu, Achats et Fiches techniques, ainsi que leurs
+règles Firestore. Leurs anciennes données restent dans Firebase (lisibles seulement depuis la console). Le code reste dans
+l'historique Git (dernier commit avec ces rubriques : `64a59e1`).
+
 ## Version de test
 
 Supprimée le 14/12/2026 à la demande du gérant (dossier `test/`). Le code de « Ma carte » et du coût d'un plat reste dans l'historique Git

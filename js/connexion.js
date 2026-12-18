@@ -357,13 +357,9 @@ async function au_createAccess(userId, tempPwd){
   await appUsersCol.doc(userId).set({ uid, authV:v, mustChange:true, accesActiveLe:now }, { merge:true });
   return uid;
 }
-/* Liste unique des employés : la fiche employé du logiciel (pos_staff/equipe) indique quel compte de gestion est le sien */
-let uu_equipe = null;
+/* Ancien compte d'appareil de la caisse 2.8.0 : signalé pour que l'administrateur le supprime */
 function uu_employeDe(u){
-  if(uu_equipe === null){ uu_equipe = []; db.collection('pos_staff').doc('equipe').onSnapshot(s=>{ uu_equipe = (s.exists && s.data().liste) || []; if(activeModule === 'users') uu_render(); }, ()=>{}); }
-  if(u.appareil) return ' <span style="font-size:11px;color:var(--ink-muted)">📱 appareil</span>';
-  const e = uu_equipe.find(x=>x.compte && x.compte === u.id) || (u.empCode != null && u.empCode !== '' ? uu_equipe.find(x=>x.empCode && String(x.empCode) === String(u.empCode)) : null);
-  return e ? ' <span style="font-size:11px;color:var(--ink-muted)">👤 ' + esc(e.nom) + (e.actif ? '' : ' (inactif)') + '</span>' : (uu_equipe.length ? ' <span style="font-size:11px;color:var(--amber)">pas relié à un employé du logiciel</span>' : '');
+  return u.appareil ? ' <span style="font-size:11px;color:var(--amber)">📱 ancien compte d\'appareil de la caisse : à supprimer</span>' : '';
 }
 function au_showTemp(userId, pwd){
   prompt(`Mot de passe temporaire pour « ${userId} » (copiez-le et donnez-le à la personne).\nÀ sa prochaine connexion, elle choisira son propre mot de passe.`, pwd);
@@ -547,6 +543,9 @@ async function au_purgeLegacy(){
 
 /* ---- Sauvegarde complète (fichier JSON téléchargé sur l'appareil) ---- */
 const BK_COLS = ['app_users', 'roles', 'auth_index', 'caisse_sessions', 'depenses_archives', 'depenses_clotures', 'depenses_config', 'depenses_journal', 'depenses_mouvements', 'depenses_pointages', 'depenses_verifications', 'dettes_perso', 'diag_lectures', 'mise_en_place', 'paie_fiches', 'paie_vues', 'pointage_clotures', 'pointage_config', 'pointage_entries', 'pointage_events', 'pointage_salaires', 'restopro_jours', 'restopro_meta', 'pos_jours', 'pos_commandes', 'pos_carte', 'pos_meta', 'sop_acces', 'suppressions', 'suppressions_dernier', 'pos_staff', 'ft_fiches', 'ft_config', 'hc_config', 'hc_releves', 'hc_dlc', 'hc_entretien', 'pl_semaines', 'pl_config', 'rh_dossiers', 'modifs', 'st_config', 'st_articles', 'st_stock', 'st_mouvements', 'st_inventaires', 'st_ventes', 'st_fournisseurs', 'st_bc', 'st_receptions', 'st_paiements'];
+/* Anciennes rubriques retirées le 19/12/2026 (ancienne caisse, HACCP, Planning, Dossiers, Stock par lieu, Achats, Fiches techniques) :
+   copiées tant que les anciennes règles Firebase le permettent, puis ignorées une fois les nouvelles règles publiées */
+const BK_ANCIENNES = /^(pos_|st_|hc_|pl_|ft_|rh_dossiers$)/;
 async function bk_download(btn){
   const label = btn ? btn.textContent : '';
   const out = { type:'sauvegarde-allo-sushi', creeLe:au_nowISO(), projet:firebaseConfig.projectId, collections:{} };
@@ -557,7 +556,7 @@ async function bk_download(btn){
       if(btn) btn.textContent = `💾 ${i + 1}/${BK_COLS.length}…`;
       let snap;
       try{ snap = await db.collection(c).get({ source:'server' }); }
-      catch(e){ if(c.startsWith('pos_')){ counts.push(`${c} : non lu`); continue; } throw e; }   // caisse maison : règles peut-être pas encore publiées
+      catch(e){ if(BK_ANCIENNES.test(c)){ counts.push(`${c} : non lu (ancienne rubrique)`); continue; } throw e; }
       out.collections[c] = {};
       snap.docs.forEach(d=>{ out.collections[c][d.id] = d.data(); });
       counts.push(`${c} : ${snap.size}`);

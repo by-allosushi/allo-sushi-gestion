@@ -175,3 +175,30 @@ test('SOP Stock : lit toujours les noms, rien d\'autre du Pointage', async ()=>{
   await assertFails(getDoc(doc(sop, 'pointage_salaires', 'employes')));
   await assertFails(setDoc(doc(sop, 'pointage_entries', 'avc_m1'), AVANCE));
 });
+
+/* ---------- Nettoyage du 19/12/2026 : plus de règles pour l'ancienne caisse ni les rubriques supprimées ---------- */
+
+test('Nettoyage : même le gérant ne lit ni n\'écrit plus les données de l\'ancienne caisse et des rubriques supprimées', async ()=>{
+  const a = db('uid-admin');
+  for(const c of ['pos_jours', 'pos_commandes', 'pos_carte', 'pos_meta', 'pos_staff', 'pos_tresorerie', 'pos_livreurs', 'rh_fiches',
+    'st_articles', 'st_receptions', 'hc_releves', 'pl_semaines', 'rh_dossiers', 'ft_fiches']){
+    await assertFails(getDoc(doc(a, c, 'x')));
+    await assertFails(setDoc(doc(a, c, 'x'), { essai:true }));
+  }
+  const anonyme = env.unauthenticatedContext().firestore();
+  await assertFails(getDoc(doc(anonyme, 'pos_carte', 'carte')));
+  await assertFails(setDoc(doc(anonyme, 'pos_enligne', 'x'), { essai:true }));
+});
+
+test('Nettoyage : un ancien compte d\'appareil ne lit plus les fiches de paie des autres ; chacun lit toujours la sienne', async ()=>{
+  await env.withSecurityRulesDisabled(async (ctx)=>{
+    const f = ctx.firestore();
+    await setDoc(doc(f, 'roles', 'uid-app'), { userId:'appareil-pc' });
+    await setDoc(doc(f, 'app_users', 'appareil-pc'), { isAdmin:false, appareil:true, permissions:{ paie:true } });
+    await setDoc(doc(f, 'roles', 'uid-emp'), { userId:'karim' });
+    await setDoc(doc(f, 'app_users', 'karim'), { isAdmin:false, empCode:3, permissions:{ paie:true } });
+    await setDoc(doc(f, 'paie_fiches', '3'), { net:30000 });
+  });
+  await assertFails(getDoc(doc(db('uid-app'), 'paie_fiches', '3')));
+  await assertSucceeds(getDoc(doc(db('uid-emp'), 'paie_fiches', '3')));
+});
