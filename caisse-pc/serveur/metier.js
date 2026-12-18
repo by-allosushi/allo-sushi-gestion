@@ -159,7 +159,7 @@ class Metier {
 
   /* ---------------- Personnel et connexion ---------------- */
   staffPublic(){
-    return this.s.liste('staff').filter(x=>x.actif !== false).map(x=>({ id:x.id, nom:x.nom, role:x.role, poste:x.poste || '', langue:x.langue || 'fr' }))
+    return this.s.liste('staff').filter(x=>x.actif !== false).map(x=>({ id:x.id, nom:x.nom, role:x.role, poste:x.poste || '', langue:x.langue || 'fr', code:(x.gest || {}).empCode || '' }))
       .sort((a, b)=>a.nom.localeCompare(b.nom, 'fr'));
   }
   aucunAdmin(){ return !this.s.liste('staff').some(x=>x.role === 'admin' && x.actif !== false); }
@@ -264,6 +264,9 @@ class Metier {
       if(moi) this.action(moi, 'Code PIN ' + (old.pin ? 'refait' : 'créé') + ' pour ' + nom);
     }
     if(!st.pin) err('Code PIN obligatoire pour un nouvel employé');
+    // lot 7 : code pointeuse unique, jamais réutilisé (même après un changement de code ou l'archivage de l'employé)
+    const codeAvant = (old.gest || {}).empCode || '', codeApres = (st.gest || {}).empCode || '';
+    if(codeApres !== codeAvant) this.verifierCodePointeuse(id, codeApres);
     if(old.id){
       const dAvant = JSON.stringify(this.droitsDe(old)), dApres = JSON.stringify(this.droitsDe(st));
       const gAvant = JSON.stringify(gestPropre(old.gest || {})), gApres = JSON.stringify(gestPropre(st.gest || {}));
@@ -278,8 +281,10 @@ class Metier {
         this.action(moi, 'Ce que voit ' + nom + ' : ' + Object.keys(b).filter(k=>a[k] !== b[k]).map(k=>(b[k] ? '+' : '−') + LECTURE[k]).join(', '), { type:'lecture', avant:lAvant, apres:lApres }); }
       if((old.actif !== false) !== st.actif) this.action(moi, (st.actif ? 'Employé réactivé : ' : 'Employé archivé (accès coupés) : ') + nom, { type:'personnel' });
     }
+    if(old.id && codeApres !== codeAvant) this.action(moi, 'Code pointeuse de ' + nom + ' : ' + (codeAvant || 'aucun') + ' → ' + (codeApres || 'aucun') + (codeAvant ? ' (l\'ancien code reste réservé à cet employé)' : ''), { type:'personnel', avant:codeAvant, apres:codeApres });
     if(old.role && old.role !== role && moi) this.action(moi, 'Rôle de ' + nom + ' : ' + ROLES[old.role].nom + ' → ' + ROLES[role].nom, { type:'droits', avant:old.role, apres:role });
     this.s.set('staff', id, st);
+    this.noterCodePointeuse(id, codeAvant); this.noterCodePointeuse(id, codeApres);
     if(st.actif === false) for(const [j, v] of Object.entries(this.s.col('jetons'))) if(v.staff === id) this.s.del('jetons', j);
     this.diffuser('staff', this.staffPublic());
     this.syncEquipe();
@@ -1179,6 +1184,6 @@ class Metier {
 
 Object.assign(Metier.prototype,
   require('./m-service'), require('./m-salle'), require('./m-cuisine'),
-  require('./m-clients'), require('./m-enligne'), require('./m-stats'), require('./m-droits'), require('./m-caisses'), require('./m-delais'), require('./m-passe'));
+  require('./m-clients'), require('./m-enligne'), require('./m-stats'), require('./m-droits'), require('./m-caisses'), require('./m-delais'), require('./m-passe'), require('./m-avances'));
 
 module.exports = { Metier, ErreurMetier, DROITS, ROLES, MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS, money, heure, entier, txt };

@@ -1,7 +1,7 @@
 'use strict';
 /* RH : une seule liste d'employés, tenue par le gérant (seul administrateur).
    Fiche de chaque employé : 👤 identité · 🔐 accès (code, rôle, poste, droits) · 💰 paie (salaire, transport → calcul selon le pointage) · ✅ tâches et check-list de début de service.
-   La paie est enregistrée dans Firebase (pointage_salaires / pointage_config, les mêmes données que Pointage et paie) par la gestion intégrée. */
+   Lot 7 : la paie de l'ancienne application (Pointage et paie) est seulement LUE ici ; la fiche de la caisse n'y écrit plus rien. */
 const NATIF_G = {
   rhEmployes:{ rendre:()=>rendreRhEmployes() },
   rhAcces:{ rendre:()=>rendreRhAcces() }
@@ -44,7 +44,7 @@ function rendreRhAcces(){
 const mRh = ()=>PILE.find(x=>x.rh);
 function rhFicheDessin(ui){
   const s = ui.s, f = s.fiche, o = ui.onglet;
-  const ong = [['id', '👤 ' + T('Identité')], ['acces', '🔐 ' + T('Accès')], ['paie', '💰 ' + T('Paie')], ['taches', '✅ ' + T('Tâches')]];
+  const ong = [['id', '👤 ' + T('Identité')], ['acces', '🔐 ' + T('Accès')], ['paie', '💰 ' + T('Paie')]].concat(s.id ? [['avances', '💵 ' + T('Avances')]] : []).concat([['taches', '✅ ' + T('Tâches')]]);
   let corps = '';
   if(o === 'id'){
     corps = '<div class="form2">' + champ('rh-nom', T('Nom affiché (connexion)'), s.nom) + champ('rh-tel', T('Téléphone'), s.tel) +
@@ -63,11 +63,19 @@ function rhFicheDessin(ui){
     corps = !code ? '<p class="mut">' + T('Indiquez d\'abord le code pointeuse dans Identité : la paie est calculée d\'après les pointages de ce code.') + '</p>'
       : p === undefined ? '<div class="vide">' + T('Chargement…') + '</div>'
       : p === null ? '<p class="mut">' + T('La paie est enregistrée dans la gestion (internet). Ouvrez une fois RH › Paie et pointage pour relier la gestion, puis revenez ici.') + '</p><button class="btn c" data-a="rhAllerPaie">💰 ' + T('Paie et pointage') + '</button>'
-      : '<div class="form2">' + champ('rh-p-mode', T('Mode de salaire'), p.payMode === 'daily' ? 'daily' : 'hourly', { select:[['hourly', T('DA / heure')], ['daily', T('DA / jour travaillé')]] }) +
-        champ('rh-p-rate', p.payMode === 'daily' ? T('Salaire par jour (DA)') : T('Salaire horaire (DA)'), p.rate || '', { type:'number' }) +
-        champ('rh-p-tr', T('Prime de transport par jour (DA)'), (p.transport || {}).enabled ? (p.transport || {}).amount : '', { type:'number', ph:T('vide = pas de prime') }) + '</div>' +
-        '<p class="mut">' + T('Le calcul (heures pointées × salaire + transport + primes − avances) se fait dans Paie et pointage, avec la clôture de la période.') + '</p>' +
+      : '<div class="ligne-chk"><span class="f1">' + T('Mode de salaire') + '</span><b>' + (p.payMode === 'daily' ? T('DA / jour travaillé') : T('DA / heure')) + '</b></div>' +
+        '<div class="ligne-chk"><span class="f1">' + (p.payMode === 'daily' ? T('Salaire par jour (DA)') : T('Salaire horaire (DA)')) + '</span><b>' + esc(p.rate || '—') + '</b></div>' +
+        '<div class="ligne-chk"><span class="f1">' + T('Prime de transport par jour (DA)') + '</span><b>' + ((p.transport || {}).enabled ? esc((p.transport || {}).amount) : '—') + '</b></div>' +
+        '<p class="mut">' + T('Lecture seule : la fiche de la caisse n\'écrit rien dans Pointage et paie. Le salaire se change dans Paie et pointage, où se fait aussi le calcul avec la clôture de la période.') + '</p>' +
         '<button class="btn c sm" data-a="rhAllerPaie">💰 ' + T('Voir sa paie et ses pointages') + '</button>';
+  } else if(o === 'avances'){
+    const a = ui.avances;
+    corps = a === undefined ? '<div class="vide">' + T('Chargement…') + '</div>'
+      : '<p class="mut">' + T('Avances prises dans le tiroir de la caisse, rattachées à cet employé. Pendant l\'essai, notez-les aussi dans l\'ancienne paie : elles seront déduites automatiquement quand la paie sera dans la caisse.') + '</p>' +
+        (a.liste.length ? '<table style="width:100%"><tr><th>' + T('Date') + '</th><th>' + T('Montant') + '</th><th>' + T('Accord') + '</th><th>' + T('Remarque') + '</th></tr>' +
+          a.liste.map(x=>'<tr><td class="mut">' + jourFr(x.jour) + ' ' + hhmm(x.le) + '</td><td class="d">' + money(x.montant) + '</td><td>' + esc(x.accord) + '</td><td>' + esc(x.motif || '') + '</td></tr>').join('') +
+          '<tr><td><b>' + T('Total') + '</b></td><td class="d"><b>' + money(a.total) + '</b></td><td></td><td></td></tr></table>'
+        : '<p class="mut">' + T('Aucune avance') + '</p>');
   } else {
     corps = '<label class="l">' + T('Ses tâches (une par ligne)') + '</label><textarea id="rh-taches" rows="6" style="width:100%" placeholder="' + attr(T('ex. : nettoyer la vitrine réfrigérée')) + '">' + esc(s.taches.join('\n')) + '</textarea>' +
       '<label class="l" style="margin-top:10px">' + T('Check-list de début de service (une par ligne)') + '</label><textarea id="rh-chk" rows="6" style="width:100%" placeholder="' + attr(T('ex. : tenue propre et charlotte')) + '">' + esc(s.checklist.join('\n')) + '</textarea>' +
@@ -82,7 +90,6 @@ function rhLire(ui){
   const s = ui.s;
   if($('#rh-nom')){ s.nom = v('rh-nom'); s.tel = v('rh-tel'); const f = {}; for(const [k] of RH_CHAMPS){ const x = v('rh-f-' + k); if(x !== undefined) f[k] = x; } s.fiche = Object.assign({}, s.fiche, f); s.gest = Object.assign({}, s.gest, { empCode:v('rh-emp') }); }
   if($('#rh-taches')){ s.taches = v('rh-taches').split('\n').map(x=>x.trim()).filter(Boolean); s.checklist = v('rh-chk').split('\n').map(x=>x.trim()).filter(Boolean); }
-  if($('#rh-p-rate') && ui.paie) ui.paieSaisie = { payMode:v('rh-p-mode'), rate:v('rh-p-rate').trim(), tr:v('rh-p-tr').trim() };
 }
 /* Firebase de la gestion intégrée (même origine) : null si elle n'est pas encore ouverte et connectée */
 function rhGestionDb(){
@@ -106,6 +113,7 @@ Object.assign(A, {
   async rhOnglet(o){
     const m = mRh(); if(!m) return; m.redessiner(); m.rh.onglet = o; majModale(rhFicheDessin(m.rh), m);
     if(o === 'paie' && m.rh.paie === undefined){ await rhChargerPaie(m.rh); if(mRh() === m) majModale(rhFicheDessin(m.rh), m); }
+    if(o === 'avances' && m.rh.avances === undefined){ try{ m.rh.avances = await api('rh/avances', { staffId:m.rh.s.id }); }catch(e){ m.rh.avances = { liste:[], total:0 }; toast(e.message, true); } if(mRh() === m) majModale(rhFicheDessin(m.rh), m); }
   },
   async rhEnregistrer(){
     const m = mRh(); if(!m) return; rhLire(m.rh); const s = m.rh.s;
@@ -119,16 +127,7 @@ Object.assign(A, {
     } else {
       const r = await act('gestion/staff', { id, nom:s.nom, tel:s.tel, role:s.role, poste:s.poste, langue:s.langue, actif:s.actif, formation:s.formation, droits:s.droits, remiseMax:s.remiseMax, gest:s.gest, fiche:s.fiche, taches:s.taches, checklist:s.checklist }); if(!r) return;
     }
-    const p = m.rh.paieSaisie, code = s.gest.empCode;
-    if(p && code){
-      const db = rhGestionDb();
-      if(!db) toast(T('Paie non enregistrée : la gestion n\'est pas ouverte'), true);
-      else try{
-        const tr = Number(p.tr) || 0;
-        await db.collection('pointage_salaires').doc('employes').set({ emp:{ [code]:{ payMode:p.payMode, rate:p.rate, transport:{ enabled:tr > 0, amount:String(tr || '') } } } }, { merge:true });
-        await db.collection('pointage_config').doc('employes').set({ emp:{ [code]:{ name:rhNomComplet(s) || s.nom, actif:s.actif !== false } } }, { merge:true });
-      }catch(e){ toast(T('Paie') + ' : ' + (e.code || e.message), true); }
-    }
+    // lot 7 : la fiche de la caisse n'écrit plus rien dans le Pointage de l'ancienne application
     toast(T('Fiche enregistrée')); S.ui.rhL = null; S.ui.staffL = null; fermer();
     if(!s.id){ await new Promise(r=>setTimeout(r, 50)); const l = await api('rh/liste', {}); S.ui.rhL = l; A.rhFiche(id); A.rhOnglet('acces'); } else rendre();
   },

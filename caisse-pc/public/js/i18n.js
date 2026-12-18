@@ -1939,3 +1939,34 @@ Object.assign(window.I18N.en, {
  "Points de fidélité cumulables avec une promotion": "Loyalty points can combine with a promotion",
  "Repas du personnel au-delà de la limite": "Staff meal over the limit"
 });
+/* Lot 7 : un seul employé, avances rattachées */
+Object.assign(window.I18N.ar, {
+ "Avance sur salaire": "تسبيق على الراتب",
+ "À quel employé ?": "لأي موظف؟",
+ "Montant de l'avance": "مبلغ التسبيق",
+ "Avance notée sur la fiche de": "سُجّل التسبيق في بطاقة",
+ "Avances": "التسبيقات",
+ "Aucune avance": "لا توجد تسبيقات",
+ "Accord": "الموافقة",
+ "Remarque": "ملاحظة",
+ "Total": "المجموع",
+ "Montant": "المبلغ",
+ "code": "رقم",
+ "Lecture seule : la fiche de la caisse n'écrit rien dans Pointage et paie. Le salaire se change dans Paie et pointage, où se fait aussi le calcul avec la clôture de la période.": "للقراءة فقط: بطاقة الصندوق لا تكتب شيئاً في الحضور والرواتب. يُغيَّر الأجر في الحضور والرواتب، حيث يتم أيضاً الحساب مع إغلاق الفترة.",
+ "Avances prises dans le tiroir de la caisse, rattachées à cet employé. Pendant l'essai, notez-les aussi dans l'ancienne paie : elles seront déduites automatiquement quand la paie sera dans la caisse.": "تسبيقات أُخذت من درج الصندوق، مرتبطة بهذا الموظف. خلال التجربة، سجّلها أيضاً في الراتب القديم: ستُخصم تلقائياً عندما يصبح الراتب في الصندوق."
+});
+Object.assign(window.I18N.en, {
+ "Avance sur salaire": "Salary advance",
+ "À quel employé ?": "Which employee?",
+ "Montant de l'avance": "Advance amount",
+ "Avance notée sur la fiche de": "Advance recorded on the record of",
+ "Avances": "Advances",
+ "Aucune avance": "No advances",
+ "Accord": "Approved by",
+ "Remarque": "Remark",
+ "Total": "Total",
+ "Montant": "Amount",
+ "code": "code",
+ "Lecture seule : la fiche de la caisse n'écrit rien dans Pointage et paie. Le salaire se change dans Paie et pointage, où se fait aussi le calcul avec la clôture de la période.": "Read only: the till record writes nothing into Time & pay. The wage is changed in Time & pay, where the calculation is also done when the period is closed.",
+ "Avances prises dans le tiroir de la caisse, rattachées à cet employé. Pendant l'essai, notez-les aussi dans l'ancienne paie : elles seront déduites automatiquement quand la paie sera dans la caisse.": "Advances taken from the till drawer, linked to this employee. During the trial, also note them in the old payroll: they will be deducted automatically once payroll is in the till."
+});

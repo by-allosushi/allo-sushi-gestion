@@ -222,7 +222,9 @@ function demanderTexte(titre, opts){
 /* ---------- lot 6 : choisir un employé dans la liste (rattaché par son identifiant, jamais par le nom tapé) ---------- */
 function choisirEmploye(titre, sous){
   return new Promise((ok)=>{
-    ouvrir(entete(titre, sous) + '<div class="mb"><div class="choix">' + (S.staff || []).filter(st=>st.actif !== false).map(st=>'<div class="ch" data-a="employeChoisi" data-v="' + attr(st.id) + '">' + esc(st.nom) + ' <span>' + roleNom(st.role) + '</span></div>').join('') + '</div></div>',
+    const l = (S.staff || []).filter(st=>st.actif !== false);
+    const memeNom = (st)=>l.filter(x=>x.nom.trim().toLowerCase() === st.nom.trim().toLowerCase()).length > 1;   // lot 7 : deux « Ali » se distinguent par leur code
+    ouvrir(entete(titre, sous) + '<div class="mb"><div class="choix">' + l.map(st=>'<div class="ch" data-a="employeChoisi" data-v="' + attr(st.id) + '">' + esc(st.nom) + ' <span>' + roleNom(st.role) + (memeNom(st) ? ' · ' + (st.code ? T('code') + ' ' + esc(st.code) : esc(st.poste || st.id)) : '') + '</span></div>').join('') + '</div></div>',
       '', { fin:(v)=>ok(v || null) });
   });
 }

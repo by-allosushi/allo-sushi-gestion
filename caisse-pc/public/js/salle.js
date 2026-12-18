@@ -191,6 +191,7 @@ Object.assign(A, {
     ouvrir(entete(T('Caisse')) + '<div class="mb"><div class="grille" style="grid-template-columns:1fr 1fr">' +
       (droit('tiroir') ? '<button class="btn c g" data-a="tiroirSansVente">🗄 ' + T('Ouvrir le tiroir') + '</button>' : '') +
       '<button class="btn c g" data-a="sortieCaisse">💸 ' + T('Sortie d\'argent') + '</button>' +
+      (droit('encaisser') ? '<button class="btn c g" data-a="avanceSalaire">💵 ' + T('Avance sur salaire') + '</button>' : '') +
       '<button class="btn c g" data-a="vendreBon">🎁 ' + T('Vendre un bon cadeau') + '</button>' +
       '<button class="btn c g" data-a="verifierBon">🔎 ' + T('Vérifier un bon') + '</button>' +
       (droit('encaisser') ? '<button class="btn c g" data-a="refaireOuverture">☀️ ' + T('Ouverture du service') + '</button>' : '') + '</div></div>');
@@ -198,8 +199,18 @@ Object.assign(A, {
   async tiroirSansVente(){ const m = await demanderTexte(T('Pourquoi ouvrir le tiroir ?'), { rapides:['Faire de la monnaie', 'Erreur de rendu', 'Vérification', 'Rangement'] }); if(m && await act('tiroir', { motif:m }, T('Tiroir ouvert'))) fermerTout(); },
   async sortieCaisse(){
     const mt = await demanderTexte(T('Montant sorti de la caisse'), { type:'number', placeholder:'DA' }); if(!mt) return;
-    const m = await demanderTexte(T('Pour quoi ?'), { rapides:['Achat urgent', 'Avance salaire', 'Livreur', 'Gaz', 'Pain'] }); if(!m) return;
+    const m = await demanderTexte(T('Pour quoi ?'), { rapides:['Achat urgent', 'Livreur', 'Gaz', 'Pain'] }); if(!m) return;
     if(await act('caisse/sortie', { montant:num(mt), motif:m }, T('Sortie notée'), { quoi:moneyTxt(num(mt)) })) fermerTout();
+  },
+  /* lot 7 : avance sur salaire prise dans le tiroir — employé choisi dans la liste, accord d'un responsable, notée sur sa fiche */
+  async avanceSalaire(){
+    const id = await choisirEmploye('💵 ' + T('Avance sur salaire'), T('À quel employé ?')); if(!id) return;
+    const st = (S.staff || []).find(x=>x.id === id) || {};
+    const mt = await demanderTexte(T('Montant de l\'avance') + ' — ' + esc(st.nom || ''), { type:'number', placeholder:'DA' }); if(!mt || num(mt) <= 0) return;
+    const motif = await demanderTexte(T('Remarque (facultatif)'), { rapides:['—'] }); if(motif == null) return;
+    const cle = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);   // même avance renvoyée deux fois = comptée une fois
+    const r = await act('caisse/avance', { staffId:id, montant:num(mt), motif:motif === '—' ? '' : motif, cle }, T('Avance notée sur la fiche de') + ' ' + (st.nom || ''), { quoi:moneyTxt(num(mt)) + ' → ' + (st.nom || '') });
+    if(r) fermerTout();
   },
   async vendreBon(){
     const mt = await demanderTexte(T('Montant du bon cadeau'), { type:'number', rapides:['1000', '2000', '3000', '5000'] }); if(!mt) return;
