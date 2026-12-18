@@ -1,4 +1,4 @@
-/* Allo Sushi Gestion — outils communs aux nouvelles rubriques (fiches techniques, HACCP, planning, RH, rentabilité, achats).
+/* Allo Sushi Gestion — outils communs (fiches techniques).
    Préfixe : op_ */
 const op_money = (n)=>Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/\s/g, ' ') + ' DA';
 const op_num = (v)=>{ const x = parseFloat(String(v == null ? '' : v).replace(',', '.').replace(/\s/g, '')); return isNaN(x) ? null : x; };
@@ -28,14 +28,6 @@ const op_champ = (id, label, val, o)=>{ o = o || {};
     : `<input id="${id}" type="${o.type || 'text'}" value="${esc(val == null ? '' : val)}" ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${o.list ? `list="${o.list}"` : ''} style="width:100%">`}</div>`; };
 const op_ligne = (a, b, fort)=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line)"><span>${fort ? '<b>' + a + '</b>' : a}</span><span>${fort ? '<b>' + b + '</b>' : b}</span></div>`;
 const op_onglets = (liste, actif, fn)=>'<div class="filter-row" style="margin-bottom:12px;display:flex;gap:6px;flex-wrap:wrap">' + liste.map(([k, t])=>`<button class="btn small ${k === actif ? '' : 'ghost'}" onclick="${fn}('${k}')">${t}</button>`).join('') + '</div>';
-
-/* Équipe : liste unique des employés envoyée par le logiciel du PC (pos_staff/equipe) */
-const OP = { equipe:null, equipeUn:null };
-function op_equipe(cb){
-  if(!OP.equipeUn) OP.equipeUn = db.collection('pos_staff').doc('equipe').onSnapshot(s=>{ OP.equipe = ((s.exists && s.data().liste) || []).filter(x=>x.actif !== false); if(cb) cb(); }, ()=>{ OP.equipe = OP.equipe || []; if(cb) cb(); });
-  return OP.equipe || [];
-}
-const OP_ROLES = { admin:'Gérant', responsable:'Responsable', caissier:'Caissier', serveur:'Serveur', cuisine:'Cuisinier' };
 
 /* Unités : conversion vers une unité de base (g, ml, pièce) */
 const OP_UNITES = { kg:['g', 1000], g:['g', 1], l:['ml', 1000], L:['ml', 1000], cl:['ml', 10], ml:['ml', 1], piece:['pc', 1], 'pièce':['pc', 1], pc:['pc', 1], u:['pc', 1], unite:['pc', 1], 'unité':['pc', 1], boite:['boite', 1], 'boîte':['boite', 1], paquet:['paquet', 1], botte:['botte', 1] };

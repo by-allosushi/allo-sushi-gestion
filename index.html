@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="img/icone-180.png" />
 <link rel="manifest" href="manifest-gestion.webmanifest" />
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261219-v4">
+<link rel="stylesheet" href="css/style.css?v=20261219-v5">
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -123,42 +123,6 @@
   </main>
 </div>
 
-<div id="module-haccp" class="module">
-  <main style="max-width:1000px;margin:0 auto;padding:18px 16px 50px;">
-    <div id="hc-body"></div>
-  </main>
-</div>
-
-<div id="module-planning" class="module">
-  <main style="max-width:1000px;margin:0 auto;padding:18px 16px 50px;">
-    <div id="pl-body"></div>
-  </main>
-</div>
-
-<div id="module-dossiers" class="module">
-  <main style="max-width:1000px;margin:0 auto;padding:18px 16px 50px;">
-    <div id="rh-body"></div>
-  </main>
-</div>
-
-<div id="module-rentab" class="module">
-  <main style="max-width:1000px;margin:0 auto;padding:18px 16px 50px;">
-    <div id="rb-body"></div>
-  </main>
-</div>
-
-<div id="module-stocks" class="module">
-  <main style="max-width:1000px;margin:0 auto;padding:18px 16px 50px;">
-    <div id="sk-body"></div>
-  </main>
-</div>
-
-<div id="module-achats" class="module">
-  <main style="max-width:1000px;margin:0 auto;padding:18px 16px 50px;">
-    <div id="ac-body"></div>
-  </main>
-</div>
-
 <div id="module-dettes" class="module">
   <main style="max-width:760px;margin:0 auto;padding:18px 16px 50px;">
     <div id="dt-body"></div>
@@ -210,24 +174,19 @@
 </div><!-- /app-shell -->
 
 <script>
-const APP_VERSION = '20261219-v4';   // à changer à chaque mise en ligne (même valeur dans les ?v= ci-dessous)
+const APP_VERSION = '20261219-v5';   // à changer à chaque mise en ligne (même valeur dans les ?v= ci-dessous)
 </script>
-<script src="js/socle.js?v=20261219-v4"></script>
-<script src="js/connexion.js?v=20261219-v4"></script>
-<script src="js/caisse.js?v=20261219-v4"></script>
-<script src="js/pointage-paie.js?v=20261219-v4"></script>
-<script src="js/fiche-paie.js?v=20261219-v4"></script>
-<script src="js/carnet.js?v=20261219-v4"></script>
-<script src="js/restopro.js?v=20261219-v4"></script>
-<script src="js/outils-plus.js?v=20261219-v4"></script>
-<script src="js/fiches.js?v=20261219-v4"></script>
-<script src="js/haccp.js?v=20261219-v4"></script>
-<script src="js/rh-plus.js?v=20261219-v4"></script>
-<script src="js/rentab.js?v=20261219-v4"></script>
-<script src="js/stocks.js?v=20261219-v4"></script>
-<script src="js/achats.js?v=20261219-v4"></script>
-<script src="js/depenses.js?v=20261219-v4"></script>
-<script src="js/cuisine-stock.js?v=20261219-v4"></script>
+<script src="js/socle.js?v=20261219-v5"></script>
+<script src="js/connexion.js?v=20261219-v5"></script>
+<script src="js/caisse.js?v=20261219-v5"></script>
+<script src="js/pointage-paie.js?v=20261219-v5"></script>
+<script src="js/fiche-paie.js?v=20261219-v5"></script>
+<script src="js/carnet.js?v=20261219-v5"></script>
+<script src="js/restopro.js?v=20261219-v5"></script>
+<script src="js/outils-plus.js?v=20261219-v5"></script>
+<script src="js/fiches.js?v=20261219-v5"></script>
+<script src="js/depenses.js?v=20261219-v5"></script>
+<script src="js/cuisine-stock.js?v=20261219-v5"></script>
 <script>
 /* démarrage : vérifie la connexion puis ouvre l'application */
 initAuth();
