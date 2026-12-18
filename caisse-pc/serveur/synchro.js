@@ -16,6 +16,19 @@ function versFs(v){
   return { stringValue:String(v) };
 }
 
+function deFs(v){
+  if(!v) return null;
+  if('nullValue' in v) return null;
+  if('booleanValue' in v) return v.booleanValue;
+  if('integerValue' in v) return Number(v.integerValue);
+  if('doubleValue' in v) return v.doubleValue;
+  if('stringValue' in v) return v.stringValue;
+  if('timestampValue' in v) return v.timestampValue;
+  if('arrayValue' in v) return (v.arrayValue.values || []).map(deFs);
+  if('mapValue' in v){ const o = {}; for(const [k, x] of Object.entries(v.mapValue.fields || {})) o[k] = deFs(x); return o; }
+  return null;
+}
+
 class Synchro {
   constructor(store, getCfg, onChange){
     this.s = store; this.getCfg = getCfg; this.onChange = onChange || (()=>{});
@@ -67,6 +80,38 @@ class Synchro {
           if(cur && cur.le === x.le) this.s.del('sortie', cle);   // pas modifié entre-temps
         }
       }
+      // commandes et réservations déposées par le site internet
+      if(this.onSite){
+        const r = await fetch(base.replace(/\/documents\/$/, '/documents:runQuery'), { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + jeton },
+          body:JSON.stringify({ structuredQuery:{ from:[{ collectionId:'pos_enligne' }], where:{ fieldFilter:{ field:{ fieldPath:'statut' }, op:'EQUAL', value:{ stringValue:'nouvelle' } } }, limit:50 } }) });
+        if(r.ok){
+          for(const x of await r.json()){
+            if(!x.document) continue;
+            const id = x.document.name.split('/').pop();
+            const d = Object.assign(deFs({ mapValue:{ fields:x.document.fields || {} } }) || {}, { id });
+            try{ this.onSite(d); }catch(e){ console.error('Commande du site', id, e.message); }
+            await fetch(base + 'pos_enligne/' + encodeURIComponent(id) + '?updateMask.fieldPaths=statut', { method:'PATCH', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + jeton },
+              body:JSON.stringify({ fields:{ statut:{ stringValue:'recue' } } }) });
+          }
+          this.etat.site = { ok:true, le:new Date().toISOString() };
+        } else this.etat.site = { ok:false, err:'Lecture refusée (' + r.status + ')' };
+      }
+      // messages des téléphones des livreurs (« livré », « problème »)
+      if(this.onLivreur){
+        const r = await fetch(base.replace(/\/documents\/$/, '/documents:runQuery'), { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + jeton },
+          body:JSON.stringify({ structuredQuery:{ from:[{ collectionId:'pos_livreur_evt' }], where:{ fieldFilter:{ field:{ fieldPath:'statut' }, op:'EQUAL', value:{ stringValue:'nouveau' } } }, limit:50 } }) });
+        if(r.ok){
+          for(const x of await r.json()){
+            if(!x.document) continue;
+            const id = x.document.name.split('/').pop();
+            const d = Object.assign(deFs({ mapValue:{ fields:x.document.fields || {} } }) || {}, { id });
+            let res = 'ignore';
+            try{ res = this.onLivreur(d) ? 'traite' : 'ignore'; }catch(e){ console.error('Livreur', id, e.message); }
+            await fetch(base + 'pos_livreur_evt/' + encodeURIComponent(id) + '?updateMask.fieldPaths=statut', { method:'PATCH', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + jeton },
+              body:JSON.stringify({ fields:{ statut:{ stringValue:res } } }) });
+          }
+        }
+      }
       this.etat.enLigne = true; this.etat.dernier = new Date().toISOString(); this.etat.err = '';
     }catch(e){
       this.etat.enLigne = false; this.etat.err = e.message || String(e);
@@ -79,4 +124,4 @@ class Synchro {
   }
 }
 
-module.exports = { Synchro, versFs };
+module.exports = { Synchro, versFs, deFs };

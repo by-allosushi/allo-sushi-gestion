@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Allo Sushi Gestion</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#111827;color:#f9fafb;font-family:system-ui,Roboto,"Noto Sans Arabic",sans-serif;display:flex;align-items:center;justify-content:center;padding:20px}
+.boite{width:100%;max-width:520px;text-align:center}
+img{width:110px;height:110px;border-radius:24px}h1{font-size:24px;margin:14px 0 4px}.mut{color:#9ca3af;font-size:15px;line-height:1.45}
+.liste{display:flex;flex-direction:column;gap:10px;margin:18px 0}
+button{font:inherit;font-weight:700;border:0;border-radius:14px;padding:16px;background:#374151;color:#fff;width:100%}
+button.r{background:#e11d48}button.g{background:#0f766e}
+input{font:inherit;font-size:20px;padding:14px;border-radius:14px;border:1px solid #4b5563;background:#0b1220;color:#fff;width:100%;text-align:center;margin:8px 0}
+.err{background:#7f1d1d;border-radius:12px;padding:12px;margin:12px 0;font-weight:600}
+.barre{height:6px;border-radius:3px;background:#1f2937;overflow:hidden;margin:16px 0}.barre i{display:block;height:100%;width:0;background:#e11d48;transition:width .2s}
+</style>
+</head>
+<body>
+<div class="boite">
+  <img src="icone.png" alt="">
+  <h1>Allo Sushi — Gestion</h1>
+  <div id="maj" hidden></div>
+  <div class="liste"><button id="gestion" class="g">🗂 Gestion : stock, RH, finances, tableau à distance<br><span class="mut" style="font-weight:500">partout, même sans le Wi-Fi du resto</span></button></div>
+  <p class="mut" style="margin:4px 0 0"><b>🖥️ Caisse</b> (seulement sur le Wi-Fi du resto) :</p>
+  <p class="mut" id="etat">Recherche de la caisse sur le Wi-Fi…</p>
+  <div class="barre" id="barre"><i id="prog"></i></div>
+  <div id="err" class="err" hidden></div>
+  <div class="liste" id="liste"></div>
+  <div id="manuel">
+    <p class="mut">Ou tapez l'adresse de la caisse (affichée sur le PC de la caisse, menu de votre nom) :</p>
+    <input id="ip" inputmode="decimal" placeholder="192.168.1.50">
+    <div class="liste"><button class="r" id="ok">Se connecter</button><button id="relancer">↻ Chercher encore</button></div>
+  </div>
+</div>
+<script>
+const PORT = 8080;
+const VERSION_APK = '__VERSION__';   // remplacé à la fabrication
+// nouvelle version de l'APK sur GitHub ? (bouton de téléchargement ; Android demande ensuite d'installer)
+(async ()=>{
+  try{
+    if(!/^\d/.test(VERSION_APK)) return;
+    const n = (v)=>v.split('.').map(Number), plus = (a, b)=>{ const x = n(a), y = n(b); for(let i = 0; i < 3; i++) if(x[i] !== y[i]) return x[i] > y[i]; return false; };
+    const l = await (await fetch('https://api.github.com/repos/by-allosushi/allo-sushi-gestion/releases?per_page=15', { cache:'no-store' })).json();
+    let best = null;
+    for(const r of l){ const m = /^caisse-v(\d+\.\d+\.\d+)(-essai)?$/.exec(r.tag_name || ''); const a = m && (r.assets || []).find(x=>/\.apk$/.test(x.name)); if(a && (!best || plus(m[1], best.v))) best = { v:m[1], url:a.browser_download_url }; }
+    if(best && plus(best.v, VERSION_APK)){ const d = document.getElementById('maj'); d.hidden = false; d.innerHTML = '<a href="' + best.url + '" style="display:block;background:#2563eb;color:#fff;border-radius:14px;padding:14px;font-weight:700;text-decoration:none;margin:12px 0">⬆ Nouvelle version ' + best.v + ' : télécharger et installer</a>'; }
+  }catch(e){}
+})();
+const $ = (s)=>document.querySelector(s);
+const esc = (s)=>String(s == null ? '' : s).replace(/[&<>"]/g, c=>({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const memo = { get:()=>localStorage.getItem('caisse-adresse') || '', set:(v)=>localStorage.setItem('caisse-adresse', v) };
+function erreur(t){ $('#err').hidden = !t; $('#err').textContent = t || ''; }
+async function ping(hote, delai){
+  const port = /:\d+$/.test(hote) ? '' : ':' + PORT;
+  const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), delai || 900);
+  try{ const r = await fetch('http://' + hote + port + '/api/ping', { signal:ctl.signal, cache:'no-store' }); const j = await r.json(); return j && j.app === 'allo-sushi-caisse' ? Object.assign({ ip:hote + port }, j) : null; }
+  catch(e){ return null; } finally { clearTimeout(t); }
+}
+function ouvrir(adr){ memo.set(adr); mode.set('caisse'); $('#etat').textContent = 'Ouverture de la caisse…'; location.href = 'http://' + adr + '/'; }
+let enCours = false;
+async function chercher(){
+  if(enCours) return; enCours = true; erreur(''); $('#liste').innerHTML = ''; $('#barre').hidden = false;
+  const der = memo.get();
+  const bases = [];
+  if(der) bases.push(der.split(':')[0].split('.').slice(0, 3).join('.'));
+  for(const b of ['192.168.1', '192.168.0', '192.168.100', '192.168.2', '192.168.10', '192.168.43', '10.0.0', '10.0.1', '172.16.0']) if(!bases.includes(b)) bases.push(b);
+  const cibles = []; for(const b of bases) for(let i = 1; i < 255; i++) cibles.push(b + '.' + i);
+  const trouves = []; let k = 0, faits = 0;
+  $('#etat').textContent = 'Recherche de la caisse sur le Wi-Fi…';
+  await Promise.all(Array.from({ length:48 }, async ()=>{
+    while(k < cibles.length && !(trouves.length && k > 254 * 2)){
+      const ip = cibles[k++]; const r = await ping(ip, 1200); faits++;
+      if(faits % 20 === 0) $('#prog').style.width = Math.round(faits / cibles.length * 100) + '%';
+      if(r && !trouves.find(x=>x.ip === r.ip)){ trouves.push(r); afficher(trouves); }
+    }
+  }));
+  $('#barre').hidden = true; enCours = false;
+  if(trouves.length === 1) return ouvrir(trouves[0].ip);
+  $('#etat').textContent = trouves.length ? 'Choisissez la caisse :' : 'Caisse introuvable. Vérifiez que la tablette est sur le Wi-Fi du resto et que le PC de la caisse est allumé.';
+}
+function afficher(l){ $('#liste').innerHTML = l.map(c=>'<button data-ip="' + esc(c.ip) + '">🖥️ ' + esc(c.resto || 'Caisse') + ' — ' + esc(c.ip) + '</button>').join(''); }
+const mode = { get:()=>localStorage.getItem('appli-mode') || '', set:(v)=>localStorage.setItem('appli-mode', v) };
+function ouvrirGestion(){ mode.set('gestion'); location.href = 'gestion/index.html'; }
+document.addEventListener('click', async (e)=>{
+  if(e.target.closest('#gestion')) return ouvrirGestion();
+  const b = e.target.closest('[data-ip]'); if(b) return ouvrir(b.dataset.ip);
+  if(e.target.id === 'relancer') return chercher();
+  if(e.target.id === 'ok'){ const ip = $('#ip').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); if(!ip) return; const r = await ping(ip, 3000); if(!r) return erreur('Pas de caisse à l\'adresse ' + ip); ouvrir(r.ip); }
+});
+(async ()=>{
+  const der = memo.get();
+  const changer = /changer=1/.test(location.search);
+  if(changer) mode.set('');
+  if(!changer && mode.get() === 'gestion') return ouvrirGestion();   // dernier choix : la gestion (téléphone du gérant…)
+  if(der){ $('#ip').value = der; if(!changer){ const r = await ping(der, 2500); if(r) return ouvrir(r.ip); } }
+  chercher();
+})();
+</script>
+</body>
+</html>
