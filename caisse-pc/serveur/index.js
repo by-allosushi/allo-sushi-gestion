@@ -191,7 +191,7 @@ function demarrer(opts){
   route('deconnexion', null, (moi, b, jeton)=>{ M.deconnexion(jeton); return { ok:true }; });
   route('moi/pin', null, (moi, b)=>M.changerPin(moi, b));
   route('init', null, (moi)=>({ moi:M.moiPublic(moi), cfg:M.cfgPour(moi), carte:M.carte(), cmds:M.cmdsPour(moi), staff:M.staffPublic(), etat:etatSysteme(), ref,
-    service:M.etatService(), resas:M.resas({ du:M.jourCourant(), au:M.jourCourant() }), attente:M.attente(), livreurs:M.livreurs(), top:M.topVentes(), tableau:M.tableau(moi), alertes:M.alertesPour(moi) }));
+    service:M.etatService(), resas:M.resas({ du:M.jourCourant(), au:M.jourCourant() }), attente:M.attente(), livreurs:M.livreurs(), top:M.topVentes(), tableau:M.tableau(moi), alertes:M.alertesPour(moi), delais:M.droitsDe(moi).commande ? M.tempsAttente() : null }));
   route('etat', null, ()=>etatSysteme());
 
   route('cmd/creer', 'commande', (moi, b)=>M.creerCmd(moi, b));
@@ -255,6 +255,12 @@ function demarrer(opts){
   route('tableau', null, (moi)=>M.tableau(moi));
   route('prevision', 'tableau', (moi, b)=>M.previsionPour(moi, b.jour));
 
+  // lot 4 : temps d'attente annoncé, heure prévue avant validation, accord ou refus du client, nouveau délai
+  route('delai/actuel', 'commande', ()=>M.tempsAttente());
+  route('delai/commande', 'commande', (moi, b)=>M.delaiCommande(moi, b));
+  route('delai/accepter', 'commande', (moi, b)=>M.accepterDelai(moi, b));
+  route('delai/refuser', 'commande', (moi, b)=>M.refuserDelai(moi, b));
+  route('delai/nouveau', 'commande', (moi, b)=>M.nouveauDelai(moi, b));
   route('cuisine/statut', 'cuisine', (moi, b)=>M.statutParts(moi, b));
   route('cuisine/sortie', 'cuisine', (moi, b)=>M.sortie(moi, b));
   route('cuisine/presence', 'cuisine', (moi, b)=>M.presenceCuisine(moi, b));

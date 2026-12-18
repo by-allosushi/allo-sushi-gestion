@@ -25,6 +25,7 @@ const CFG_DEFAUT = ()=>({
   checklist:['Sol et tables propres', 'Riz prêt', 'Mise en place faite', 'Toilettes propres', 'Monnaie suffisante'],
   frigos:[{ nom:'Frigo sushi', min:0, max:4 }, { nom:'Frigo wok', min:0, max:4 }, { nom:'Congélateur', min:-25, max:-18 }],
   objectifs:{}, messageJour:null, alerteRetard:true,
+  delais:{ priorite:['salle', 'emporter', 'livraison'], seuilGerant:15 },   // lot 4 : priorité par canal (décision E4 §13.4) et alerte au gérant au-delà de 15 min de retard
   seuilEcart:1,        // lot 3 : écart de caisse à justifier et signalé au gérant dès 1 DA (décision E3 §12.1), réglable par le gérant
   fidelite:{ actif:false, daParPoint:100, seuil:100, valeur:500 },
   enligne:{ ouvert:true, tablette:'direct', qr:'validation', site:'appel', messageFerme:'Commandes en ligne fermées pour le moment' },
@@ -440,6 +441,7 @@ class Metier {
     if(x.bonsPapier) c.bonsPapier = x.bonsPapier;
     for(const k of ['fraisLivraison', 'remiseMax', 'coupureHeure', 'quotaPersonnel']) if(x[k] != null) c[k] = Math.max(0, entier(x[k]));
     for(const k of ['ticketAuto', 'tiroirAuto', 'alerteRetard']) if(x[k] != null) c[k] = !!x[k];
+    if(x.delais) c.delais = this.lireReglagesDelais(x.delais);   // lot 4 : gérant seul (exigerPourCfg)
     if(x.seuilEcart != null) c.seuilEcart = Math.max(1, entier(x.seuilEcart));   // lot 3 : gérant seul (exigerPourCfg)
     if(x.ticketLangue) c.ticketLangue = ['fr', 'ar', 'fr+ar'].includes(x.ticketLangue) ? x.ticketLangue : 'fr';
     if(x.notesRapides) c.notesRapides = x.notesRapides.map(n=>txt(n, 40)).filter(Boolean).slice(0, 30);
@@ -580,7 +582,11 @@ class Metier {
     if(x.zone != null && c.type === 'livraison'){ const z = (this.cfg().zones || []).find(v=>v.id === x.zone); c.zone = z ? z.id : ''; if(z) c.fraisLivraison = z.prix; }
     if(x.fraisLivraison != null && c.type === 'livraison') c.fraisLivraison = Math.max(0, entier(x.fraisLivraison));
     if(x.programmee !== undefined) this.programmer(c, x.programmee);
-    if(x.pretPour !== undefined) c.pretPour = x.pretPour ? new Date(x.pretPour).toISOString() : null;
+    if(x.pretPour !== undefined){
+      // lot 4 : une fois promise, l'heure ne s'écrase plus ; un changement devient un nouveau délai, daté
+      if(c.promis && x.pretPour){ const h = new Date(x.pretPour).toISOString(); c.delais = (c.delais || []).concat([{ heure:new Date(Date.parse(h) + (c.promis.trajet || 0) * 60000).toISOString(), le:nowISO(), par:moi.nom, motif:txt(x.motif, 120) }]); c.pretPour = h; c.retard = null; this.trace(c, moi, 'Nouveau délai : prête vers ' + heure(h)); }
+      else if(!c.promis) c.pretPour = x.pretPour ? new Date(x.pretPour).toISOString() : null;
+    }
     if(x.serveur){ const s = this.s.get('staff', x.serveur); if(s){ this.trace(c, moi, 'Serveur ' + c.serveur + ' → ' + s.nom); c.serveur = s.nom; c.serveurId = s.id; } }
     if(x.additionDemandee != null) c.additionDemandee = !!x.additionDemandee;
     if(x.nature && NATURES[x.nature] && x.nature !== c.nature){
@@ -665,13 +671,14 @@ class Metier {
     const le = nowISO();
     for(const l of nouv){ l.statut = 'envoye'; l.envoi = c.envois; l.envoyeLe = le; l.envoyePar = moi ? moi.nom : 'Client'; l.tenir = false; delete l.auto; }
     c.sortie = null;   // un nouvel envoi rouvre le suivi au passe
-    if(!c.pretPour || c.envois > 1) c.pretPour = new Date(Date.now() + this.delaiPrep(c, nouv) * 60000).toISOString();
+    this.planifierEnvoi(c, nouv, moi);   // lot 4 : heure cible, départ décalé, heure promise figée (jamais écrasée par une suite)
     this.trace(c, moi, (c.envois > 1 ? 'Suite' : 'Envoi') + ' n°' + c.envois + ' en cuisine (' + nouv.length + ' plat(s))');
     this.decompterStock(nouv);
     if(this.repartir) this.repartir(c, nouv);
     this.sauver(c);
     this.imprimer('cuisine', { cmd:c, lignes:nouv, envoi:c.envois });
     this.diffuser('envoi', { id:c.id, num:c.num, table:c.table, postes:[...new Set(nouv.flatMap(l=>l.parts.map(p=>p.poste)))] });
+    this.diffuserDelais();
     return c;
   }
   decompterStock(lignes){
@@ -684,18 +691,10 @@ class Metier {
       this.diffuser('carte', this.carte());
     }
   }
-  /* Délai annoncé : poste le plus lent de la commande + charge actuelle du poste */
+  /* Temps de cuisine d'une commande (lot 4 : calcul sans plafond de m-delais, sans le trajet du livreur) */
   delaiPrep(c, lignes){
-    lignes = lignes || c.lignes.filter(l=>l.statut !== 'annule');
-    const postes = this.cfg().postes || [];
-    let max = 0;
-    for(const l of lignes) for(const p of l.parts){
-      const P = postes.find(x=>x.id === p.poste); const base = Math.max(l.prep || 0, P ? P.delai : 10);
-      const charge = this.chargePoste ? this.chargePoste(p.poste) : 0;
-      const pause = this.pauses ? (this.pauses()[p.poste] || null) : null;
-      max = Math.max(max, base + Math.min(30, Math.round(charge * 1.5)) + (pause ? pause.minutes : 0));
-    }
-    return max || 15;
+    lignes = lignes || c.lignes.filter(l=>l.statut === 'brouillon');
+    return this.estimer({ type:c.type, zone:c.zone, lignes, sauf:c.id, sansTrajet:true }).cuisine || 15;
   }
   annulerLigne(moi, x){
     const c = this.cmd(x.id); this.ouverte(c);
@@ -890,6 +889,7 @@ class Metier {
     if(!n) return c;
     this.sauver(c);
     if(statut === 'pret' && this.verifierPret) this.verifierPret(c);
+    this.diffuserDelais();   // lot 4 : la file a changé
     return c;
   }
   sortie(moi, x){
@@ -951,7 +951,7 @@ class Metier {
     const cmds = this.s.liste('cmd').filter(c=>c.jour === jour && !c.formation);
     const R = { jour, nbCmd:0, ca:0, parMode:{}, parType:{}, parServeur:{}, parSource:{}, parHeure:{}, parLivreur:{}, remises:[], annulations:[], offerts:[], natures:{}, ouvertes:[], annuleesCmd:0,
       totRemises:0, totAnnul:0, totOfferts:0, totNatures:0, topPlats:{}, couverts:0, livraison:0, credit:0, reglementsCredit:0, tempsPrep:{}, pourboires:0, pourboiresParServeur:{},
-      emballages:{}, pertes:[], totPertes:0, avis:{ n:0, somme:0, notes:{} } };
+      emballages:{}, pertes:[], totPertes:0, avis:{ n:0, somme:0, notes:{} }, refusDelai:{ n:0, parCanal:{} } };
     const embCfg = this.cfg().emballages || [];
     for(const c of cmds){
       if(c.statut === 'ouverte' || c.statut === 'a_valider'){ R.ouvertes.push({ id:c.id, num:c.num, table:c.table, type:c.type, total:this.total(c) }); continue; }
@@ -975,6 +975,7 @@ class Metier {
         for(const p of l.parts) for(const r of p.refaits || []){ R.pertes.push({ num:c.num, nom:p.n, motif:r.motif, par:r.par, valeur:Math.round(l.prix / Math.max(1, l.parts.length)) }); R.totPertes += Math.round(l.prix / Math.max(1, l.parts.length)); }
       }
       if(c.avis){ R.avis.n++; R.avis.somme += c.avis.note; R.avis.notes[c.avis.note] = (R.avis.notes[c.avis.note] || 0) + 1; }
+      if(c.refusDelai){ R.refusDelai.n++; R.refusDelai.parCanal[c.refusDelai.canal] = (R.refusDelai.parCanal[c.refusDelai.canal] || 0) + 1; continue; }   // lot 4 : I-39, pas une annulation
       if(c.statut === 'annulee'){ R.annuleesCmd++; continue; }
       if(c.nature && c.nature !== 'normal'){
         const v = this.sousTotal(c); R.totNatures += v;
@@ -1040,6 +1041,6 @@ class Metier {
 
 Object.assign(Metier.prototype,
   require('./m-service'), require('./m-salle'), require('./m-cuisine'),
-  require('./m-clients'), require('./m-enligne'), require('./m-stats'), require('./m-droits'), require('./m-caisses'));
+  require('./m-clients'), require('./m-enligne'), require('./m-stats'), require('./m-droits'), require('./m-caisses'), require('./m-delais'));
 
 module.exports = { Metier, ErreurMetier, DROITS, ROLES, MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS, money, heure, entier, txt };

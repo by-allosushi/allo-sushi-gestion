@@ -64,7 +64,7 @@ module.exports = {
     for(const i of idx){
       const p = l.parts[i]; if(!p) continue;
       p.refaits = (p.refaits || []).concat([{ le:nowISO(), par:moi.nom, motif }]);
-      p.statut = 'attente'; p.pretLe = null; p.lanceLe = null; p.serviLe = null; p.refaire = true;
+      p.statut = 'attente'; p.pretLe = null; p.lanceLe = null; p.serviLe = null; p.refaire = true; p.lancerA = nowISO();   // lot 4 : un plat à refaire se lance tout de suite
     }
     c.sortie = null;
     this.trace(c, moi, 'À refaire : ' + l.qte + ' x ' + l.nom + ' (' + motif + ')');
@@ -107,6 +107,8 @@ module.exports = {
   },
   /* Toutes les 30 s : commandes programmées à lancer, réservations à rappeler */
   tic(){
+    // lot 4 : retards par rapport à l'heure promise, temps d'attente annoncé à jour sur les caisses et tablettes
+    try{ this.verifierRetards(); this.diffuserDelais(); }catch(e){ console.error('Délais', e.message); }
     for(const c of this.s.liste('cmd')){
       if(c.statut !== 'ouverte' || !c.programmee) continue;
       if(!c.lignes.some(l=>l.statut === 'brouillon' && l.auto)) continue;
