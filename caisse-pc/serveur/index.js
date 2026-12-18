@@ -12,6 +12,7 @@ const { Metier, ErreurMetier, DROITS, ROLES, MODES, TYPES, NATURES, SOURCES, ALL
 const { FileImpression, Bon, verifier, listerImprimantesWindows } = require('./impression');
 const B = require('./bons');
 const { Synchro } = require('./synchro');
+const { Secrets, retirerMotdepasse } = require('./secrets');
 const SYS = require('./systeme');
 
 const VERSION = require('../package.json').version;
@@ -52,7 +53,9 @@ function demarrer(opts){
     getImprimante:(id)=>(M.cfg().imprimantes || []).find(i=>i.id === id) || null,
     onChange:()=>diffuser('etat', etatSysteme())
   });
-  const sync = new Synchro(store, ()=>store.get('cfg', 'general'), ()=>diffuser('etat', etatSysteme()));
+  // lot 1 : le mot de passe Firebase est gardé à part (donnees/secrets.json), jamais dans les données ni les sauvegardes
+  const secrets = new Secrets(DONNEES);
+  const sync = new Synchro(store, ()=>{ const c = store.get('cfg', 'general') || {}; return Object.assign({}, c, { sync:Object.assign({}, c.sync, { motdepasse:secrets.get('syncMotdepasse') }) }); }, ()=>diffuser('etat', etatSysteme()));
   sync.onSite = (d)=>M.importerSite(d);
   sync.onLivreur = (d)=>M.evtLivreur(d);
 
@@ -101,7 +104,7 @@ function demarrer(opts){
     }catch(e){ console.error('Impression', quoi, e); }
   }
 
-  M = new Metier(store, { diffuser, imprimer, versSync:(c, id, v)=>sync.ajouter(c, id, v) });
+  M = new Metier(store, { diffuser, imprimer, secrets, versSync:(c, id, v)=>sync.ajouter(c, id, v) });
   M.syncEnLigne();
 
   function etatSysteme(){
@@ -286,7 +289,7 @@ function demarrer(opts){
   route('historique', 'rapport', (moi, b)=>({ jours:M.joursConnus(), cmds:b.jour ? M.historique(b.jour) : [] }));
   route('actions', 'gestion', (moi, b)=>M.actions(moi, b));
 
-  route('gestion/cfg', 'gestion', (moi, b)=>{ if(b.usbAuto != null) M.majCfg(c=>{ c.usbAuto = !!b.usbAuto; }); return M.enregistrerCfg(moi, b); });
+  route('gestion/cfg', 'gestion', (moi, b)=>{ if(b.usbAuto != null) M.majCfg(c=>{ c.usbAuto = !!b.usbAuto; }, moi); return M.enregistrerCfg(moi, b); });
   route('gestion/message', 'gestion', (moi, b)=>M.messageDuJour(moi, b));
   route('gestion/cat', 'gestion', (moi, b)=>b.supprimer ? (M.supprimerCat(moi, b.id), { ok:true }) : M.enregistrerCat(moi, b));
   route('gestion/art', 'gestion', (moi, b)=>b.supprimer ? (M.supprimerArt(moi, b.id), { ok:true }) : M.enregistrerArt(moi, b));
@@ -308,7 +311,7 @@ function demarrer(opts){
   route('gestion/imprimantes-windows', 'gestion', ()=>listerImprimantesWindows());
   route('gestion/annuler-impression', 'gestion', (moi, b)=>{ imp.annuler(b.id); return { ok:true }; });
   route('gestion/sync-maintenant', 'gestion', ()=>{ sync.tour(); return { ok:true }; });
-  route('gestion/sauvegarde', 'gestion', ()=>store.data);
+  route('gestion/sauvegarde', 'gestion', (moi)=>{ const d = JSON.parse(JSON.stringify(store.data)); retirerMotdepasse(d); M.action(moi, 'Sauvegarde téléchargée'); return d; });
   route('gestion/usb', 'gestion', async ()=>{ const l = await SYS.lecteursAmovibles(); for(const d of l) d.sauvegardes = await SYS.sauvegardesSur(d.lettre); return l; });
   route('gestion/usb-copier', 'gestion', async (moi, b)=>{ const r = await SYS.sauvegarderSur(store, b.lettre); M.action(moi, 'Sauvegarde sur clé USB ' + b.lettre); return r; });
   route('gestion/restaurer', 'gestion', async (moi, b)=>{

@@ -27,7 +27,7 @@ module.exports = {
       c.table = nouveauNom(c.table); if(c.tables) c.tables = c.tables.map(nouveauNom);
       if(JSON.stringify([c.table, c.tables]) !== avant){ this.trace(c, moi, 'Table renommée : ' + c.table); this.sauver(c); }
     }
-    this.majCfg(c=>{ c.salle = { zones, tables }; c.nbTables = tables.length; });
+    this.majCfg(c=>{ c.salle = { zones, tables }; c.nbTables = tables.length; }, moi);
     this.action(moi, 'Plan de salle modifié (' + tables.length + ' tables)');
     return this.cfgPublic();
   },

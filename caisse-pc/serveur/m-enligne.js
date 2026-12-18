@@ -135,7 +135,7 @@ module.exports = {
   /* Arrêt en 1 clic (59) */
   arretEnLigne(moi, x){
     this.exiger(moi, 'encaisser');
-    this.majCfg(c=>{ c.enligne.ouvert = !!x.ouvert; if(x.message) c.enligne.messageFerme = txt(x.message, 120); });
+    this.majCfg(c=>{ c.enligne.ouvert = !!x.ouvert; if(x.message) c.enligne.messageFerme = txt(x.message, 120); }, moi);
     this.action(moi, 'Commandes clients ' + (x.ouvert ? 'rouvertes' : 'ARRÊTÉES'));
     this.syncEnLigne();
     return this.cfgPublic();

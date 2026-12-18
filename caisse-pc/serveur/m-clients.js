@@ -230,7 +230,7 @@ module.exports = {
     const r = this.crmReglages(), m = {};
     for(const k of Object.keys(r.modeles)) m[k] = txt((x.modeles || {})[k] != null ? x.modeles[k] : r.modeles[k], 500);
     this.majCfg(c=>{ c.crm = { perduJours:Math.max(7, entier(x.perduJours) || r.perduJours), nouveauJours:Math.max(1, entier(x.nouveauJours) || r.nouveauJours),
-      pauseJours:Math.max(0, entier(x.pauseJours != null ? x.pauseJours : r.pauseJours)), modeles:m, offre:txt(x.offre != null ? x.offre : r.offre, 200) }; });
+      pauseJours:Math.max(0, entier(x.pauseJours != null ? x.pauseJours : r.pauseJours)), modeles:m, offre:txt(x.offre != null ? x.offre : r.offre, 200) }; }, moi);
     return this.crmReglages();
   },
   crmListes(moi, x){

@@ -9,6 +9,7 @@ const path = require('path');
 const fs = require('fs');
 const { ErreurMetier, err, nowISO, rid, entier, txt, pad, isoLocal, heure, money, hashPin, minutesHHMM, telPropre, idTemps } = require('./outils');
 const { POSTES_DEFAUT, MODES, TYPES, NATURES, SOURCES, ALLERGENES, DROITS, ROLES, LANGUES, BILLETS } = require('./constantes');
+const { Secrets, retirerMotdepasse } = require('./secrets');
 
 // Ancien code administrateur de l'installation d'essai (lot 0) : refusé à la création, à changer à la connexion
 const CODE_ADMIN_ESSAI = '000000';
@@ -51,6 +52,7 @@ class Metier {
     this.imprimerBrut = this.opts.imprimer || (()=>{});
     this.versSyncBrut = this.opts.versSync || (()=>{});
     this.presence = {};   // cuisiniers devant un écran cuisine : staffId -> { poste, vu }
+    this.secrets = this.opts.secrets || new Secrets(store.dossier);
     this.initialiser();
   }
   imprimer(quoi, d){
@@ -71,7 +73,10 @@ class Metier {
       c.fidelite = Object.assign({}, d.fidelite, c.fidelite);
     }
     if(!c.salle) c.salle = this.planDepuisNombre(c.nbTables || 12, c.tablesNoms || {});
+    // lot 1 : le mot de passe Firebase quitte les données (et donc les sauvegardes) pour le fichier des secrets
+    if(c.sync && c.sync.motdepasse){ if(!this.secrets.get('syncMotdepasse')) this.secrets.set('syncMotdepasse', c.sync.motdepasse); c = JSON.parse(JSON.stringify(c)); delete c.sync.motdepasse; this.motdepasseDeplace = true; }
     if(JSON.stringify(c) !== JSON.stringify(this.s.get('cfg', 'general'))) this.s.set('cfg', 'general', c);
+    if(this.motdepasseDeplace){ this.motdepasseDeplace = false; this.nettoyerCopies(); }
     if(!this.s.liste('arts').length && !this.s.get('meta', 'carteImportee')){
       try{
         const ci = JSON.parse(fs.readFileSync(path.join(__dirname, 'carte-initiale.json'), 'utf8'));
@@ -89,7 +94,32 @@ class Metier {
     this.s.set('meta', 'demarrage', this.reprise);
   }
   cfg(){ return this.s.get('cfg', 'general'); }
-  majCfg(fn){ const c = JSON.parse(JSON.stringify(this.cfg())); fn(c); this.s.set('cfg', 'general', c); this.diffuser('cfg', this.cfgPublic()); return c; }
+  majCfg(fn, moi){ const c = JSON.parse(JSON.stringify(this.cfg())); fn(c); this.ecrireCfg(c, moi); this.diffuser('cfg', this.cfgPublic()); return c; }
+  /* Lot 1 : tout changement de réglage est écrit au journal, avec la valeur avant et après (un réglage par ligne) */
+  ecrireCfg(c, moi){
+    const avant = this.cfg() || {};
+    const court = (k, v)=>{ if(v === undefined) return '(vide)'; if(k === 'theme') return v && v.logo ? '(logo de ' + Math.round(String(v.logo).length / 1024) + ' Ko)' : '(pas de logo)';
+      const s = JSON.stringify(v); return s.length > 1000 ? s.slice(0, 1000) + '…' : s; };
+    for(const k of [...new Set([...Object.keys(avant), ...Object.keys(c)])]){
+      if(JSON.stringify(avant[k]) === JSON.stringify(c[k])) continue;
+      this.action(moi || null, 'Réglage modifié : ' + k, { type:'reglage', cle:k, avant:court(k, avant[k]), apres:court(k, c[k]) });
+    }
+    this.s.set('cfg', 'general', c);
+  }
+  /* Lot 1 : enlève l'ancien mot de passe Firebase des copies gardées dans le dossier des données (copies du jour, état avant restauration) */
+  nettoyerCopies(){
+    const fs = require('fs'), path = require('path');
+    const dossiers = [this.s.dossier, path.join(this.s.dossier, 'copies')];
+    for(const d of dossiers){
+      let noms = []; try{ noms = fs.readdirSync(d); }catch(e){ continue; }
+      for(const n of noms){
+        if(!/^(etat-\d{4}-\d{2}-\d{2}|avant-restauration-.*)\.json$/.test(n)) continue;
+        const f = path.join(d, n);
+        try{ const data = JSON.parse(fs.readFileSync(f, 'utf8')); if(retirerMotdepasse(data)) fs.writeFileSync(f, JSON.stringify(data)); }catch(e){}
+      }
+    }
+    try{ this.s.compacter(); }catch(e){}   // la photo etat.json est réécrite et l'ancien journal (qui contenait le mot de passe) est vidé
+  }
 
   /* Plan simple en grille (6 tables par rangée), modifiable ensuite dans Gestion › Salle */
   planDepuisNombre(n, noms){
@@ -188,6 +218,11 @@ class Metier {
     // un seul accès administrateur : le gérant (décision du 16/12)
     if(role === 'admin' && old.role !== 'admin' && this.s.liste('staff').some(s=>s.id !== id && s.role === 'admin' && s.actif !== false)) err('Il n\'y a qu\'un seul administrateur : le gérant. Choisissez un autre rôle et donnez les droits utiles.');
     if(old.role === 'admin' && (role !== 'admin' || x.actif === false) && this.s.liste('staff').filter(s=>s.role === 'admin' && s.actif !== false).length <= 1) err('Il faut garder au moins un gérant administrateur');
+    // lot 1 : refaire le code d'un autre employé et changer un rôle ou des droits sont réservés au gérant
+    const gerant = !moi || moi.role === 'admin';
+    if(!gerant && old.id && x.pin && moi.id !== id) err('Seul le gérant peut refaire le code d\'un employé', 403);
+    if(!gerant && old.role && old.role !== role) err('Seul le gérant peut changer le rôle d\'un employé', 403);
+    if(!gerant && !old.id){ x = Object.assign({}, x, { droits:{}, gest:{} }); }   // nouvel employé créé par un autre que le gérant : droits de son rôle seulement
     const st = Object.assign({}, old, { id, nom, role, actif:x.actif !== false, droits:x.droits || old.droits || {},
       remiseMax:x.remiseMax != null && x.remiseMax !== '' ? entier(x.remiseMax) : null,
       langue:LANGUES[x.langue] ? x.langue : (old.langue || 'fr'),
@@ -208,7 +243,18 @@ class Metier {
       if(moi) this.action(moi, 'Code PIN ' + (old.pin ? 'refait' : 'créé') + ' pour ' + nom);
     }
     if(!st.pin) err('Code PIN obligatoire pour un nouvel employé');
-    if(old.role && old.role !== role && moi) this.action(moi, 'Rôle de ' + nom + ' : ' + ROLES[old.role].nom + ' → ' + ROLES[role].nom);
+    if(old.id){
+      const dAvant = JSON.stringify(this.droitsDe(old)), dApres = JSON.stringify(this.droitsDe(st));
+      const gAvant = JSON.stringify(gestPropre(old.gest || {})), gApres = JSON.stringify(gestPropre(st.gest || {}));
+      if(!gerant && (dAvant !== dApres || gAvant !== gApres)) err('Seul le gérant peut changer les droits d\'un employé', 403);
+      const diff = (a, b)=>Object.keys(b).filter(k=>a[k] !== b[k]).map(k=>(b[k] ? '+' : '−') + (DROITS[k] || k)).join(', ');
+      if(dAvant !== dApres) this.action(moi, 'Droits de ' + nom + ' modifiés : ' + diff(JSON.parse(dAvant), JSON.parse(dApres)), { type:'droits', avant:dAvant, apres:dApres });
+      if(gAvant !== gApres) this.action(moi, 'Droits de gestion de ' + nom + ' modifiés : ' + diff(JSON.parse(gAvant), JSON.parse(gApres)), { type:'droits', avant:gAvant, apres:gApres });
+      const rAvant = old.remiseMax == null ? 'réglage général' : old.remiseMax + ' %', rApres = st.remiseMax == null ? 'réglage général' : st.remiseMax + ' %';
+      if(rAvant !== rApres) this.action(moi, 'Plafond de remise de ' + nom + ' : ' + rAvant + ' → ' + rApres, { type:'droits', avant:rAvant, apres:rApres });
+      if((old.actif !== false) !== st.actif) this.action(moi, (st.actif ? 'Employé réactivé : ' : 'Employé archivé (accès coupés) : ') + nom, { type:'personnel' });
+    }
+    if(old.role && old.role !== role && moi) this.action(moi, 'Rôle de ' + nom + ' : ' + ROLES[old.role].nom + ' → ' + ROLES[role].nom, { type:'droits', avant:old.role, apres:role });
     this.s.set('staff', id, st);
     if(st.actif === false) for(const [j, v] of Object.entries(this.s.col('jetons'))) if(v.staff === id) this.s.del('jetons', j);
     this.diffuser('staff', this.staffPublic());
@@ -394,8 +440,9 @@ class Metier {
     if(x.enligne){ const e = x.enligne, ok = (v, d)=>['direct', 'validation', 'appel'].includes(v) ? v : d;
       c.enligne = Object.assign({}, c.enligne, { tablette:ok(e.tablette, c.enligne.tablette), qr:ok(e.qr, c.enligne.qr), site:ok(e.site, c.enligne.site), messageFerme:txt(e.messageFerme, 120) || c.enligne.messageFerme }); }
     if(x.dossierSauvegarde != null) c.dossierSauvegarde = txt(x.dossierSauvegarde, 200);
-    if(x.sync){ c.sync = Object.assign({}, c.sync, { actif:!!x.sync.actif, apiKey:txt(x.sync.apiKey, 80), email:txt(x.sync.email, 80), projet:txt(x.sync.projet, 60) || 'allo-sushi-project' }); if(x.sync.motdepasse) c.sync.motdepasse = String(x.sync.motdepasse); }
-    this.s.set('cfg', 'general', c);
+    if(x.sync){ c.sync = Object.assign({}, c.sync, { actif:!!x.sync.actif, apiKey:txt(x.sync.apiKey, 80), email:txt(x.sync.email, 80), projet:txt(x.sync.projet, 60) || 'allo-sushi-project' }); if(x.sync.motdepasse) this.secrets.set('syncMotdepasse', String(x.sync.motdepasse)); delete c.sync.motdepasse; }
+    this.ecrireCfg(c, moi);
+    if(x.sync && x.sync.motdepasse) this.action(moi, 'Mot de passe Firebase de la caisse changé');
     this.diffuser('cfg', this.cfgPublic());
     if(x.platDuJour !== undefined || x.happyHours) this.diffuser('carte', this.carte());
     if(x.enligne) this.syncEnLigne && this.syncEnLigne();
@@ -403,7 +450,7 @@ class Metier {
   }
   cfgPublic(){
     const c = JSON.parse(JSON.stringify(this.cfg()));
-    if(c.sync){ c.sync.aMotdepasse = !!c.sync.motdepasse; delete c.sync.motdepasse; }
+    if(c.sync){ c.sync.aMotdepasse = !!this.secrets.get('syncMotdepasse'); delete c.sync.motdepasse; }
     c.pauses = this.pauses ? this.pauses() : {};
     return c;
   }
