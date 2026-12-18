@@ -5,7 +5,7 @@ fs.writeFileSync('/caisse/serveur/carte-initiale.json', JSON.stringify(require('
 const { demarrer } = require('../serveur/index.js');
 const app = demarrer({ port:8080, donnees:'/donnees' });
 const M = app.M;
-M.premierAdmin('Soufyane', '000000');
+M.premierAdmin('Soufyane', '2468');
 const admin = M.s.liste('staff')[0];
 if(globalThis.DEMO_LOGO) M.enregistrerCfg(admin, { theme:{ logo:globalThis.DEMO_LOGO } });
 const staff = (nom, role, pin, x)=>M.s.get('staff', M.enregistrerStaff(null, Object.assign({ nom, role, pin, langue:'fr' }, x || {})).id);

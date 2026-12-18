@@ -10,6 +10,9 @@ const fs = require('fs');
 const { ErreurMetier, err, nowISO, rid, entier, txt, pad, isoLocal, heure, money, hashPin, minutesHHMM, telPropre, idTemps } = require('./outils');
 const { POSTES_DEFAUT, MODES, TYPES, NATURES, SOURCES, ALLERGENES, DROITS, ROLES, LANGUES, BILLETS } = require('./constantes');
 
+// Ancien code administrateur de l'installation d'essai (lot 0) : refusé à la création, à changer à la connexion
+const CODE_ADMIN_ESSAI = '000000';
+
 const CFG_DEFAUT = ()=>({
   resto:{ nom:'Allo Sushi', adresse:'Mostaganem', tel:'', pied:'Merci de votre visite !', pied_ar:'شكرا على زيارتكم', nif:'', rc:'', ai:'', nis:'' },
   theme:{ logo:'' },
@@ -119,6 +122,7 @@ class Metier {
   aucunAdmin(){ return !this.s.liste('staff').some(x=>x.role === 'admin' && x.actif !== false); }
   premierAdmin(nom, pin){
     if(!this.aucunAdmin()) err('Un administrateur existe déjà', 403);
+    if(String(pin) === CODE_ADMIN_ESSAI) err('Code trop facile : choisissez-en un autre');
     return this.enregistrerStaff(null, { nom, role:'admin', pin });
   }
   droitsDe(st){
@@ -147,7 +151,12 @@ class Metier {
     return st;
   }
   connexion(staffId, pin, appareil){
-    const st = this.verifierPin(staffId, pin);
+    let st = this.verifierPin(staffId, pin);
+    // lot 0 : l'ancien code administrateur d'essai 000000 doit être changé ; le gérant choisit son code dès cette connexion
+    if(st.role === 'admin' && String(pin) === CODE_ADMIN_ESSAI && !st.pinProvisoire){
+      st = Object.assign({}, st, { pinProvisoire:true }); this.s.set('staff', st.id, st);
+      this.action(st, 'Code administrateur 000000 : changement obligatoire demandé');
+    }
     const jeton = rid(24);
     this.s.set('jetons', jeton, { staff:st.id, appareil:txt(appareil, 60), le:nowISO() });
     this.s.set('staff', st.id, Object.assign({}, st, { vuLe:nowISO() }));

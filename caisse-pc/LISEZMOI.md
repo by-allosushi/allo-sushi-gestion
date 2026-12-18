@@ -32,7 +32,7 @@ L'installateur ouvre le pare-feu (port 8080), arrête l'ancienne caisse (version
 4. **Imprimantes** : une par poste (Sushi, Wok, Bar) + caisse ; « Bons en arabe » imprime en image.
 5. **Internet / Firebase** : compte de la caisse (créé dans l'application de gestion, Utilisateurs).
 
-Le code du gérant **000000** est provisoire : le changer avant la mise en service (menu de son nom › « Changer mon code »).
+Le code du gérant ne peut pas être **000000** (ancien code d'essai) : une caisse qui l'a encore demande au gérant de choisir un nouveau code dès sa prochaine connexion. Il se change aussi à tout moment (menu de son nom › « Changer mon code »).
 
 ## Adresses utiles (sur le Wi-Fi du resto)
 
