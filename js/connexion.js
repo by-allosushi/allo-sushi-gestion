@@ -10,7 +10,6 @@ const MODULE_DEFS = [
   { key:'pointage', label:'Pointage',  ic:'⏱️', desc:'Heures, anomalies & paie' },
   { key:'sopstock', label:'SOP Stock cuisine', ic:'📦', desc:'Stock du poulet : découpe, Wok, Sushi, écarts' },
   { key:'restopro', label:'CA Resto Pro', ic:'📈', desc:'Chiffre d’affaires & remises' },
-  { key:'fiches', label:'Fiches techniques', ic:'📋', desc:'Coût des plats et food cost' },
   { key:'paie',     label:'Ma fiche de paie', ic:'💵', desc:'Ma paie de la semaine' },
 ];
 let session = null; // { username, isAdmin, permissions:{caisse,pointage} }
@@ -700,7 +699,6 @@ function showModule(name){
   if(name==='depenses'){ if(typeof dp_start==='function') dp_start(); if(typeof dp_render==='function') dp_render(); }
   if(name==='pointage'){ if(typeof pt_start==='function') pt_start(); if(typeof pt_render==='function') pt_render(); }
   if(name==='restopro'){ if(typeof rp_start==='function') rp_start(); }
-  if(name==='fiches'){ if(typeof ft_start==='function') ft_start(); }
   if(name==='dettes'){ if(typeof dt_start==='function') dt_start(); if(typeof dt_render==='function') dt_render(); }
   if(name==='paie'){ if(pa_live()){ if(typeof pt_start==='function') pt_start(); } else pa_fetch(); if(typeof pa_render==='function') pa_render(); }
 }
