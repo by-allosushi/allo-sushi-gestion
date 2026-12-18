@@ -1908,3 +1908,34 @@ Object.assign(window.I18N.en, {
  "Alertes": "Alerts",
  "Vu": "Seen"
 });
+/* lot 6 : frais de livraison, cumul des promotions, repas du personnel */
+Object.assign(window.I18N.ar, {
+ "Offrir ou changer les frais de livraison (avec motif)": "إهداء أو تغيير ثمن التوصيل (مع السبب)",
+ "Offrir ou changer les frais : accord d'un responsable et raison obligatoires": "إهداء أو تغيير ثمن التوصيل: موافقة مسؤول وسبب إلزاميان",
+ "Pourquoi changer les frais de livraison ?": "لماذا تغيير ثمن التوصيل؟",
+ "Frais de livraison offerts ou changés": "ثمن توصيل مُهدى أو مُغيَّر",
+ "Erreur de zone": "خطأ في المنطقة",
+ "Retard de livraison": "تأخر التوصيل",
+ "Tarif": "التسعيرة",
+ "Cumul des promotions": "جمع العروض",
+ "Par défaut, un plat déjà en promotion (happy hour, plat du jour) ne reçoit pas en plus une remise de la commande : elle porte seulement sur les autres plats. Cochez pour autoriser le cumul.": "افتراضياً، الطبق الذي عليه عرض (ساعة سعيدة، طبق اليوم) لا يأخذ تخفيض الطلب أيضاً: التخفيض يكون على الأطباق الأخرى فقط. أشّر للسماح بالجمع.",
+ "Code promo cumulable avec une promotion": "رمز التخفيض يُجمع مع عرض",
+ "Remise manuelle cumulable avec une promotion": "التخفيض اليدوي يُجمع مع عرض",
+ "Points de fidélité cumulables avec une promotion": "نقاط الوفاء تُجمع مع عرض",
+ "Repas du personnel au-delà de la limite": "وجبة موظف فوق الحد"
+});
+Object.assign(window.I18N.en, {
+ "Offrir ou changer les frais de livraison (avec motif)": "Waive or change the delivery fee (with a reason)",
+ "Offrir ou changer les frais : accord d'un responsable et raison obligatoires": "Waive or change the fee: a supervisor's approval and a reason are required",
+ "Pourquoi changer les frais de livraison ?": "Why change the delivery fee?",
+ "Frais de livraison offerts ou changés": "Delivery fees waived or changed",
+ "Erreur de zone": "Wrong zone",
+ "Retard de livraison": "Late delivery",
+ "Tarif": "Rate",
+ "Cumul des promotions": "Combining promotions",
+ "Par défaut, un plat déjà en promotion (happy hour, plat du jour) ne reçoit pas en plus une remise de la commande : elle porte seulement sur les autres plats. Cochez pour autoriser le cumul.": "By default, a dish already on promotion (happy hour, dish of the day) does not also get the order discount: it applies only to the other dishes. Tick to allow combining.",
+ "Code promo cumulable avec une promotion": "Promo code can combine with a promotion",
+ "Remise manuelle cumulable avec une promotion": "Manual discount can combine with a promotion",
+ "Points de fidélité cumulables avec une promotion": "Loyalty points can combine with a promotion",
+ "Repas du personnel au-delà de la limite": "Staff meal over the limit"
+});

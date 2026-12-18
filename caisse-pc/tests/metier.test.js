@@ -111,7 +111,9 @@ test('repas du personnel : 0 DA, compté à part', ()=>{
   const { M, caissier, admin } = nouveau();
   let c = M.creerCmd(caissier, { type:'emporter' });
   c = M.ajouterLignes(caissier, c.id, [{ art:'a-nouille-chicken' }]);
-  c = M.majCmd(caissier, { id:c.id, nature:'personnel', motif:'repas Karim', accord:{ staff:admin.id, pin:'1234' } });
+  const karim = M.s.liste('staff').find(x=>x.nom === 'Karim');   // lot 6 : l'employé est choisi dans la liste (identifiant)
+  c = M.majCmd(caissier, { id:c.id, nature:'personnel', motif:'repas Karim', pour:karim.id, accord:{ staff:admin.id, pin:'1234' } });
+  assert.strictEqual(c.naturePourId, karim.id);
   assert.strictEqual(c.total, 0);
   M.envoyer(caissier, c.id);
   c = M.payer(caissier, { id:c.id, mode:'especes' });

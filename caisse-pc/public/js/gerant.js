@@ -69,6 +69,7 @@ VUES.tableau = {
         '<p class="titre" style="margin-top:12px">' + T('Canaux') + '</p><table>' + Object.entries(R.parSource || {}).map(([k, v])=>'<tr><td>' + esc(T((S.ref.SOURCES || {})[k] || k)) + '</td>' + (a(v.nb) ? '<td class="d">' + v.nb + '</td>' : '') + (a(v.ca) ? '<td class="d">' + nb(v.ca) + '</td>' : '') + '</tr>').join('') + '</table></div>' : '') +
       '<div class="bloc"><p class="titre">' + T('Top plats') + '</p><table>' + R.topPlats.slice(0, 8).map(p=>'<tr><td>' + esc(p.nom) + '</td><td class="d"><b>' + p.qte + '</b></td></tr>').join('') + '</table>' +
         '<div class="sep"></div>' + ligCtrl(T('Remises'), R.remises.length, R.totRemises) + ligCtrl(T('Annulations'), R.annulations.length, R.totAnnul) +
+        ((R.fraisModifies || []).length ? ligCtrl(T('Frais de livraison offerts ou changés'), R.fraisModifies.length, R.totFraisModifies) : '') +
         ligCtrl(T('Offerts / personnel'), R.offerts.length + Object.values(R.natures).reduce((s, n)=>s + n.nb, 0), a(R.totOfferts) ? R.totOfferts + R.totNatures : null) +
         (R.pertes ? ligCtrl(T('Plats refaits (pertes)'), R.pertes.length, R.totPertes) : '') + '</div></div>' +
       '<div class="grille" style="grid-template-columns:' + (estTel() ? '1fr' : '1fr 1fr') + '">' +
@@ -132,6 +133,8 @@ VUES.cloture = {
         (R.ventesBons ? '<div class="lig mut"><span>' + T('Bons cadeaux vendus') + '</span><span>' + money(R.ventesBons) + '</span></div>' : '') +
         (R.pourboires ? '<div class="lig mut"><span>' + T('Pourboires (à part)') + '</span><span>' + money(R.pourboires) + (a(R.pourboiresEspeces) && R.pourboiresEspeces !== R.pourboires ? ' · ' + T('dont espèces') + ' ' + money(R.pourboiresEspeces) : '') + '</span></div>' : '') +
         (a(R.totRemises) ? '<div class="lig mut"><span>' + T('Remises / annulations / offerts') + '</span><span>' + money(R.totRemises) + ' / ' + money(R.totAnnul) + ' / ' + money(R.totOfferts + R.totNatures) + '</span></div>' : '<div class="lig mut"><span>' + T('Remises / annulations / offerts') + '</span><span>' + R.remises.length + ' / ' + R.annulations.length + ' / ' + R.offerts.length + '</span></div>') +
+        ((R.fraisModifies || []).length ? '<div class="lig mut"><span>' + T('Frais de livraison offerts ou changés') + '</span><span>' + R.fraisModifies.length + (a(R.totFraisModifies) ? ' · −' + money(R.totFraisModifies) : '') + '</span></div>' +
+          R.fraisModifies.map(f=>'<div class="mut" style="font-size:13px">#' + f.num + ' · ' + esc(f.motif) + ' · ' + esc(f.par) + (f.accord && f.accord !== f.par ? ' (ok ' + esc(f.accord) + ')' : '') + '</div>').join('') : '') +   // lot 6
         (ferme && a(R.especesAttendues) && plusieurs ? '<div class="lig mut"><span>' + T('Espèces attendues (tous les tiroirs)') + '</span><span>' + money(R.especesAttendues) + '</span></div>' : '') +
         (livreurs ? '<p class="titre" style="margin-top:12px">' + T('Livreurs') + '</p><table>' + livreurs + '</table>' : '') + '</div>' +
       '<div class="bloc"><p class="titre">' + T('Emballages sortis') + '</p>' + ((R.emballages || []).length ? '<table>' + R.emballages.map(e=>'<tr><td>' + esc(e.nom) + '</td><td class="d"><b>' + e.q + '</b></td></tr>').join('') + '</table>' : '<div class="mut">—</div>') +

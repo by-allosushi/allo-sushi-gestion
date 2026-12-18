@@ -108,6 +108,7 @@ module.exports = {
     const cl = this.s.get('clients', c.client.tel) || err('Client inconnu');
     if((cl.points || 0) < f.seuil) err(this.voit(moi, 'clients') ? 'Pas assez de points (' + (cl.points || 0) + ' / ' + f.seuil + ')' : 'Pas assez de points pour une récompense');
     if(c.remise) err('Il y a déjà une remise sur cette commande');
+    this.baseRemise(c, 'points');   // lot 6 (G3) : refusé avant de retirer les points si tout est déjà en promotion
     this.s.set('clients', cl.tel, Object.assign({}, cl, { points:(cl.points || 0) - f.seuil }));
     return this.remise(moi, { id:c.id, type:'montant', val:f.valeur, motif:'Fidélité (' + f.seuil + ' points)', systeme:true, points:f.seuil });
   },
@@ -126,6 +127,11 @@ module.exports = {
     const v = Object.assign({}, old, { code, type:x.type === 'montant' ? 'montant' : 'pct', val:Math.max(1, entier(x.val)), debut:txt(x.debut, 10), fin:txt(x.fin, 10),
       max:Math.max(0, entier(x.max)), mini:Math.max(0, entier(x.mini)), actif:x.actif !== false, nom:txt(x.nom, 60) });
     if(v.type === 'pct' && v.val > 100) err('Plus de 100 %');
+    // lot 6 : création, modification et suppression d'un code promo écrites au journal (avant / après)
+    const exist = this.s.get('promos', code);
+    if(x.supprimer){ if(exist) this.journalCarte(moi, 'Code promo supprimé : ' + code, exist, null, { cle:'promo' }); }
+    else if(!exist) this.journalCarte(moi, 'Code promo créé : ' + code, null, v, { cle:'promo' });
+    else if(JSON.stringify(Object.assign({}, exist, { utilise:0 })) !== JSON.stringify(Object.assign({}, v, { utilise:0 }))) this.journalCarte(moi, 'Code promo modifié : ' + code, exist, v, { cle:'promo' });
     if(x.supprimer) this.s.del('promos', code); else this.s.set('promos', code, v);
     return this.promos();
   },
@@ -139,8 +145,9 @@ module.exports = {
     if(p.debut && j < p.debut) err('Ce code n\'est valable qu\'à partir du ' + p.debut);
     if(p.fin && j > p.fin) err('Ce code a expiré le ' + p.fin);
     if(p.max && p.utilise >= p.max) err('Ce code a déjà été utilisé le nombre de fois prévu');
-    if(p.mini && this.sousTotal(c) < p.mini) err('Ce code demande au moins ' + money(p.mini) + ' de commande');
     if(c.remise) err('Il y a déjà une remise sur cette commande');
+    const br = this.baseRemise(c, 'code');   // lot 6 (G3) : sans cumul, le code ne porte pas sur les plats déjà en promotion
+    if(p.mini && br.base < p.mini) err('Ce code demande au moins ' + money(p.mini) + ' de commande' + (br.cumul ? '' : ' (hors plats déjà en promotion)'));
     this.s.set('promos', code, Object.assign({}, p, { utilise:(p.utilise || 0) + 1 }));
     return this.remise(moi, { id:c.id, type:p.type, val:p.val, motif:'Code ' + code + (p.nom ? ' (' + p.nom + ')' : ''), systeme:true, code });
   },

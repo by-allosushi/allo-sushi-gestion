@@ -82,7 +82,7 @@ async function api(nom, corps, opts){
       if(!accord) throw new Error('Annulé');
       return api(nom, Object.assign({}, corps, { accord }), Object.assign({}, opts, { sansAccord:true }));
     }
-    throw new Error(m.startsWith('ACCORD:') ? T('Accord refusé') : T(m));
+    const e = new Error(m.startsWith('ACCORD:') ? T('Accord refusé') : T(m)); e.code = m; throw e;   // lot 6 : le code (ACCORD:…) reste lisible pour les accords en chaîne
   }
   return j;
 }
@@ -219,6 +219,13 @@ function demanderTexte(titre, opts){
   });
 }
 
+/* ---------- lot 6 : choisir un employé dans la liste (rattaché par son identifiant, jamais par le nom tapé) ---------- */
+function choisirEmploye(titre, sous){
+  return new Promise((ok)=>{
+    ouvrir(entete(titre, sous) + '<div class="mb"><div class="choix">' + (S.staff || []).filter(st=>st.actif !== false).map(st=>'<div class="ch" data-a="employeChoisi" data-v="' + attr(st.id) + '">' + esc(st.nom) + ' <span>' + roleNom(st.role) + '</span></div>').join('') + '</div></div>',
+      '', { fin:(v)=>ok(v || null) });
+  });
+}
 /* ---------- accord d'un responsable (PIN) ---------- */
 function demanderAccord(d, quoi){
   return new Promise((ok)=>{
@@ -250,6 +257,7 @@ A.voirDelais = async ()=>{
 };
 Object.assign(A, {
   fermer(){ fermer(); },
+  employeChoisi(v){ fermer(v); },   // lot 6
   confirmerOui(){ fermer(true); },
   texteRapide(v){ const i = $('#dt-val'); if(i){ i.value = v; } A.texteOk(); },
   texteOk(){ const v = ($('#dt-val') || {}).value || ''; if(!v.trim()) return toast(T('Écrivez quelque chose'), true); fermer(v.trim()); },

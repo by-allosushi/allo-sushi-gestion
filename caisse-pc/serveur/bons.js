@@ -157,8 +157,10 @@ function rapportZ(cfg, imp, R){
   b.lr('  Annulations (' + R.annulations.length + ')', da(R.totAnnul));
   b.lr('  Plats offerts (' + R.offerts.length + ')', da(R.totOfferts));
   for(const [k, v] of Object.entries(R.natures)) b.lr('  ' + (NATURES[k] || k) + ' (' + v.nb + ')', da(v.valeur));
+  if((R.fraisModifies || []).length) b.lr('  Frais livraison offerts/changes (' + R.fraisModifies.length + ')', da(R.totFraisModifies));   // lot 6
   if(R.annuleesCmd) b.lr('  Commandes annulées', String(R.annuleesCmd));
   for(const r of R.remises) b.bloc('   - N°' + r.num + (r.valeur != null ? ' ' + money(r.valeur) : '') + ' ' + r.par + (r.accord ? ' (ok ' + r.accord + ')' : '') + ' : ' + r.motif);
+  for(const f of R.fraisModifies || []) b.bloc('   - Livraison N°' + f.num + (f.tarif != null ? ' ' + money(f.tarif) + ' -> ' + money(f.frais) : '') + ' ' + f.par + (f.accord ? ' (ok ' + f.accord + ')' : '') + ' : ' + f.motif);
   for(const a of R.annulations) b.bloc('   - N°' + a.num + ' ' + a.qte + 'x ' + a.nom + ' ' + a.par + ' : ' + a.motif + (a.perte ? ' [perte]' : ''));
   if(Object.keys(R.tempsPrep || {}).length){
     b.trait().ln('TEMPS DE PREPARATION');

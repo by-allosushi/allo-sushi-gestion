@@ -378,7 +378,12 @@ G.promos = ()=>{
   const ui = S.ui;
   if(!ui.promos){ api('promos/liste', {}).then(l=>{ ui.promos = l; rendre(); }).catch(()=>{}); api('bons/liste', {}).then(l=>{ ui.bons = l; rendre(); }).catch(()=>{}); ui.promos = []; }
   const J = ['D', 'L', 'Ma', 'Me', 'J', 'V', 'S'];
-  return '<div class="bloc"><p class="titre">🍹 ' + T('Happy hour et menus à heure fixe') + '</p>' + (S.cfg.happyHours || []).map((h, i)=>'<div class="bloc" style="margin-top:8px"><div class="form3">' + champ('gh-n-' + i, T('Nom'), h.nom) + champ('gh-d-' + i, T('De'), h.debut, { type:'time' }) + champ('gh-f-' + i, T('À'), h.fin, { type:'time' }) + '</div>' +
+  // lot 6 (G3) : cumul avec une promotion (happy hour, plat du jour) — réglage du gérant seul ; par défaut, pas de cumul
+  const cu = S.cfg.cumulPromos || {};
+  const cumul = S.moi.role === 'admin' ? '<div class="bloc"><p class="titre">🔗 ' + T('Cumul des promotions') + '</p><p class="mut">' + T('Par défaut, un plat déjà en promotion (happy hour, plat du jour) ne reçoit pas en plus une remise de la commande : elle porte seulement sur les autres plats. Cochez pour autoriser le cumul.') + '</p>' +
+    chk('gcu-code', T('Code promo cumulable avec une promotion'), !!cu.code) + chk('gcu-manuelle', T('Remise manuelle cumulable avec une promotion'), !!cu.manuelle) + chk('gcu-points', T('Points de fidélité cumulables avec une promotion'), !!cu.points) +
+    '<div class="flex" style="margin-top:8px;justify-content:flex-end"><button class="btn r" data-a="gcuOk">' + T('Enregistrer') + '</button></div></div>' : '';
+  return cumul + '<div class="bloc"><p class="titre">🍹 ' + T('Happy hour et menus à heure fixe') + '</p>' + (S.cfg.happyHours || []).map((h, i)=>'<div class="bloc" style="margin-top:8px"><div class="form3">' + champ('gh-n-' + i, T('Nom'), h.nom) + champ('gh-d-' + i, T('De'), h.debut, { type:'time' }) + champ('gh-f-' + i, T('À'), h.fin, { type:'time' }) + '</div>' +
     '<div class="form3">' + champ('gh-p-' + i, T('Réduction (%)'), h.pct, { type:'number' }) + '<div><label class="l">' + T('Jours (vide = tous)') + '</label><div class="cats">' + J.map((j, d)=>'<label class="cat"><input type="checkbox" id="gh-j-' + i + '-' + d + '" ' + ((h.jours || []).includes(d) ? 'checked' : '') + ' style="width:14px;height:14px"> ' + T(j) + '</label>').join('') + '</div></div><div>' + chk('gh-a-' + i, T('Actif'), h.actif !== false) + '</div></div>' +
     '<label class="l">' + T('Catégories concernées (vide = toute la carte)') + '</label><div class="cats">' + S.carte.cats.map(c=>'<label class="cat"><input type="checkbox" id="gh-c-' + i + '-' + c.id + '" ' + ((h.cats || []).includes(c.id) ? 'checked' : '') + ' style="width:14px;height:14px"> ' + esc(c.nom) + '</label>').join('') + '</div>' +
     '<button class="btn c sm" style="margin-top:6px" data-a="ghSuppr" data-v="' + i + '">🗑</button></div>').join('') +
@@ -393,6 +398,7 @@ Object.assign(A, {
   async ghAjout(){ await sauverCfg({ happyHours:lireHH().concat([{ nom:'Happy hour', debut:'17:00', fin:'19:00', pct:20, actif:false }]) }); },
   async ghSuppr(i){ const l = lireHH(); l.splice(Number(i), 1); await sauverCfg({ happyHours:l }); },
   async ghOk(){ await sauverCfg({ happyHours:lireHH() }); },
+  async gcuOk(){ await sauverCfg({ cumulPromos:{ code:!!v('gcu-code'), manuelle:!!v('gcu-manuelle'), points:!!v('gcu-points') } }); },   // lot 6
   gpromo(code){
     const p = (S.ui.promos || []).find(x=>x.code === code) || { code:'', type:'pct', val:10, actif:true };
     ouvrir(entete('🏷 ' + T('Code promo')) + '<div class="mb"><div class="form3">' + champ('gpr-code', T('Code'), p.code) + champ('gpr-type', T('Type'), p.type, { select:[['pct', '%'], ['montant', T('DA')]] }) + champ('gpr-val', T('Valeur'), p.val, { type:'number' }) + '</div>' +

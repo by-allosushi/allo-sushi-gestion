@@ -4,7 +4,7 @@
    - Tout passe par le serveur : un bloc non donné n'est jamais envoyé à l'appareil (rapport, tableau, commandes, réglages, fiches clients).
    - Règle fixe, non réglable : celui qui compte un tiroir ne voit jamais le montant attendu de ce comptage (ni l'écart qui le révèle). */
 const { err, nowISO } = require('./outils');
-const { LECTURE, LECTURE_ROLES, DROITS_INTERDITS, GEST_INTERDITS, DROITS } = require('./constantes');
+const { LECTURE, LECTURE_ROLES, DROITS_INTERDITS, GEST_INTERDITS, DROITS, ROLES } = require('./constantes');
 
 const copie = (o)=>JSON.parse(JSON.stringify(o));
 const sansValeur = (l)=>(l || []).map(x=>{ const y = Object.assign({}, x); delete y.valeur; return y; });
@@ -41,7 +41,8 @@ module.exports = {
   lecturePropre(l){ const o = {}; for(const [b, v] of Object.entries(l || {})) if(LECTURE[b]) o[b] = !!v; return o; },
   /* droits interdits pour un rôle (le responsable ne reçoit jamais carte et prix, personnel, ni paie) */
   verifierInterdits(role, droits, gest){
-    for(const k of DROITS_INTERDITS[role] || []) if(droits && droits[k]) err('Un responsable ne peut jamais recevoir le droit « ' + DROITS[k] + ' »', 403);
+    const qui = role === 'responsable' ? 'Un responsable' : 'Le rôle « ' + ((ROLES[role] || {}).nom || role) + ' »';
+    for(const k of DROITS_INTERDITS[role] || []) if(droits && droits[k]) err(qui + ' ne peut jamais recevoir le droit « ' + DROITS[k] + ' »', 403);
     for(const k of GEST_INTERDITS[role] || []) if(gest && gest[k]) err('Un responsable ne peut jamais recevoir le droit « Pointage et paie »', 403);
   },
 
@@ -117,6 +118,7 @@ module.exports = {
     if(!ok('remises')){
       delete R.totRemises; delete R.totAnnul; delete R.totOfferts; delete R.totNatures;
       R.remises = sansValeur(R.remises); R.annulations = sansValeur(R.annulations); R.offerts = sansValeur(R.offerts);
+      delete R.totFraisModifies; R.fraisModifies = (R.fraisModifies || []).map(f=>({ num:f.num, motif:f.motif, par:f.par, accord:f.accord }));   // lot 6 : sans montant
       for(const n of Object.values(R.natures || {})){ delete n.valeur; n.details = sansValeur(n.details); }
     }
     if(!ok('pertesNb') && !ok('pertesDA')) delete R.pertes;
@@ -177,6 +179,7 @@ module.exports = {
       else if(k === 'dossierSauvegarde' || k === 'usbAuto') besoins.add('sauvegardes');
       else if(k === 'lectureRoles'){ this.exigerGerant(moi, 'qui voit quoi'); }
       else if(k === 'delais'){ this.exigerGerant(moi, 'priorité par canal et alerte de retard'); }   // lot 4
+      else if(k === 'cumulPromos'){ this.exigerGerant(moi, 'cumul des promotions'); }   // lot 6 : règle G3, réglage du gérant seul
       else if(k === 'seuilEcart'){ this.exigerGerant(moi, 'seuil d\'écart de caisse'); }   // lot 3
       else if(k === 'objectifs'){ besoins.add('reglages'); this.exigerLecture(moi, 'chiffre'); }
       else besoins.add('reglages');
