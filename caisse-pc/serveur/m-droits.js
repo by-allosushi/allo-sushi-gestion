@@ -71,7 +71,9 @@ module.exports = {
   rapportPour(moi, jour){
     const R = copie(this.rapport(jour));
     const L = this.lectureDe(moi), ok = (b)=>!!L[b];
-    const compteur = R.cloture && R.cloture.compte && R.cloture.compte.parId === moi.id;
+    // lot 3 : celui qui a compté un tiroir ce jour-là ne reçoit aucun attendu ni écart (ni ce qui permettrait de les recalculer)
+    const compteur = ((R.cloture && R.cloture.compte && (R.cloture.compte.parId === moi.id || (R.cloture.compte.comptesPar || []).includes(moi.id)))
+      || Object.values(R.caisses || {}).some(t=>t.compte && t.compte.parId === moi.id)) && !(moi.role === 'admin' && R.cloture);   // le gérant revoit tout une fois la journée close
     if(!ok('chiffre')){
       delete R.ca; delete R.parHeure; delete R.livraison; delete R.credit; delete R.reglementsCredit; delete R.ventesBons; delete R.objectif;
       for(const t of Object.values(R.parType || {})) delete t.ca;
@@ -86,7 +88,7 @@ module.exports = {
     }
     for(const k of ['parType', 'parServeur', 'parSource', 'parLivreur']) if(R[k] && Object.values(R[k]).every(t=>!Object.keys(t).length)) delete R[k];
     if(!ok('ticketMoyen')) delete R.ticketMoyen;
-    if(!ok('paiements')){ delete R.parMode; delete R.parModeReglements; delete R.parModeBons; }
+    if(!ok('paiements')){ delete R.parMode; delete R.parModeReglements; delete R.parModeBons; delete R.encaissementsEnCours; }
     if(!ok('especes') || compteur) delete R.especesAttendues;
     if(R.cloture && R.cloture.compte){
       const c = R.cloture.compte;
@@ -94,7 +96,23 @@ module.exports = {
       if(!ok('especes') && !compteur){ delete c.total; delete c.billets; }
     }
     if(!ok('fondSorties')){ delete R.fond; delete R.sorties; delete R.totSorties; if(R.ouverture){ delete R.ouverture.fond; delete R.ouverture.billets; delete R.ouverture.avant; } }
-    if(!ok('pourboires')){ delete R.pourboires; delete R.pourboiresParServeur; }
+    if(!ok('pourboires')){ delete R.pourboires; delete R.pourboiresParServeur; delete R.pourboiresParMode; delete R.pourboiresEspeces; }
+    // lot 3 : détail tiroir par tiroir, chaque montant selon son bloc ; le compteur ne garde que ce qu'il a compté lui-même
+    const vueCompte = (c)=>{
+      if(!c) return c;
+      if(!ok('especes') || compteur){ delete c.attendu; delete c.ecart; }
+      if(!ok('especes') && c.parId !== moi.id){ delete c.total; delete c.billets; delete c.garde; }
+      return c;
+    };
+    for(const t of Object.values(R.caisses || {})){
+      if(!ok('especes') || compteur) delete t.attendu;
+      if(!ok('fondSorties') || compteur){ delete t.fond; delete t.sorties; }
+      if(!ok('paiements') || compteur){ delete t.especes; delete t.reglements; delete t.bons; }
+      if(!ok('pourboires') || compteur) delete t.pourboires;
+      vueCompte(t.compte);
+    }
+    if(R.cloture) for(const c of Object.values(R.cloture.comptes || {})) vueCompte(c);
+    if(compteur){ for(const k of ['parMode', 'parModeReglements', 'parModeBons', 'pourboiresParMode']) if(R[k]) delete R[k].especes; delete R.pourboiresEspeces; delete R.fond; delete R.totSorties; delete R.sorties; if(R.ouverture){ delete R.ouverture.fond; delete R.ouverture.billets; delete R.ouverture.avant; } }
     if(!ok('remises')){
       delete R.totRemises; delete R.totAnnul; delete R.totOfferts; delete R.totNatures;
       R.remises = sansValeur(R.remises); R.annulations = sansValeur(R.annulations); R.offerts = sansValeur(R.offerts);
@@ -154,6 +172,7 @@ module.exports = {
       if(k === 'happyHours' || k === 'platDuJour') besoins.add('carte');
       else if(k === 'dossierSauvegarde' || k === 'usbAuto') besoins.add('sauvegardes');
       else if(k === 'lectureRoles'){ this.exigerGerant(moi, 'qui voit quoi'); }
+      else if(k === 'seuilEcart'){ this.exigerGerant(moi, 'seuil d\'écart de caisse'); }   // lot 3
       else if(k === 'objectifs'){ besoins.add('reglages'); this.exigerLecture(moi, 'chiffre'); }
       else besoins.add('reglages');
     }

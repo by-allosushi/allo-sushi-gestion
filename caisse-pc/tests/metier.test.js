@@ -123,8 +123,13 @@ test('clôture : refusée s\'il reste une commande ouverte, puis les commandes v
   const j = M.jourCourant();
   let c = M.creerCmd(caissier, { type:'salle', table:'2' });
   M.ajouterLignes(caissier, c.id, [{ art:'a-eau-50-cl' }]); M.envoyer(caissier, c.id);
+  assert.throws(()=>M.cloturer(caissier, j), /Comptage obligatoire/);   // lot 3 : le tiroir est compté avant
+  M.payer(caissier, { id:c.id, mode:'especes', montant:20 });
+  const reste = M.resteAPayer(M.cmd(c.id));
+  M.compterTiroir(caissier, { billets:{ 20:1 } });
   assert.throws(()=>M.cloturer(caissier, j), /ouverte/);
-  M.payer(caissier, { id:c.id, mode:'especes' });
+  assert.throws(()=>M.payer(caissier, { id:c.id, mode:'especes' }), /déjà compté/);   // tiroir compté : plus d'espèces dedans
+  M.payer(caissier, { id:c.id, mode:'tpe', montant:reste });
   const R = M.cloturer(caissier, j);
   assert.ok(R.cloture);
   const c2 = M.creerCmd(caissier, { type:'emporter' });

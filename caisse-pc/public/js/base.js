@@ -16,6 +16,9 @@ const mmss = (iso)=>{ const s = Math.max(0, Math.floor((Date.now() - Date.parse(
 const jourFr = (j)=>{ const p = String(j || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : (j || ''); };
 const aujourdhui = ()=>{ const d = new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
 const ls = { get:(k, d)=>{ try{ const v = localStorage.getItem('caisse-' + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } }, set:(k, v)=>{ try{ localStorage.setItem('caisse-' + k, JSON.stringify(v)); }catch(e){} } };
+/* lot 3 : identifiant de cet appareil, créé une fois ; le gérant le déclare Caisse 1, Caisse 2 ou aucune (Accueil › Cet appareil) */
+const appareilId = ()=>{ let id = ls.get('appareilId', ''); if(!id){ id = 'ap-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); ls.set('appareilId', id); } return id; };
+const nomCaisse = (k)=>k ? T((S.ref.CAISSES || {})[k] || k) : '';
 const estTel = ()=>innerWidth <= 600;
 const attr = (s)=>esc(s).replace(/`/g, '&#96;');
 
@@ -124,6 +127,7 @@ function ouvrirFlux(){
   on('arrivee', (d)=>{ if(window.recevoirArrivee) recevoirArrivee(d); });
   on('envoi', (d)=>{ if(window.recevoirEnvoi) recevoirEnvoi(d); });
   on('alerte', (d)=>{ if(droit('livraison') || droit('encaisser')){ son('appel'); toast(d.texte, true); } });
+  on('alerteGerant', (d)=>{ S.alertes = [d].concat((S.alertes || []).filter(a=>a.id !== d.id)); son('appel'); toast('⚠ ' + d.texte, true); rendreBientot(); });   // lot 3
   on('avis', (d)=>{ if(voit('avis')) toast('⭐ ' + T('Avis') + ' ' + (d.table ? T('Table') + ' ' + d.table : '#' + d.num) + ' : ' + '★'.repeat(d.note)); });
 }
 function majCmd(c, duDirect){
@@ -402,7 +406,7 @@ async function demarrer(){
 async function recharger(silencieux){
   const d = await api('init');
   S.moi = d.moi; S.cfg = d.cfg; S.carte = d.carte; S.staff = d.staff; S.etat = d.etat; S.ref = d.ref; S.service = d.service;
-  S.resas = d.resas; S.attente = d.attente; S.livreurs = d.livreurs; S.top = d.top; S.tableau = d.tableau;
+  S.resas = d.resas; S.attente = d.attente; S.livreurs = d.livreurs; S.top = d.top; S.tableau = d.tableau; S.alertes = d.alertes || [];
   S.cmds = {}; for(const c of d.cmds) S.cmds[c.id] = c;
   appliquerLangue(S.moi.langue);
   if(!silencieux) S.ui = {};
@@ -443,7 +447,7 @@ function rendreConnexion(){
 }
 Object.assign(A, {
   async premierAdmin(){
-    try{ const r = await api('premier-admin', { nom:$('#pa-nom').value, pin:$('#pa-pin').value, appareil:navigator.userAgent.slice(0, 60) }); S.jeton = r.jeton; ls.set('jeton', r.jeton); await recharger(); ouvrirFlux(); apresConnexion(); }
+    try{ const r = await api('premier-admin', { nom:$('#pa-nom').value, pin:$('#pa-pin').value, appareil:navigator.userAgent.slice(0, 60), appareilId:appareilId() }); S.jeton = r.jeton; ls.set('jeton', r.jeton); await recharger(); ouvrirFlux(); apresConnexion(); }
     catch(e){ toast(e.message, true); }
   },
   choisirNom(id){ S.cnx = { staff:id, pin:'' }; rendreConnexion(); },
@@ -453,7 +457,7 @@ Object.assign(A, {
     else if(k === '✓'){
       if(C.pin.length < 4) return;
       try{
-        const r = await api('connexion', { staff:C.staff, pin:C.pin, appareil:navigator.userAgent.slice(0, 60) });
+        const r = await api('connexion', { staff:C.staff, pin:C.pin, appareil:navigator.userAgent.slice(0, 60), appareilId:appareilId() });
         S.jeton = r.jeton; ls.set('jeton', r.jeton); S.vue = ''; await recharger(); S.vue = window.vueDepart ? vueDepart() : ''; ls.set('vue', S.vue); rendre(); ouvrirFlux(); apresConnexion(); return;
       }catch(e){ toast(e.message, true); C.pin = ''; }
     }
@@ -486,7 +490,8 @@ async function apresConnexion(){
     await new Promise((ok)=>ouvrir(entete('📢 ' + T('Message du jour'), esc(mj.par) + ' · ' + hhmm(mj.le)) + '<div class="mb"><p style="font-size:19px;font-weight:700;white-space:pre-wrap">' + esc(mj.texte) + '</p></div><div class="mf"><button class="btn r g f1" data-a="fermer">' + T('Bien reçu') + '</button></div>', '', { fin:ok }));
     ls.set('mj-vu-' + S.moi.id, mj.le);
   }
-  if(droit('encaisser') && !S.service.ouverture && window.ouvrirService && S.moi.role !== 'cuisine') ouvrirService();
+  // lot 3 : le fond de caisse se compte tiroir par tiroir, seulement sur un appareil qui est une caisse
+  if(droit('encaisser') && S.moi.caisse && !(S.service.ouvertures || {})[S.moi.caisse] && !(S.service.comptes || {})[S.moi.caisse] && window.ouvrirService && S.moi.role !== 'cuisine') ouvrirService();
 }
 Object.assign(A, {
   changerCode(oblige){

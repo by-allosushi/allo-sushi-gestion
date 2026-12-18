@@ -76,5 +76,9 @@ const ROLES = {
 };
 const LANGUES = { fr:'Français', ar:'العربية', en:'English' };
 const BILLETS = [2000, 1000, 500, 200, 100, 50, 20, 10, 5];
+/* Lot 3 : les deux caisses, chacune avec son tiroir. Caisse 1 = salle (caisse principale), Caisse 2 = emporter, livraison, téléphone (SP4 §2).
+   Imprimante qui ouvre le tiroir : rôle « caisse-salle » pour la Caisse 1, « caisse-comptoir » pour la Caisse 2. */
+const CAISSES = { C1:'Caisse 1', C2:'Caisse 2' };
+const ROLE_IMPRIMANTE_CAISSE = { C1:'caisse-salle', C2:'caisse-comptoir' };
 
-module.exports = { POSTES_DEFAUT, MODES, TYPES, NATURES, SOURCES, ALLERGENES, DROITS, ROLES, LANGUES, BILLETS, DROITS_INTERDITS, GEST_INTERDITS, LECTURE, LECTURE_ROLES };
+module.exports = { POSTES_DEFAUT, MODES, TYPES, NATURES, SOURCES, ALLERGENES, DROITS, ROLES, LANGUES, BILLETS, DROITS_INTERDITS, GEST_INTERDITS, LECTURE, LECTURE_ROLES, CAISSES, ROLE_IMPRIMANTE_CAISSE };

@@ -177,6 +177,21 @@ function rapportZ(cfg, imp, R){
   if(R.tiroirs) b.lr('  Tiroir ouvert sans vente', R.tiroirs + ' fois');
   if(R.especesAttendues != null) b.gras(true).lr('  Espèces attendues', money(R.especesAttendues)).gras(false);
   if(R.compte){ if(R.compte.total != null) b.lr('  Espèces comptées', money(R.compte.total)); if(R.compte.ecart != null) b.gras(true).lr('  ECART', (R.compte.ecart > 0 ? '+' : '') + money(R.compte.ecart)).gras(false); if(R.compte.commentaire) b.bloc('  ' + R.compte.commentaire); }
+  // lot 3 : chaque tiroir à part (fond, espèces attendues, compté, écart et sa justification), selon ce que la personne a le droit de voir
+  const tir = Object.entries(R.caisses || {});
+  if(tir.length > 1) for(const [, t] of tir){
+    b.trait().gras(true).ln('TIROIR ' + String(t.nom || '').toUpperCase()).gras(false);
+    if(t.fond != null) b.lr('  Fond de caisse', money(t.fond));
+    if(t.especes != null) b.lr('  Ventes en espèces', money(t.especes));
+    if(t.pourboires) b.lr('  Pourboires en espèces', money(t.pourboires));
+    if(t.sorties) b.lr('  Sorties (' + t.nbSorties + ')', '-' + money(t.sorties));
+    if(t.tiroirs) b.lr('  Ouvert sans vente', t.tiroirs + ' fois');
+    if(t.attendu != null) b.gras(true).lr('  Espèces attendues', money(t.attendu)).gras(false);
+    const c = t.compte;
+    if(c){ if(c.total != null) b.lr('  Compté (' + c.par + ')', money(c.total)); if(c.ecart != null) b.gras(true).lr('  ECART', (c.ecart > 0 ? '+' : '') + money(c.ecart)).gras(false); if(c.justification) b.bloc('  Justification : ' + c.justification); }
+  }
+  if(R.pourboires && R.pourboiresEspeces != null && R.pourboiresEspeces !== R.pourboires) b.lr('  dont pourboires en espèces', money(R.pourboiresEspeces));
+  if((R.reportees || []).length){ b.trait().ln('REPORTEES SUR LE ' + jourFr(R.reportees[0].vers) + ' (' + R.reportees.length + ')'); for(const o of R.reportees) b.bloc('   - ' + (o.table ? 'Table ' + o.table + ' ' : '') + 'N°' + o.numAvant + ' -> N°' + o.num); }
   if(R.ouvertes.length){ b.trait().gras(true).ln('ATTENTION : ' + R.ouvertes.length + ' commande(s) encore ouverte(s)').gras(false); }
   b.trait().avance(4).couper();
   return b.buffer();

@@ -59,7 +59,7 @@ module.exports = {
   /* Départ du livreur : il prend la commande ; il encaissera le client (paiement noté à son retour ou tout de suite) */
   departLivraison(moi, x){
     this.exiger(moi, 'livraison');
-    const c = this.cmd(x.id);
+    const c = this.cmd(x.id); this.exigerModifiable(c);   // lot 3 : pas sur une journée clôturée
     if(c.type !== 'livraison') err('Ce n\'est pas une livraison');
     const lv = this.s.get('livreurs', x.livreur) || err('Choisissez le livreur');
     c.livreur = lv.nom; c.livreurId = lv.id; c.departLe = nowISO();
@@ -152,11 +152,13 @@ module.exports = {
     let code; do code = codeAleatoire(8); while(this.s.get('bons', code));
     const b = { code, montant, solde:montant, le:nowISO(), par:moi.nom, pour:txt(x.pour, 60), de:txt(x.de, 60), fin:txt(x.fin, 10), mouvements:[] };
     if(moi.formation) return b;
+    const caisse = mode === 'especes' ? this.exigerCaisse(moi) : this.caisseDe(moi);   // lot 3 : dans le tiroir de la caisse qui encaisse
+    if(mode === 'especes') this.exigerTiroirNonCompte(caisse);
     this.s.set('bons', code, b);
-    this.s.set('ventesBons', code, { code, jour:this.jourCourant(), montant, mode, par:moi.nom, le:b.le });
+    this.s.set('ventesBons', code, { code, jour:this.jourCourant(), montant, mode, par:moi.nom, le:b.le, caisse });
     this.action(moi, 'Bon cadeau vendu ' + money(montant) + ' (' + code + ')', { montant });
     this.imprimer('bonCadeau', { bon:b });
-    if(mode === 'especes' && this.cfg().tiroirAuto) this.imprimer('tiroir', {});
+    if(mode === 'especes' && this.cfg().tiroirAuto) this.imprimer('tiroir', { caisse });
     return b;
   },
   verifierBon(code){

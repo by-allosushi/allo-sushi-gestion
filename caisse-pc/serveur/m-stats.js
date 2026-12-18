@@ -31,6 +31,7 @@ module.exports = {
     if(L.chiffre) enCours.montantOuvert = ouvertes.reduce((s, c)=>s + this.total(c), 0);
     const out = { pct, R, enCours, enCuisine, presents:this.cuisiniersPresents(), prevision:this.previsionPour(moi) };
     if(L.attente) out.retards = retards.sort((a, b)=>b.minutes - a.minutes).slice(0, 20);
+    if(moi.role === 'admin') out.alertes = this.alertesPour(moi);   // lot 3 : écarts de caisse et autres alertes du gérant
     return out;
   },
   /* prévision filtrée : le chiffre attendu demande « Chiffre du jour », le nombre de commandes « Nombre de commandes » */

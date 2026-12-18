@@ -8,11 +8,11 @@ async function ouvrirService(){
   const ui = { billets:{}, checklist:(cfg.checklist || []).map(()=>false), temperatures:(cfg.frigos || []).map(()=>'') };
   const dessin = ()=>{
     const fond = (S.ref.BILLETS || []).reduce((s, b)=>s + b * num(ui.billets[b]), 0);
-    return entete('☀️ ' + T('Ouverture du service'), jourFr(S.service.jour) + ' · ' + esc(S.moi.nom)) + '<div class="mb"><div class="grille" style="grid-template-columns:' + (estTel() ? '1fr' : '1fr 1fr') + '">' +
+    return entete('☀️ ' + T('Ouverture du service') + (S.moi.caisse ? ' · ' + esc(nomCaisse(S.moi.caisse)) : ''), jourFr(S.service.jour) + ' · ' + esc(S.moi.nom)) + '<div class="mb"><div class="grille" style="grid-template-columns:' + (estTel() ? '1fr' : '1fr 1fr') + '">' +
       '<div><p class="titre">1. ' + T('Matériel') + '</p>' + (materiel ? materiel.map(x=>'<div class="lig" style="padding:5px 0;border-bottom:1px solid var(--bord)"><span>' + esc(T(x.quoi)) + '</span><span class="tag ' + (x.ok ? 'v' : x.info ? 'o' : 'r') + '">' + (x.valeur != null ? x.valeur : x.ok ? '✓ OK' : esc(T(x.err))) + '</span></div>').join('') : '<div class="mut">' + T('Vérification…') + '</div>') +
       '<p class="titre" style="margin-top:14px">2. ' + T('Check-list') + '</p>' + (cfg.checklist || []).map((t, i)=>'<label class="ligne-chk"><input type="checkbox" data-c="ouvChk" data-v="' + i + '" ' + (ui.checklist[i] ? 'checked' : '') + '><span>' + esc(T(t)) + '</span></label>').join('') +
       '<p class="titre" style="margin-top:14px">3. ' + T('Températures') + ' (°C)</p>' + (cfg.frigos || []).map((f, i)=>{ const v = ui.temperatures[i], hors = v !== '' && (Number(v) < f.min || Number(v) > f.max); return '<div class="lig" style="padding:4px 0"><span class="f1">' + esc(f.nom) + ' <span class="mut">(' + f.min + ' → ' + f.max + ')</span></span><input type="number" step="0.5" style="width:90px;' + (hors ? 'border-color:var(--rouge);color:var(--rouge)' : '') + '" value="' + v + '" data-c="ouvTemp" data-v="' + i + '"></div>'; }).join('') + '</div>' +
-      '<div><p class="titre">4. ' + T('Fond de caisse (comptez les billets)') + '</p><table>' + (S.ref.BILLETS || []).map(b=>'<tr><td>' + nb(b) + ' ' + T('DA') + '</td><td class="d"><input type="number" min="0" style="width:80px" value="' + (ui.billets[b] || '') + '" data-c="ouvBillet" data-v="' + b + '"></td><td class="d">' + money(b * num(ui.billets[b])) + '</td></tr>').join('') + '</table>' +
+      '<div><p class="titre">4. ' + T('Fond de caisse (comptez les billets)') + (S.moi.caisse && !S.moi.unTiroir ? ' — ' + T('tiroir de la') + ' ' + esc(nomCaisse(S.moi.caisse)) : '') + '</p><table>' + (S.ref.BILLETS || []).map(b=>'<tr><td>' + nb(b) + ' ' + T('DA') + '</td><td class="d"><input type="number" min="0" style="width:80px" value="' + (ui.billets[b] || '') + '" data-c="ouvBillet" data-v="' + b + '"></td><td class="d">' + money(b * num(ui.billets[b])) + '</td></tr>').join('') + '</table>' +
       '<div class="lig" style="margin-top:8px"><b>' + T('Fond de caisse') + '</b><b class="gros">' + money(fond) + '</b></div></div></div></div>' +
       '<div class="mf"><button class="btn c g" data-a="fermer">' + T('Plus tard') + '</button><button class="btn r g f1" data-a="ouvOk">☀️ ' + T('Ouvrir le service') + '</button></div>';
   };
@@ -60,6 +60,8 @@ VUES.tableau = {
       (t.pct != null ? '<div class="jauge"><div style="width:' + Math.min(100, t.pct || 0) + '%"></div></div>' : '') +
       '<div class="kpi">' + kpi.map(k=>'<div class="bloc"><span class="mut">' + k[0] + '</span><b>' + k[1] + '</b><small>' + k[2] + '</small></div>').join('') + '</div>' +
       '<div class="kpi">' + [[T('Tables occupées'), enc.tables], [T('Emporter / livraison en cours'), (enc.emporter || 0) + ' / ' + (enc.livraison || 0)], a(enc.montantOuvert) ? [T('Montant encore ouvert'), money(enc.montantOuvert)] : null, [T('À valider (clients)'), enc.aValider]].filter(Boolean).map(k=>'<div class="bloc"><span class="mut">' + k[0] + '</span><b>' + k[1] + '</b></div>').join('') + '</div>' +
+      // lot 3 : alertes du gérant (écarts de caisse…), jusqu'à ce qu'il les marque « vu »
+      ((t.alertes || []).length ? '<div class="bloc"><p class="titre">🚨 ' + T('Alertes') + '</p>' + t.alertes.map(x=>'<div class="alerte r lig"><span>' + hhmm(x.le) + ' · ' + esc(x.texte) + '</span><button class="btn c sm" data-a="alerteVue" data-v="' + attr(x.id) + '">' + T('Vu') + '</button></div>').join('') + '</div>' : '') +
       (t.retards && t.retards.length ? '<div class="bloc"><p class="titre">⚠ ' + T('Retards cuisine') + '</p>' + t.retards.map(r=>'<div class="alerte r">' + (r.table ? T('Table') + ' ' + esc(r.table) : '#' + r.num) + ' · ' + esc(r.plat) + ' · ' + esc(nomPoste(r.poste)) + ' · ' + r.minutes + ' min</div>').join('') + '</div>' : '') +
       '<div class="grille" style="grid-template-columns:' + (estTel() ? '1fr' : '1.3fr 1fr 1fr') + '">' +
       (R.parHeure ? '<div class="bloc"><p class="titre">' + T('Ventes par heure') + '</p>' + barres + '<div style="height:18px"></div></div>' : '') +
@@ -77,7 +79,7 @@ VUES.tableau = {
   chaqueMinute(){ S.ui.tabLe = 0; rendreBientot(); }
 };
 
-/* ===================== CLÔTURE (14, 7, 11, 31, 62) ===================== */
+/* ===================== CLÔTURE (14, 7, 11, 31, 62) — lot 3 : chaque tiroir compté à l'aveugle, écart justifié, tables reportées ===================== */
 VUES.cloture = {
   ic:'🔒', t:'Clôture', montre:()=>droit('rapport'),
   rendre(){
@@ -87,46 +89,88 @@ VUES.cloture = {
     const compte = (S.ref.BILLETS || []).reduce((s, b)=>s + b * num(ui.billets[b]), 0);
     const ferme = !!R.cloture;
     const a = (x)=>x != null;
-    // lot 2 : comptage à l'aveugle — avant la clôture, l'écran ne montre jamais l'attendu ni l'écart ; après, seulement si le serveur les envoie
-    const tab = (S.ref.BILLETS || []).map(b=>'<tr><td>' + nb(b) + ' ' + T('DA') + '</td><td class="d"><input type="number" min="0" style="width:80px" value="' + (ui.billets[b] || '') + '" data-c="cloBillet" data-v="' + b + '" ' + (ferme ? 'disabled' : '') + '></td><td class="d">' + money(b * num(ui.billets[b])) + '</td></tr>').join('');
+    const caisses = Object.entries(R.caisses || {});
+    const plusieurs = caisses.length > 1;
+    // tiroir à compter sur cet écran : celui de l'appareil, sinon le premier qui reste à compter
+    const aCompter = R.aCompter || [];
+    if(!ui.caisse || !aCompter.includes(ui.caisse)) ui.caisse = aCompter.includes(S.moi.caisse) ? S.moi.caisse : aCompter[0] || '';
+    const tc = ui.caisse && (R.caisses || {})[ui.caisse];
+    const enAttente = tc && tc.compte && tc.compte.enAttente;
+    // lot 2 et 3 : comptage à l'aveugle — l'écran ne montre jamais l'attendu ni l'écart avant la clôture ; après, seulement si le serveur les envoie
+    const tab = (S.ref.BILLETS || []).map(b=>'<tr><td>' + nb(b) + ' ' + T('DA') + '</td><td class="d"><input type="number" min="0" style="width:80px" value="' + (ui.billets[b] || '') + '" data-c="cloBillet" data-v="' + b + '"></td><td class="d">' + money(b * num(ui.billets[b])) + '</td></tr>').join('');
+    const blocComptage = ferme || !ui.caisse ? '' : '<div class="bloc"><p class="titre">🙈 ' + T('Comptage du tiroir') + (plusieurs || !S.moi.unTiroir ? ' — ' + esc(nomCaisse(ui.caisse)) : '') + '</p>' +
+      (aCompter.length > 1 ? '<div class="cats" style="margin-bottom:8px">' + aCompter.map(k=>'<span class="cat ' + (k === ui.caisse ? 'on' : '') + '" data-a="cloCaisse" data-v="' + k + '">' + esc(nomCaisse(k)) + '</span>').join('') + '</div>' : '') +
+      (enAttente ? '<div class="alerte o">⚠ ' + T('Comptage enregistré ({m}). Il y a un écart : la justification est obligatoire avant la clôture. Le montant de l\'écart est vu par le gérant.', { m:a(tc.compte.total) ? money(tc.compte.total) : '—' }) + '</div><button class="btn r g" style="width:100%" data-a="cloJustifier">✍ ' + T('Justifier l\'écart') + '</button>'
+      : '<table>' + tab + '</table><div class="lig" style="margin-top:8px"><span>' + T('Compté') + '</span><b>' + money(compte) + '</b></div>' +
+        '<div class="alerte b">🙈 ' + T('Comptage à l\'aveugle : comptez les billets sans connaître le montant attendu. Un comptage validé ne se refait pas. L\'écart est vu par le gérant.') + '</div>' +
+        '<div class="flex" style="justify-content:flex-end"><label class="ligne-chk" style="margin-right:auto"><input type="checkbox" id="clo-vide"> ' + T('Tiroir vide') + '</label><button class="btn r g" data-a="cloCompter">✓ ' + T('Valider le comptage') + '</button></div>') + '</div>';
+    const etatTiroir = (k, t)=>{
+      const c = t.compte;
+      const etat = !c ? '<span class="tag o">' + T('à compter') + '</span>' : c.enAttente ? '<span class="tag r">' + T('écart à justifier') + '</span>' : '<span class="tag v">✓ ' + T('compté par') + ' ' + esc(c.par) + '</span>';
+      const l = (lib, v, neg)=>a(v) && (v || lib === T('Attendu')) ? '<div class="lig mut"><span>' + lib + '</span><span>' + (neg ? '−' : '') + money(v) + '</span></div>' : '';
+      return '<div class="bloc"><div class="lig"><b>🗄 ' + esc(nomCaisse(k)) + '</b>' + etat + '</div>' +
+        (ferme ? l(T('Fond de caisse du matin'), t.fond) + l(T('Ventes en espèces'), t.especes) + l(T('Crédits remboursés'), t.reglements) + l(T('Bons cadeaux vendus'), t.bons) + l(T('Pourboires en espèces'), t.pourboires) + l(T('Sorties de caisse'), t.sorties, true) + l(T('Attendu'), t.attendu) : '') +
+        (t.tiroirs ? '<div class="lig mut"><span>' + T('Tiroir ouvert sans vente') + '</span><b>' + t.tiroirs + ' ' + T('fois') + '</b></div>' : '') +
+        (c && a(c.total) ? '<div class="lig"><span>' + T('Compté') + '</span><b>' + money(c.total) + '</b></div>' : '') +
+        (c && a(c.ecart) ? '<div class="lig alerte ' + (Math.abs(c.ecart) < 1 ? 'v' : 'r') + '"><span>' + T('Écart') + '</span><b>' + money(c.ecart) + '</b></div>' : '') +
+        (c && c.justification ? '<div class="mut">✍ ' + esc(c.justification) + '</div>' : '') + '</div>';
+    };
     const modes = Object.entries(R.parMode || {}).map(([k, v])=>'<tr><td>' + esc(T(S.ref.MODES[k] || k)) + '</td><td class="d">' + money(v) + '</td></tr>').join('');
     const livreurs = Object.entries(R.parLivreur || {}).map(([k, v])=>'<tr><td>' + esc(k) + '</td><td class="mut">' + (a(v.nb) ? v.nb + ' ' + T('courses') : '') + '</td><td class="d">' + (a(v.montant) ? money(v.montant) : '') + '</td></tr>').join('');
+    const peutClore = !ferme && !aCompter.length;
     return '<div class="col scroll" style="flex:1;min-width:0" data-scroll="clo"><div class="lig wrap"><h2 style="margin:0">🔒 ' + T('Clôture de la journée') + ' · ' + jourFr(R.jour) + '</h2><div class="flex"><button class="btn c" data-a="cloHisto">📅 ' + T('Autres jours') + '</button><button class="btn c" data-a="cloImprimer">🖨 ' + T('Imprimer le Z') + '</button></div></div>' +
-      (R.ouvertes.length ? '<div class="alerte o">⚠ ' + T('Encore {n} commande(s) ouverte(s)', { n:R.ouvertes.length }) + ' : ' + R.ouvertes.map(o=>(o.table ? 'T' + esc(o.table) : '#' + o.num)).join(', ') + '</div>' : '') +
-      (ferme ? '<div class="alerte v">✓ ' + T('Clôturée le') + ' ' + hhmm(R.cloture.le) + ' ' + T('par') + ' ' + esc(R.cloture.par) + '</div>' : '') +
+      (R.ouvertes.length ? '<div class="alerte o">⚠ ' + T('Encore {n} commande(s) ouverte(s)', { n:R.ouvertes.length }) + ' : ' + R.ouvertes.map(o=>(o.table ? 'T' + esc(o.table) : '#' + o.num)).join(', ') + ' — ' + T('à la clôture, elles passent sur la journée suivante (« reportée »)') + '</div>' : '') +
+      ((R.reporteesIci || []).length ? '<div class="alerte b">↪ ' + T('{n} commande(s) reportée(s) de la journée précédente', { n:R.reporteesIci.length }) + ' : ' + R.reporteesIci.map(o=>(o.table ? 'T' + esc(o.table) : '#' + o.num)).join(', ') + '</div>' : '') +
+      ((R.reportees || []).length ? '<div class="alerte b">↪ ' + T('{n} commande(s) reportée(s) sur le {j}', { n:R.reportees.length, j:jourFr(R.reportees[0].vers) }) + '</div>' : '') +
+      (ferme ? '<div class="alerte v">✓ ' + T('Clôturée le') + ' ' + hhmm(R.cloture.le) + ' ' + T('par') + ' ' + esc(R.cloture.par) + ' · ' + T('journée verrouillée') + '</div>' : '') +
       '<div class="grille" style="grid-template-columns:' + (estTel() ? '1fr' : '1fr 1fr 1fr') + '">' +
-      '<div class="bloc"><p class="titre">' + T('Comptage des espèces') + '</p><table>' + tab + '</table>' +
-        '<div class="lig mut" style="margin-top:8px"><span>' + T('Tiroir ouvert sans vente') + '</span><b>' + R.tiroirs + ' ' + T('fois') + '</b></div>' +
-        ((ferme ? R.compte && a(R.compte.total) : true) ? '<div class="lig"><span>' + T('Compté') + '</span><b>' + money(ferme ? R.compte.total : compte) + '</b></div>' : '') +
-        (!ferme ? '<div class="alerte b">🙈 ' + T('Comptage à l\'aveugle : comptez les billets sans connaître le montant attendu. L\'écart est vu par le gérant.') + '</div>' : '') +
-        (ferme && a(R.fond) ? '<div class="lig mut"><span>' + T('Fond de caisse du matin') + '</span><span>' + money(R.fond) + '</span></div>' : '') +
-        (ferme && R.totSorties ? '<div class="lig mut"><span>' + T('Sorties de caisse') + '</span><span>−' + money(R.totSorties) + '</span></div>' : '') +
-        (ferme && R.pourboires ? '<div class="lig mut"><span>' + T('Pourboires (à part)') + '</span><span>' + money(R.pourboires) + '</span></div>' : '') +
-        (ferme && a(R.especesAttendues) ? '<div class="lig mut"><span>' + T('Attendu') + '</span><span>' + money(R.especesAttendues) + '</span></div>' : '') +
-        (ferme && R.compte && a(R.compte.ecart) ? '<div class="lig alerte ' + (Math.abs(R.compte.ecart) < 1 ? 'v' : 'r') + '"><span>' + T('Écart') + '</span><b>' + money(R.compte.ecart) + '</b></div>' : '') + '</div>' +
+      '<div class="col" style="gap:10px">' + blocComptage + caisses.map(([k, t])=>etatTiroir(k, t)).join('') + '</div>' +
       '<div class="bloc"><p class="titre">' + T('Résumé') + '</p><table>' + modes + (a(R.ca) ? '<tr style="font-weight:900"><td>' + T('Total') + '</td><td class="d">' + money(R.ca) + '</td></tr>' : '') + '</table>' +
         (a(R.nbCmd) || a(R.ticketMoyen) ? '<div class="lig mut" style="margin-top:6px"><span>' + T('Commandes') + '</span><span>' + [a(R.nbCmd) ? R.nbCmd : '', a(R.ticketMoyen) ? T('ticket moyen') + ' ' + money(R.ticketMoyen) : ''].filter(Boolean).join(' · ') + '</span></div>' : '') +
+        (R.encaissementsEnCours ? '<div class="lig mut"><span>' + T('Encaissé sur des commandes encore ouvertes') + '</span><span>' + money(R.encaissementsEnCours) + '</span></div>' : '') +
         (R.reglementsCredit ? '<div class="lig mut"><span>' + T('Crédits remboursés') + '</span><span>' + money(R.reglementsCredit) + '</span></div>' : '') +
         (R.ventesBons ? '<div class="lig mut"><span>' + T('Bons cadeaux vendus') + '</span><span>' + money(R.ventesBons) + '</span></div>' : '') +
+        (R.pourboires ? '<div class="lig mut"><span>' + T('Pourboires (à part)') + '</span><span>' + money(R.pourboires) + (a(R.pourboiresEspeces) && R.pourboiresEspeces !== R.pourboires ? ' · ' + T('dont espèces') + ' ' + money(R.pourboiresEspeces) : '') + '</span></div>' : '') +
         (a(R.totRemises) ? '<div class="lig mut"><span>' + T('Remises / annulations / offerts') + '</span><span>' + money(R.totRemises) + ' / ' + money(R.totAnnul) + ' / ' + money(R.totOfferts + R.totNatures) + '</span></div>' : '<div class="lig mut"><span>' + T('Remises / annulations / offerts') + '</span><span>' + R.remises.length + ' / ' + R.annulations.length + ' / ' + R.offerts.length + '</span></div>') +
+        (ferme && a(R.especesAttendues) && plusieurs ? '<div class="lig mut"><span>' + T('Espèces attendues (tous les tiroirs)') + '</span><span>' + money(R.especesAttendues) + '</span></div>' : '') +
         (livreurs ? '<p class="titre" style="margin-top:12px">' + T('Livreurs') + '</p><table>' + livreurs + '</table>' : '') + '</div>' +
       '<div class="bloc"><p class="titre">' + T('Emballages sortis') + '</p>' + ((R.emballages || []).length ? '<table>' + R.emballages.map(e=>'<tr><td>' + esc(e.nom) + '</td><td class="d"><b>' + e.q + '</b></td></tr>').join('') + '</table>' : '<div class="mut">—</div>') +
         ((R.pertes || []).length ? '<p class="titre" style="margin-top:12px">' + T('Plats refaits') + '</p>' + R.pertes.map(p=>'<div class="mut">#' + p.num + ' ' + esc(p.nom) + ' : ' + esc(p.motif) + '</div>').join('') : '') +
         (R.epuises.length ? '<p class="titre" style="margin-top:12px">' + T('Épuisés ce soir') + '</p><div class="mut">' + R.epuises.map(esc).join(', ') + '</div>' : '') +
         '<div class="alerte b" style="margin-top:12px">📲 ' + T('À la clôture, le rapport part sur votre téléphone (appli de gestion) dès qu\'il y a internet.') + '</div></div></div>' +
-      (!ferme ? '<div class="flex" style="justify-content:flex-end"><input id="clo-com" placeholder="' + attr(T('Commentaire (facultatif)')) + '" style="max-width:360px"><button class="btn r g" data-a="cloturer">🔒 ' + T('Clôturer et envoyer') + '</button></div>' : '') + '</div>';
+      (!ferme ? '<div class="flex" style="justify-content:flex-end">' + (aCompter.length ? '<span class="mut">' + T('Comptez d\'abord : {l}', { l:aCompter.map(nomCaisse).join(', ') }) + '</span>' : '') +
+        '<button class="btn r g" data-a="cloturer" ' + (peutClore ? '' : 'disabled') + '>🔒 ' + T('Clôturer et envoyer') + '</button></div>' : '') + '</div>';
   }
 };
 Object.assign(A, {
+  async alerteVue(id){ if(await act('alertes/vu', { id })){ S.alertes = (S.alertes || []).filter(a=>a.id !== id); S.ui.tabLe = 0; rendre(); } },
   cloBillet(v, el){ S.ui.billets = S.ui.billets || {}; S.ui.billets[el.dataset.v] = v; rendre(); },
+  cloCaisse(k){ S.ui.caisse = k; S.ui.billets = {}; rendre(); },
   async cloImprimer(){ await act('rapport/imprimer', { jour:S.ui.R.jour }, T('Rapport imprimé')); },
+  async cloCompter(){
+    const ui = S.ui, vide = !!($('#clo-vide') || {}).checked;
+    const compte = (S.ref.BILLETS || []).reduce((s, b)=>s + b * num((ui.billets || {})[b]), 0);
+    if(!compte && !vide) return toast(T('Comptez les billets (ou cochez « Tiroir vide »)'), true);
+    if(!await confirmer(T('Valider {m} pour le tiroir de la {c} ? Un comptage validé ne se refait pas.', { m:money(compte), c:nomCaisse(ui.caisse) }), T('Valider'))) return;
+    const r = await act('caisse/compter', { jour:ui.R.jour, caisse:ui.caisse, billets:ui.billets, vide });
+    if(!r) return;
+    ui.billets = {};
+    if(r.justifier) await A.cloJustifier();
+    else toast(T('Tiroir compté'));
+    ui.R = null; rendre();
+  },
+  async cloJustifier(){
+    const ui = S.ui;
+    const m = await demanderTexte(T('Il y a un écart sur ce tiroir : expliquez-le'), { sous:T('Justification obligatoire. Le gérant reçoit une alerte avec le montant.'), rapides:['Erreur de rendu', 'Sortie non notée', 'Paiement mal saisi'] });
+    if(!m) return;
+    const r = await act('caisse/compter', { jour:ui.R.jour, caisse:ui.caisse, justification:m }, T('Justification enregistrée'));
+    if(r){ ui.R = null; rendre(); }
+  },
   async cloturer(){
     const R = S.ui.R, forcer = R.ouvertes.length > 0;
-    const compte = (S.ref.BILLETS || []).reduce((s, b)=>s + b * num((S.ui.billets || {})[b]), 0);
-    if(!compte && !await confirmer(T('Vous n\'avez pas compté les espèces. Clôturer quand même ?'))) return;
-    if(forcer && !await confirmer(T('Il reste des commandes ouvertes. Elles passeront sur demain. Clôturer quand même ?'), T('Clôturer'), true)) return;
-    const r = await act('rapport/cloturer', { jour:R.jour, forcer, billets:compte ? S.ui.billets : null, commentaire:($('#clo-com') || {}).value || '' });
-    if(r && r.jour){ toast(T('Journée clôturée. Rapport imprimé et envoyé.') + (r.usb ? ' ' + T('Copie sur clé USB faite.') : '')); S.ui = {}; await recharger(true); S.vue = 'cloture'; S.ui.R = r; rendre(); }
+    if(forcer && !await confirmer(T('Il reste {n} commande(s) ouverte(s). Elles passeront sur la journée suivante, marquées « reportée ». Clôturer quand même ?', { n:R.ouvertes.length }), T('Clôturer'), true)) return;
+    const r = await act('rapport/cloturer', { jour:R.jour, forcer });
+    if(r && r.jour){ toast(T('Journée clôturée. Rapport imprimé et envoyé.') + (r.usb ? ' ' + T('Copie sur clé USB faite.') : '')); S.ui = { R:r, jour:r.jour }; S.vue = 'cloture'; await recharger(true); rendre(); }   // le Z de la journée close reste affiché
   },
   async cloHisto(){
     const h = await api('historique', {});
