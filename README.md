@@ -19,7 +19,6 @@ En ligne : https://by-allosushi.github.io/allo-sushi-gestion/ (GitHub Pages). Do
 | `js/restopro.js` | Rubrique CA Resto Pro |
 | `js/depenses.js` | Rubrique Dépenses et archivage automatique |
 | `js/cuisine-stock.js` | Saisie des cuisiniers, SOP Stock, magasinier, inventaire |
-| `js/caisse-maison.js` | Rubrique Caisse maison (rapports Z envoyés par la caisse du PC) |
 | `firestore.rules` | Règles de sécurité Firestore (copie de ce qui est publié dans la console Firebase) |
 
 Les fichiers `js/` sont chargés dans cet ordre par `index.html`. Ce sont des scripts classiques (pas d'outil de construction) :

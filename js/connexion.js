@@ -10,7 +10,6 @@ const MODULE_DEFS = [
   { key:'pointage', label:'Pointage',  ic:'⏱️', desc:'Heures, anomalies & paie' },
   { key:'sopstock', label:'SOP Stock cuisine', ic:'📦', desc:'Stock du poulet : découpe, Wok, Sushi, écarts' },
   { key:'restopro', label:'CA Resto Pro', ic:'📈', desc:'Chiffre d’affaires & remises' },
-  { key:'caissemaison', label:'Tableau à distance', ic:'📡', desc:'Chiffres du resto en direct + rapports Z' },
   { key:'fiches', label:'Fiches techniques', ic:'📋', desc:'Coût des plats et food cost' },
   { key:'haccp', label:'HACCP', ic:'🧼', desc:'Températures, DLC, entretien' },
   { key:'planning', label:'Planning', ic:'🗓️', desc:'Horaires de la semaine' },
@@ -33,7 +32,6 @@ function hasAccess(moduleKey){
   if(moduleKey === 'dossiers' || moduleKey === 'rentab') return !!session.isAdmin;   // données personnelles : gérant seul
   if(moduleKey === 'planning') return true;   // tout le monde voit le planning ; le droit « planning » permet de le modifier
   if(session.isAdmin) return true;
-  if(moduleKey === 'caissemaison') return !!(session.permissions && session.permissions.restopro);   // même droit que CA Resto Pro
   if(moduleKey === 'caisse' && session.permissions && session.permissions.caisseLim) return true;   // accès limité « saisie du soir »
   return !!(session.permissions && session.permissions[moduleKey]);
 }
@@ -179,7 +177,6 @@ function applySession(userDoc){
     permissions: userDoc.permissions || {},
     empCode: (userDoc.empCode === undefined || userDoc.empCode === null || userDoc.empCode === '') ? null : Number(userDoc.empCode)
   };
-  if(window.GESTION_INTEGRE && window.GESTION_APP === 'u-appareil') ge_sessionEmploye(userDoc);   // appareil relié une fois : l'employé entre par son PIN dans le logiciel
   currentUser = session.displayName;
   localStorage.setItem(USER_KEY, currentUser);
   vr_check(true);
@@ -187,25 +184,10 @@ function applySession(userDoc){
   document.getElementById('app-shell').style.display = 'block';
   renderUserChip();
   buildModuleTabs();
-  if(window.GESTION_INTEGRE){ showModule(window.GESTION_MODULE || 'home'); try{ if(parent !== window && parent.gestionPrete) parent.gestionPrete(window.GESTION_APP, session); }catch(e){} }   // logiciel installable
-  else showModule(PAIE_LINK && hasAccess('paie') ? 'paie' : 'home'); // lien « ?paie » : arrivée directe sur la fiche
+  showModule(PAIE_LINK && hasAccess('paie') ? 'paie' : 'home'); // lien « ?paie » : arrivée directe sur la fiche
   if(session.isAdmin){ uu_subscribeUsers(); }
   try{ ca_startSync(); }catch(e){ console.warn('Caisse :', e); }   // seulement si l'utilisateur a le droit de la Caisse
   try{ if(hasAccess('restopro')){ rp_watchMeta(); rp_requestSync(); } }catch(e){ console.warn('CA Resto Pro :', e); }
-}
-
-/* Logiciel installable, compte de l'APPAREIL (relié une seule fois) : la session prend le nom et les droits de l'employé
-   connecté par PIN dans le logiciel (fiche employé › Gestion), limités aux droits du compte de l'appareil.
-   username reste celui du compte de l'appareil (les règles Firebase vérifient ce compte), displayName = l'employé. */
-const GE_DROITS = ['sopstock', 'depenses', 'pointage', 'paie', 'restopro', 'achats', 'stocks', 'planning', 'haccp', 'fiches'];
-function ge_sessionEmploye(dev){
-  let e = null; try{ e = parent.gestionEmploye(new URLSearchParams(location.search).get('e')); }catch(x){}
-  const g = (e && e.gest) || {}, perm = {};
-  for(const k of GE_DROITS) perm[k] = !!g[k] && (!!dev.isAdmin || !!(dev.permissions || {})[k]);
-  const ec = g.empCode;
-  session = { username:dev.id, displayName:(e && e.nom) || '—', isAdmin:false, permissions:perm, appareil:true,
-    appareilPerms:GE_DROITS.reduce((o, k)=>(o[k] = !!dev.isAdmin || !!(dev.permissions || {})[k], o), {}),
-    empCode:(ec === undefined || ec === null || ec === '') ? null : Number(ec) };
 }
 
 async function handleAuthSubmit(){
@@ -384,55 +366,6 @@ async function au_createAccess(userId, tempPwd){
   await appUsersCol.doc(userId).set({ uid, authV:v, mustChange:true, accesActiveLe:now }, { merge:true });
   return uid;
 }
-/* Compte Firebase du programme « caisse maison » du PC du resto : même type que synchro-pc (rôle synchro, aucun accès aux
-   rubriques), autorisé seulement à écrire pos_commandes, pos_jours, pos_carte, pos_meta. Recréer = l'ancien ne marche plus. */
-async function au_caisseCompte(btn){
-  if(!(session && session.isAdmin)) return;
-  if(!confirm("Créer le compte de la caisse maison ?\nVous copierez ensuite l'adresse et le mot de passe dans la caisse du PC (Gestion › Internet / Firebase).\nSi un compte existe déjà, il sera remplacé.")) return;
-  const label = btn ? btn.textContent : '';
-  try{
-    if(btn){ btn.disabled = true; btn.textContent = '⏳ Création…'; }
-    const sec = au_secondaryAuth();
-    const idx = await authIndexCol.doc('caisse-pc').get();
-    const old = idx.exists ? (idx.data() || {}) : {};
-    let v = (Number(old.v) || 0) + 1, cred = null;
-    const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = new Uint32Array(20); crypto.getRandomValues(r);
-    let pwd = ''; r.forEach(x=>{ pwd += abc[x % abc.length]; });
-    for(let i = 0; i < 6 && !cred; i++){
-      try{ cred = await sec.createUserWithEmailAndPassword(au_email('caisse-pc', v), pwd); }
-      catch(e){ if(e && e.code === 'auth/email-already-in-use'){ v += 1; continue; } throw e; }
-    }
-    if(!cred) throw new Error('Adresse déjà utilisée');
-    const uid = cred.user.uid;
-    try{ await sec.signOut(); }catch(e){}
-    await rolesCol.doc(uid).set({ userId:'caisse-pc', synchro:true, note:'Programme caisse maison du PC du restaurant (pos_* uniquement)', creeLe:au_nowISO(), creePar:currentUser });
-    if(old.uid && old.uid !== uid){ try{ await rolesCol.doc(old.uid).delete(); }catch(e){} }
-    await authIndexCol.doc('caisse-pc').set({ v, uid });
-    prompt("Compte créé ✅\n1) Adresse e-mail à copier dans la caisse :\n" + au_email('caisse-pc', v) + "\n\n2) Mot de passe (copiez-le maintenant, il ne sera plus affiché) :", pwd);
-  }catch(e){ alert("Échec : " + au_errMsg(e)); }
-  finally{ if(btn){ btn.disabled = false; btn.textContent = label; } }
-}
-/* Compte d'APPAREIL (PC, tablette, téléphone du resto) : relié une seule fois sur l'appareil, dans le logiciel Allo Sushi Gestion ;
-   ensuite chaque employé y entre avec son PIN (même hors ligne). Droits = ceux cochés ici, limités par la fiche de chaque employé. */
-async function au_appareilCompte(btn){
-  if(!(session && session.isAdmin)) return;
-  const nom = (prompt("Nom de l'appareil (ex. : pc-resto, tablette1, telephone-soufyane) :", '') || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
-  if(!nom) return;
-  const userId = 'appareil-' + nom;
-  if(usersCache.some(u=>u.id === userId) && !confirm("Le compte « " + userId + " » existe déjà. Le remplacer ? (l'appareil devra être relié de nouveau)")) return;
-  const label = btn ? btn.textContent : '';
-  try{
-    if(btn){ btn.disabled = true; btn.textContent = '⏳ Création…'; }
-    await appUsersCol.doc(userId).set({ username:'Appareil ' + nom, isAdmin:false, appareil:true,
-      permissions:{ sopstock:true, depenses:true, pointage:true, paie:true, restopro:true, fiches:true, haccp:true, planning:true, stocks:true, achats:true }, creeLe:au_nowISO(), creePar:currentUser }, { merge:true });
-    const abc = 'abcdefghjkmnpqrstuvwxyz23456789', r = new Uint32Array(14); crypto.getRandomValues(r);
-    let pwd = ''; r.forEach(x=>{ pwd += abc[x % abc.length]; });
-    await au_createAccess(userId, pwd);
-    await appUsersCol.doc(userId).set({ mustChange:false }, { merge:true });
-    prompt("Compte de l'appareil créé ✅ (copiez-le maintenant, le mot de passe ne sera plus affiché)\nSur l'appareil : Allo Sushi Gestion › 🔗 Gestion › « Reliez cet appareil ».\nNom d'utilisateur : " + userId + "\nMot de passe :", pwd);
-  }catch(e){ alert("Échec : " + au_errMsg(e)); }
-  finally{ if(btn){ btn.disabled = false; btn.textContent = label; } }
-}
 /* Liste unique des employés : la fiche employé du logiciel (pos_staff/equipe) indique quel compte de gestion est le sien */
 let uu_equipe = null;
 function uu_employeDe(u){
@@ -550,8 +483,6 @@ function au_renderAdminBox(listEl){
     <button class="btn ghost small b-neutral" onclick="bk_download(this)">💾 Télécharger une sauvegarde</button>
     <button class="btn ghost small b-neutral" onclick="sup_voir(this)">🗑️ Historique des suppressions</button>
     <button class="btn ghost small b-neutral" onclick="mod_voir()">✏️ Historique des modifications</button>
-    <button class="btn ghost small b-neutral" onclick="au_caisseCompte(this)">🍣 Compte de la caisse maison (PC)</button>
-    <button class="btn ghost small b-neutral" onclick="au_appareilCompte(this)">📱 Créer un compte d'appareil</button>
     ${legacy.length ? `<button class="btn ghost small b-neutral" onclick="au_purgeLegacy()">🧹 Effacer les anciens mots de passe (${legacy.length})</button>` : ''}
   </div><div id="sup-liste"></div>`;
   box.innerHTML = h;
@@ -784,7 +715,6 @@ function showModule(name){
   if(name==='rentab'){ if(typeof rb_start==='function') rb_start(); }
   if(name==='stocks'){ if(typeof sk_start==='function') sk_start(); }
   if(name==='achats'){ if(typeof ac_start==='function') ac_start(); }
-  if(name==='caissemaison'){ if(typeof cm_start==='function') cm_start(); }
   if(name==='dettes'){ if(typeof dt_start==='function') dt_start(); if(typeof dt_render==='function') dt_render(); }
   if(name==='paie'){ if(pa_live()){ if(typeof pt_start==='function') pt_start(); } else pa_fetch(); if(typeof pa_render==='function') pa_render(); }
 }

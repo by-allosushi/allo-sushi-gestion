@@ -37,7 +37,7 @@ self.addEventListener('fetch', (e)=>{
   const u = new URL(req.url);
   if(u.origin === self.location.origin){
     const base = self.registration.scope;
-    if(!req.url.startsWith(base) || u.pathname.includes('/caisse-pc/')) return;   // la caisse a son propre fonctionnement
+    if(!req.url.startsWith(base)) return;
     if(u.searchParams.has('_c')) return;   // vérification de nouvelle version : toujours le vrai serveur
     e.respondWith(reseauDabord(req));
     return;
