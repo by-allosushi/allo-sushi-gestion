@@ -64,7 +64,8 @@ module.exports = {
     for(const i of idx){
       const p = l.parts[i]; if(!p) continue;
       p.refaits = (p.refaits || []).concat([{ le:nowISO(), par:moi.nom, motif }]);
-      p.statut = 'attente'; p.pretLe = null; p.lanceLe = null; p.serviLe = null; p.refaire = true; p.lancerA = nowISO();   // lot 4 : un plat à refaire se lance tout de suite
+      p.statut = 'attente'; p.pretLe = null; p.lanceLe = null; p.serviLe = null; p.refaire = true; p.lancerA = nowISO();
+      p.coche = null; p.pretPasseur = false; p.oubliDe = null;   // lot 5 : le plat quitte le passe   // lot 4 : un plat à refaire se lance tout de suite
     }
     c.sortie = null;
     this.trace(c, moi, 'À refaire : ' + l.qte + ' x ' + l.nom + ' (' + motif + ')');
@@ -90,15 +91,14 @@ module.exports = {
     if(this.syncEnLigne) this.syncEnLigne();
     return this.pauses();
   },
-  /* Appel du serveur (17) : automatique quand tout l'envoi est prêt, ou à la main depuis la passe */
+  /* Appel du serveur (17) — lot 5 (décision E4 §13.2) : automatique quand le passeur a tout coché, et non dès que les cuisiniers ont fini ;
+     ou à la main depuis la passe */
   verifierPret(c){
-    const actives = c.lignes.filter(l=>l.statut === 'envoye');
-    if(!actives.length) return;
-    const toutPret = actives.every(l=>l.parts.every(p=>p.statut === 'pret' || p.statut === 'servi'));
-    if(toutPret && !(c.appel && c.appel.envoi === c.envois)) this.appelServeur(null, { id:c.id, auto:true });
+    if(c.sortie || !this.toutCoche(c)) return;
+    if(!(c.appel && c.appel.envoi === c.envois)) this.appelServeur(null, { id:c.id, auto:true });
   },
   appelServeur(moi, x){
-    if(moi) this.exiger(moi, 'cuisine');
+    if(moi && !this.droitsDe(moi).passeur) this.exiger(moi, 'cuisine');
     const c = this.cmd(x.id);
     c.appel = { le:nowISO(), par:moi ? moi.nom : 'Cuisine', envoi:c.envois };
     this.sauver(c);

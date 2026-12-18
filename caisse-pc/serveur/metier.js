@@ -559,6 +559,7 @@ class Metier {
   majCmd(moi, x){
     this.exiger(moi, 'commande');
     const c = this.cmd(x.id); this.ouverte(c);
+    const avant = { type:c.type, table:c.table, allergie:c.allergie || '', note:c.note || '' };   // lot 5 : modification après envoi → bandeau en cuisine
     if(x.type && TYPES[x.type] && x.type !== c.type){
       c.type = x.type; this.trace(c, moi, 'Type → ' + TYPES[c.type]);
       if(c.type !== 'salle'){ c.table = ''; c.tables = []; }
@@ -599,7 +600,15 @@ class Metier {
       }
       this.trace(c, moi, 'Nature → ' + NATURES[x.nature]); c.nature = x.nature;
     }
-    return this.sauver(c);
+    this.sauver(c);
+    // lot 5 : changement de canal, de table, d'allergie ou de note alors que des plats sont en cuisine
+    const chg = [];
+    if(avant.type !== c.type) chg.push((TYPES[c.type] || c.type).toUpperCase());
+    if(avant.table !== c.table && c.type === 'salle' && avant.type === 'salle') chg.push('TABLE ' + (avant.table || '-') + ' → ' + c.table);
+    if(avant.allergie !== (c.allergie || '')) chg.push('ALLERGIE : ' + (c.allergie || 'aucune'));
+    if(avant.note !== (c.note || '')) chg.push('NOTE : ' + (c.note || '—'));
+    if(chg.length) this.signalerCuisine(c, moi, 'modification', 'MODIFIÉ : ' + chg.join(' · '), this.postesDe(c.lignes.filter(l=>l.statut === 'envoye')));
+    return c;
   }
 
   /* Ajout de plats : { art, qte, opts:[indices par groupe], choix:[indice par groupe de formule], note, tenir } */
@@ -703,13 +712,32 @@ class Metier {
     if(l.statut === 'annule') return c;
     const motif = txt(x.motif, 120); if(!motif) err('Raison obligatoire');
     const resp = this.exigerOuAccord(moi, 'annulerEnvoye', x.accord);
-    const prepare = l.parts.some(p=>p.statut !== 'attente');
-    l.statut = 'annule'; l.annule = { par:moi.nom, accord:resp ? resp.nom : '', le:nowISO(), motif, perte:prepare || !!x.perte };
-    this.trace(c, moi, 'Annulation ' + l.qte + ' x ' + l.nom + ' : ' + motif);
+    const postes = this.postesDe([l]);
+    const pds = this.annulerEnCuisine(c, l, moi, resp, motif, !!x.perte);
+    this.trace(c, moi, 'Annulation ' + l.qte + ' x ' + l.nom + ' : ' + motif + (pds ? ' — proposé « prêt tout de suite »' : ''));
     this.action(moi, 'Plat annulé : ' + l.qte + ' x ' + l.nom + ' (n°' + c.num + ') — ' + motif, { accord:l.annule.accord, montant:l.prix * l.qte, cmd:c.id });
     this.sauver(c);
+    // lot 5 : bandeau rouge sur les postes concernés jusqu'au « vu » du cuisinier, alerte sur l'écran du passeur
+    this.signalerCuisine(c, moi, 'annulation', 'ANNULÉ : ' + l.qte + ' x ' + l.nom + ' — ' + motif, postes);
+    if(pds) this.diffuserPretsDeSuite();
     this.imprimer('annulation', { cmd:c, ligne:l });
+    if(this.verifierPret) this.verifierPret(c);
     return c;
+  }
+  /* lot 5 : un plat annulé après envoi.
+     - pas commencé : simplement retiré (perte seulement si on la demande, comme avant) ;
+     - en préparation ou prêt (pas encore sorti) : proposé « prêt tout de suite » ; perte seulement s'il reste invendu à la clôture ;
+     - déjà sorti (servi, remis) : perte tout de suite, comme avant. */
+  annulerEnCuisine(c, l, moi, resp, motif, perteDemandee){
+    const commence = l.parts.some(p=>p.statut === 'encours' || p.statut === 'pret');
+    const sorti = l.parts.length && l.parts.every(p=>p.statut === 'servi');
+    l.statut = 'annule'; l.annule = { par:moi.nom, accord:resp ? resp.nom : '', le:nowISO(), motif, perte:sorti || (!commence && perteDemandee) };
+    if(commence && !sorti){
+      const pds = this.ajouterPretDeSuite(c, l, moi, motif);
+      if(pds){ l.annule.pretDeSuite = pds.id; return pds; }
+      l.annule.perte = true;   // mode formation : rien n'est proposé
+    }
+    return null;
   }
   offrirLigne(moi, x){
     const c = this.cmd(x.id); this.ouverte(c);
@@ -836,12 +864,17 @@ class Metier {
     const motif = txt(x.motif, 120);
     let resp = null;
     if(envoye){ if(!motif) err('Raison obligatoire'); resp = this.exigerOuAccord(moi, 'annulerCmd', x.accord); }
-    for(const l of c.lignes) if(l.statut === 'envoye'){ l.statut = 'annule'; l.annule = { par:moi.nom, accord:resp ? resp.nom : '', le:nowISO(), motif, perte:l.parts.some(p=>p.statut !== 'attente') }; }
+    const enCuisine = c.lignes.filter(l=>l.statut === 'envoye');
+    const postes = this.postesDe(enCuisine);
+    let pds = 0;
+    for(const l of enCuisine) if(this.annulerEnCuisine(c, l, moi, resp, motif, false)) pds++;   // lot 5 : plats commencés → « prêt tout de suite »
     c.lignes = c.lignes.filter(l=>l.statut !== 'brouillon');
     c.statut = 'annulee'; c.annuleLe = nowISO(); c.annule = { par:moi.nom, accord:resp ? resp.nom : '', motif };
     this.trace(c, moi, 'Commande annulée' + (motif ? ' : ' + motif : ''));
     if(envoye) this.action(moi, 'Commande n°' + c.num + ' annulée — ' + motif, { accord:resp ? resp.nom : '', cmd:c.id });
     this.sauver(c);
+    if(envoye) this.signalerCuisine(c, moi, 'annulation', 'COMMANDE ANNULÉE — ' + motif, postes);   // lot 5
+    if(pds) this.diffuserPretsDeSuite();
     if(envoye) this.imprimer('annulationCmd', { cmd:c });
     if(!c.lignes.length && !envoye){ this.s.del('cmd', c.id); this.diffuser('cmdSupprimee', { id:c.id }); }
     return c;
@@ -869,7 +902,8 @@ class Metier {
   statutParts(moi, x){
     this.exiger(moi, 'cuisine');
     const c = this.cmd(x.id);
-    const statut = ['attente', 'encours', 'pret', 'servi'].includes(x.statut) ? x.statut : 'pret';
+    // lot 5 : « servi » ne passe plus par ici, seulement par la sortie au passe (après le coche de chaque plat)
+    const statut = ['attente', 'encours', 'pret'].includes(x.statut) ? x.statut : 'pret';
     let n = 0;
     for(const l of c.lignes){
       if(l.statut !== 'envoye') continue;
@@ -878,12 +912,13 @@ class Metier {
       l.parts.forEach((p, i)=>{
         if(x.poste && p.poste !== x.poste) return;
         if(x.pi != null && x.pi !== i) return;
-        if(p.statut === statut) return;
+        if(p.statut === statut || p.statut === 'servi') return;
+        if(statut === 'pret' && p.coche) return;   // déjà coché au passe
         p.statut = statut; n++;
+        if(statut !== 'pret'){ p.coche = null; p.pretPasseur = false; p.oubliDe = null; }   // lot 5 : le cuisinier reprend le plat, il quitte le passe
         if(statut === 'encours'){ p.lanceLe = nowISO(); }
         if(statut === 'pret'){ p.pretLe = nowISO(); p.pretPar = moi.nom; }
         if(statut === 'attente'){ p.pretLe = null; p.lanceLe = null; }
-        if(statut === 'servi') p.serviLe = nowISO();
       });
     }
     if(!n) return c;
@@ -892,15 +927,26 @@ class Metier {
     this.diffuserDelais();   // lot 4 : la file a changé
     return c;
   }
+  /* lot 5 : sortie refusée tant que le passeur n'a pas coché chaque plat ; elle ne remplit jamais l'heure « prêt » ;
+     le nom de celui qui sort (passeur ou remplaçant identifié par son PIN) est enregistré */
   sortie(moi, x){
-    this.exiger(moi, 'cuisine');
+    const qui = this.passeurDe(moi, x.accord);
     const c = this.cmd(x.id);
+    this.exigerToutCoche(c);
     const le = nowISO();
-    for(const l of c.lignes) if(l.statut === 'envoye') for(const p of l.parts){ if(p.statut !== 'servi'){ p.statut = 'servi'; p.serviLe = le; if(!p.pretLe) p.pretLe = le; } }
-    c.sortie = { le, par:moi.nom, envoi:c.envois };
+    for(const l of c.lignes) if(l.statut === 'envoye') for(const p of l.parts){ if(p.statut !== 'servi'){ p.statut = 'servi'; p.serviLe = le; } }
+    c.sortie = { le, par:qui.nom, parId:qui.id, envoi:c.envois };
+    moi = qui;
     c.appel = null;
     this.trace(c, moi, c.type === 'livraison' ? 'Remise au livreur' + (c.livreur ? ' ' + c.livreur : '') : c.type === 'emporter' ? 'Remise au client' : 'Servie');
     return this.sauver(c);
+  }
+
+  exigerToutCoche(c){
+    const parts = c.lignes.filter(l=>l.statut === 'envoye').flatMap(l=>l.parts).filter(p=>p.statut !== 'servi');
+    if(!parts.length) err('Rien à sortir pour cette commande');
+    const reste = parts.filter(p=>!p.coche);
+    if(reste.length) err('Sortie refusée : ' + reste.length + ' plat(s) pas encore coché(s) au passe (' + reste.slice(0, 4).map(p=>p.n).join(', ') + (reste.length > 4 ? '…' : '') + ')');
   }
 
   /* ---------------- Clients ---------------- */
@@ -951,16 +997,22 @@ class Metier {
     const cmds = this.s.liste('cmd').filter(c=>c.jour === jour && !c.formation);
     const R = { jour, nbCmd:0, ca:0, parMode:{}, parType:{}, parServeur:{}, parSource:{}, parHeure:{}, parLivreur:{}, remises:[], annulations:[], offerts:[], natures:{}, ouvertes:[], annuleesCmd:0,
       totRemises:0, totAnnul:0, totOfferts:0, totNatures:0, topPlats:{}, couverts:0, livraison:0, credit:0, reglementsCredit:0, tempsPrep:{}, pourboires:0, pourboiresParServeur:{},
-      emballages:{}, pertes:[], totPertes:0, avis:{ n:0, somme:0, notes:{} }, refusDelai:{ n:0, parCanal:{} } };
+      emballages:{}, pertes:[], totPertes:0, avis:{ n:0, somme:0, notes:{} }, refusDelai:{ n:0, parCanal:{} }, oublis:{} };
     const embCfg = this.cfg().emballages || [];
     for(const c of cmds){
       if(c.statut === 'ouverte' || c.statut === 'a_valider'){ R.ouvertes.push({ id:c.id, num:c.num, table:c.table, type:c.type, total:this.total(c) }); continue; }
       for(const l of c.lignes){
-        if(l.statut === 'annule'){ const v = l.prix * l.qte; R.totAnnul += v; R.annulations.push({ num:c.num, nom:l.nom, qte:l.qte, valeur:v, motif:l.annule.motif, par:l.annule.par, accord:l.annule.accord, perte:l.annule.perte }); }
+        if(l.statut === 'annule'){
+          const v = l.prix * l.qte, pd = l.annule.pretDeSuite && this.s.get('pretsDeSuite', l.annule.pretDeSuite);
+          R.totAnnul += v;
+          // lot 5 : un plat commencé puis annulé n'est une perte que s'il est resté invendu à la clôture
+          R.annulations.push({ num:c.num, nom:l.nom, qte:l.qte, valeur:v, motif:l.annule.motif, par:l.annule.par, accord:l.annule.accord, perte:pd ? pd.statut === 'perte' : l.annule.perte, pretDeSuite:pd ? pd.statut : '' });
+        }
         else if(l.offert){ const v = l.prix * l.qte; R.totOfferts += v; R.offerts.push({ num:c.num, nom:l.nom, qte:l.qte, valeur:v, motif:l.offert.motif, par:l.offert.par, accord:l.offert.accord }); }
         if(l.statut === 'envoye'){
           R.topPlats[l.nom] = (R.topPlats[l.nom] || 0) + l.qte;
-          for(const p of l.parts) if(p.pretLe && l.envoyeLe){
+          if(l.remisePDS && c.statut === 'payee' && (!c.nature || c.nature === 'normal')){ R.totRemises += l.remisePDS.valeur; R.remises.push({ num:c.num, valeur:l.remisePDS.valeur, motif:l.remisePDS.motif + ' (' + l.nom + ')', par:l.remisePDS.par, accord:l.remisePDS.accord }); }   // lot 5
+          for(const p of l.parts) if(p.pretLe && l.envoyeLe && !p.pretDeSuite){
             const m = (Date.parse(p.pretLe) - Date.parse(l.envoyeLe)) / 60000;
             const t = R.tempsPrep[p.poste] || (R.tempsPrep[p.poste] = { n:0, somme:0, retards:0 });
             const delai = ((this.cfg().postes || []).find(x=>x.id === p.poste) || {}).delai || 15;
@@ -996,6 +1048,16 @@ class Metier {
       const h = new Date(c.creeLe).getHours(); R.parHeure[h] = (R.parHeure[h] || 0) + tot;
       if(c.remise){ const v = this.valeurRemise(c); R.totRemises += v; R.remises.push({ num:c.num, valeur:v, motif:c.remise.motif, par:c.remise.par, accord:c.remise.accord }); }
     }
+    // lot 5 : plats « prêt tout de suite » de la journée (vendus, repas du personnel, invendus comptés en perte « commande annulée » à la clôture)
+    R.pretsDeSuite = { dispo:{ nb:0, valeur:0 }, vendu:{ nb:0, valeur:0 }, personnel:{ nb:0, valeur:0 }, perte:{ nb:0, valeur:0 } };
+    for(const p of this.s.liste('pretsDeSuite').filter(p=>p.jour === jour)){
+      const e = R.pretsDeSuite[p.statut]; if(!e) continue;
+      e.nb += p.qte; e.valeur += p.statut === 'vendu' ? p.vendu.prix * p.qte : p.prix * p.qte;
+      if(p.statut === 'perte'){ R.pertes.push({ num:p.de.num, nom:p.nom, qte:p.qte, motif:'Commande annulée', par:p.annulePar, valeur:p.prix * p.qte }); R.totPertes += p.prix * p.qte; }
+    }
+    // lot 5 (I-32) : « prêt » posé par le passeur, compté pour le cuisinier, sur toutes les commandes de la journée (même pas encore payées)
+    for(const c of cmds) for(const l of c.lignes) for(const p of l.parts || []) if(p.pretPasseur) R.oublis[p.oubliDe || ''] = (R.oublis[p.oubliDe || ''] || 0) + 1;
+    { const o = {}; for(const [id, n] of Object.entries(R.oublis)){ const st = id && this.s.get('staff', id); o[st ? st.nom : '—'] = (o[st ? st.nom : '—'] || 0) + n; } R.oublis = o; }
     // lot 3 (dictionnaire I-20, I-21) : encaissements et pourboires comptés à la date où l'argent est reçu, même sur une commande pas encore soldée
     R.pourboiresParMode = {}; R.encaissementsEnCours = 0;
     for(const c of this.s.liste('cmd')){
@@ -1041,6 +1103,6 @@ class Metier {
 
 Object.assign(Metier.prototype,
   require('./m-service'), require('./m-salle'), require('./m-cuisine'),
-  require('./m-clients'), require('./m-enligne'), require('./m-stats'), require('./m-droits'), require('./m-caisses'), require('./m-delais'));
+  require('./m-clients'), require('./m-enligne'), require('./m-stats'), require('./m-droits'), require('./m-caisses'), require('./m-delais'), require('./m-passe'));
 
 module.exports = { Metier, ErreurMetier, DROITS, ROLES, MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS, money, heure, entier, txt };

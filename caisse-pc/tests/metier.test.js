@@ -42,7 +42,9 @@ test('commande complète : formule envoyée aux bons postes, cuisine, passe, pai
   assert.throws(()=>M.payer(serveur, { id:c.id, mode:'especes' }), /droit/);
   c = M.statutParts(cuisine, { id:c.id, poste:'sushi', statut:'pret' });
   assert.strictEqual(c.lignes[0].parts[1].statut, 'pret');
-  c = M.sortie(cuisine, { id:c.id });
+  // lot 5 : le cuisinier remplace le passeur avec son PIN ; il coche, puis sort
+  M.cocher(cuisine, { id:c.id, accord:{ staff:cuisine.id, pin:'2222' } });
+  c = M.sortie(cuisine, { id:c.id, accord:{ staff:cuisine.id, pin:'2222' } });
   assert.ok(c.lignes.every(l=>l.parts.every(p=>p.statut === 'servi')));
   c = M.payer(caissier, { id:c.id, mode:'especes', montant:1000, recu:1000 });
   assert.strictEqual(c.statut, 'ouverte');

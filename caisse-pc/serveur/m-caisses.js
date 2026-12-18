@@ -60,17 +60,17 @@ module.exports = {
     const a = Object.assign({ id:idTemps('al'), le:nowISO(), jour:this.jourCourant(), type, texte:txt(texte, 300), vu:false }, extra || {});
     this.s.set('alertes', a.id, a);
     this.action(null, 'ALERTE au gérant : ' + a.texte, { type:'alerte', alerte:a.id });
-    this.diffuser('alerteGerant', (m)=>m.role === 'admin' ? a : null);
+    this.diffuser('alerteGerant', (m)=>m.role === 'admin' || (a.pour === 'responsable' && m.role === 'responsable') ? a : null);   // lot 5 : certaines alertes vont aussi aux responsables
     this.versSync('pos_meta', 'alertes', { liste:this.s.liste('alertes').sort((x, y)=>y.le.localeCompare(x.le)).slice(0, 50), maj:nowISO() });
     return a;
   },
   alertesPour(moi){
-    if(!moi || moi.role !== 'admin') return [];
-    return this.s.liste('alertes').filter(a=>!a.vu).sort((x, y)=>y.le.localeCompare(x.le)).slice(0, 50);
+    if(!moi || !['admin', 'responsable'].includes(moi.role)) return [];
+    return this.s.liste('alertes').filter(a=>!a.vu && (moi.role === 'admin' || a.pour === 'responsable')).sort((x, y)=>y.le.localeCompare(x.le)).slice(0, 50);
   },
   alerteVue(moi, x){
-    this.exigerGerant(moi, 'alertes');
     const a = this.s.get('alertes', txt(x.id, 40)) || err('Alerte introuvable');
+    if(!(moi && moi.role === 'responsable' && a.pour === 'responsable')) this.exigerGerant(moi, 'alertes');
     this.s.set('alertes', a.id, Object.assign({}, a, { vu:true, vuLe:nowISO() }));
     return { ok:true };
   },

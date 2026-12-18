@@ -203,7 +203,7 @@ test('lot 4 : retard = heure promise dépassée → alerte au passeur et au resp
   assert.ok(!M.cmd(c.id).retard);
   assert.strictEqual(M.cmd(c.id).promis.heure, y.promis.heure);
   // une fois servie, plus de retard
-  M.sortie(admin, { id:c.id });
+  M.cocher(admin, { id:c.id }); M.sortie(admin, { id:c.id });   // lot 5 : coche au passe avant la sortie
   const z = M.cmd(c.id); z.delais = []; z.retard = null; s.set('cmd', z.id, z);
   M.verifierRetards();
   assert.ok(!M.cmd(c.id).retard);

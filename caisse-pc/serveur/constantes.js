@@ -21,7 +21,8 @@ const DROITS = {
   annulerCmd:   'Annuler une commande entière',
   rapport:      'Clôture et rapport de la journée',
   tiroir:       'Ouvrir le tiroir sans vente',
-  cuisine:      'Écrans cuisine et passe',
+  cuisine:      'Écrans cuisine',
+  passeur:      'Passeur : cocher les plats au passe, sortir les commandes',   // lot 5 : séparé du droit « Cuisine »
   livraison:    'Livraisons et livreurs',
   reservations: 'Réservations et liste d\'attente',
   tableau:      'Tableau du service (chiffres selon « Ce qu\'il voit »)',
@@ -69,7 +70,7 @@ const LECTURE_ROLES = {
 };
 const ROLES = {
   admin:      { nom:'Gérant (administrateur)', droits:Object.keys(DROITS) },
-  responsable:{ nom:'Responsable', droits:['commande', 'encaisser', 'remise', 'offrir', 'annulerEnvoye', 'annulerCmd', 'rapport', 'tiroir', 'cuisine', 'livraison', 'reservations', 'tableau', 'epuise'] },
+  responsable:{ nom:'Responsable', droits:['commande', 'encaisser', 'remise', 'offrir', 'annulerEnvoye', 'annulerCmd', 'rapport', 'tiroir', 'cuisine', 'passeur', 'livraison', 'reservations', 'tableau', 'epuise'] },
   caissier:   { nom:'Caissier',    droits:['commande', 'encaisser', 'remise', 'rapport', 'tiroir', 'cuisine', 'livraison', 'reservations', 'epuise'] },
   serveur:    { nom:'Serveur',     droits:['commande', 'reservations'] },
   cuisine:    { nom:'Cuisinier',   droits:['cuisine', 'epuise'] }

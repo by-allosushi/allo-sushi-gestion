@@ -24,7 +24,8 @@ function nouveau(){
 const unPlat = (M)=>M.s.liste('arts').find(a=>!(a.options || []).some(g=>g.oblig) && !(a.formule || []).length && a.prix > 0);
 function vente(M, qui, encaisse){
   const c = M.ajouterLignes(qui, M.creerCmd(qui, { type:'emporter' }).id, [{ art:unPlat(M).id }]);
-  M.envoyer(qui, c.id); M.sortie(M.s.liste('staff').find(x=>x.role === 'admin'), { id:c.id });
+  const g = M.s.liste('staff').find(x=>x.role === 'admin');
+  M.envoyer(qui, c.id); M.cocher(g, { id:c.id }); M.sortie(g, { id:c.id });   // lot 5 : le passeur coche avant la sortie
   return M.payer(encaisse || qui, { id:c.id, mode:'especes' });
 }
 /* toutes les clés qui portent un montant en DA dans le rapport, le tableau et la prévision */

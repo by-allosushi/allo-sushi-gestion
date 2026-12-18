@@ -83,7 +83,7 @@ VUES.cuisine = {
         '<div class="bf">' + (b.fini ? '<button class="btn" style="background:#2E2E35;color:#fff" data-a="bonRetour" data-v="' + c.id + '|' + b.envoi + '">↩ ' + T('Pas prêt') + '</button>'
           : (b.encours ? '' : '<button class="btn b" data-a="bonEncours" data-v="' + c.id + '|' + b.envoi + '">▶ ' + T('En cours') + '</button>') + '<button class="btn v" data-a="bonPret" data-v="' + c.id + '|' + b.envoi + '">✓ ' + T('Prêt') + '</button>') + '</div></div>';
     }).join('');
-    return '<div class="col" style="flex:1;min-width:0">' + barre + '<div class="bons" data-scroll="kds">' + (html || '<div class="vide" style="grid-column:1/-1">✓ ' + T('Rien en attente') + '</div>') + '</div></div>';
+    return '<div class="col" style="flex:1;min-width:0">' + barre + bandeauxKds(poste) + '<div class="bons" data-scroll="kds">' + (html || '<div class="vide" style="grid-column:1/-1">✓ ' + T('Rien en attente') + '</div>') + '</div></div>';
   },
   apres(){ document.body.classList.toggle('grand', !!ls.get('grandKds', false)); },
   chaqueSeconde(){
@@ -98,6 +98,14 @@ VUES.cuisine = {
   }
 };
 const RETARDS = new Set();
+/* lot 5 : annulation ou modification après envoi — bandeau rouge sur le poste jusqu'au « vu » du cuisinier */
+const titreAlerte = (a)=>a.canal === 'salle' ? T('Table') + ' ' + esc(a.table) : '#' + a.num;
+function bandeauxKds(poste){
+  const l = (S.alertesCuisine || []).filter(a=>a.postes.includes(poste) && !(a.vus || {})[poste]);
+  return l.map(a=>'<div class="clig" style="background:#DC2626;color:#fff;border-radius:10px;padding:12px 16px;margin:6px 0;display:flex;align-items:center;gap:12px;font-size:22px;font-weight:800">' +
+    '<span style="flex:1">⛔ ' + titreAlerte(a) + ' — ' + esc(a.texte) + '<small style="display:block;font-size:14px;font-weight:600;opacity:.9">' + hhmm(a.le) + ' · ' + esc(a.par) + '</small></span>' +
+    '<button class="btn" style="background:#fff;color:#DC2626;font-size:20px;font-weight:800;padding:10px 22px" data-a="vuAlerteKds" data-v="' + a.id + '">👁 ' + T('Vu') + '</button></div>').join('');
+}
 let presenceT = 0;
 function presenceKds(poste){
   if(Date.now() - presenceT < 25000 && S.ui.presencePoste === poste) return;
@@ -107,6 +115,7 @@ function presenceKds(poste){
 setInterval(()=>{ if(S.moi && S.vue === 'cuisine'){ presenceT = 0; presenceKds(posteCuisine()); } }, 30000);
 
 Object.assign(A, {
+  async vuAlerteKds(id){ const r = await act('cuisine/vu', { id, poste:posteCuisine() }); if(r && Array.isArray(r)){ S.alertesCuisine = r; rendre(); } },
   posteKds(p){ S.ui.poste = p; ls.set('poste', p); presenceT = 0; rendre(); },
   filtreKds(v){ S.ui.filtre = v; rendre(); },
   voixKds(){ ls.set('voix', !ls.get('voix', true)); if(ls.get('voix', true)) parler(T('Voix activée')); rendre(); },
@@ -147,35 +156,95 @@ Object.assign(A, {
   async stockArt(v, el){ await act('carte/stock', { id:el.dataset.v, stock:v === '' ? null : num(v) }, T('C\'est noté')); }
 });
 
-/* ===================== PASSE (17, 66) ===================== */
+/* ===================== PASSE (17, 66) — lot 5 : le passeur coche chaque plat à son arrivée au passe ===================== */
+const aSortir = (c)=>c.lignes.filter(l=>l.statut === 'envoye').flatMap(l=>l.parts.map((p, pi)=>({ l, p, pi }))).filter(x=>x.p.statut !== 'servi');
+const toutCoche = (c)=>{ const l = aSortir(c); return l.length > 0 && l.every(x=>x.p.coche); };
 VUES.passe = {
-  ic:'🔔', t:'Prêts', montre:()=>droit('cuisine') || droit('commande'),
+  ic:'🔔', t:'Prêts', montre:()=>droit('passeur') || droit('commande') || (droit('cuisine') && S.moi.role !== 'cuisine'),
   badge:()=>Object.values(S.cmds).filter(c=>etatCuisineCmd(c) === 'pret' && !c.sortie && (S.moi.role !== 'serveur' || c.serveurId === S.moi.id)).length,
   rendre(){
     let l = Object.values(S.cmds).filter(c=>c.statut !== 'annulee' && !c.sortie && c.lignes.some(x=>x.statut === 'envoye'));
     if(S.moi.role === 'serveur') l.sort((a, b)=>(b.serveurId === S.moi.id) - (a.serveurId === S.moi.id));
-    l.sort((a, b)=>(!!b.retard - !!a.retard) || (etatCuisineCmd(b) === 'pret') - (etatCuisineCmd(a) === 'pret') || a.creeLe.localeCompare(b.creeLe));
+    l.sort((a, b)=>(!!b.retard - !!a.retard) || toutCoche(b) - toutCoche(a) || (etatCuisineCmd(b) === 'pret') - (etatCuisineCmd(a) === 'pret') || a.creeLe.localeCompare(b.creeLe));
     const nbRetard = l.filter(c=>c.retard).length;
+    const passeur = droit('passeur') || droit('cuisine') || droit('commande');   // sans le droit « Passeur », le serveur demande le PIN du remplaçant
     const cartes = l.map(c=>{
-      const pret = etatCuisineCmd(c) === 'pret';
+      const pret = etatCuisineCmd(c) === 'pret', coche = toutCoche(c);
       const retard = !!c.retard;   // lot 4 : heure promise dépassée
-      const postes = {};
-      for(const x of c.lignes) if(x.statut === 'envoye') for(const p of x.parts){ const e = postes[p.poste] || (postes[p.poste] = { ok:true, plus:0 }); if(p.statut === 'attente' || p.statut === 'encours'){ e.ok = false; e.plus = Math.max(e.plus, minDepuis(x.envoyeLe)); } }
-      const tags = Object.entries(postes).map(([p, e])=>'<span class="tag ' + (e.ok ? 'v' : e.plus > delaiPoste(p) ? 'r' : 'o') + '">' + esc(nomPoste(p)) + ' ' + (e.ok ? '✓' : '⏳ ' + e.plus + ' min') + '</span>').join(' ');
-      const peut = droit('cuisine') || c.serveurId === S.moi.id || droit('encaisser');
-      return '<div class="bloc' + (retard ? ' clig' : '') + '" style="border:2px solid ' + (retard ? 'var(--rouge, #DC2626)' : pret ? 'var(--vert)' : 'var(--bord)') + '"><div class="lig"><b style="font-size:20px;cursor:pointer" data-a="ouvrirCmd" data-v="' + c.id + '">' + titreCmd(c) + '</b><span class="tag ' + (retard ? 'r' : pret ? 'v' : 'o') + '">' + (retard ? '⏰ ' + T('en retard') : pret ? T('tout prêt') : T('en cuisine')) + '</span></div>' +
-        '<div class="mut">' + esc(c.serveur || '') + (c.promis ? ' · ' + T('promise à') + ' ' + hhmm(c.promis.heure) : '') + (c.appel ? ' · 📣 ' + T('appelé') + ' ' + hhmm(c.appel.le) : '') + '</div><div class="cats" style="margin:8px 0">' + tags + '</div>' +
-        (pret && peut ? '<div class="flex">' + (droit('cuisine') && c.type === 'salle' ? '<button class="btn b f1" data-a="appelerServeur" data-v="' + c.id + '">📣 ' + esc(c.serveur || T('Serveur')) + '</button>' : '') +
-          (c.type === 'livraison' && droit('livraison') ? '<button class="btn n f1" data-a="ouvrirCmd" data-v="' + c.id + '">🛵 ' + T('Livreur') + '</button>' : '<button class="btn v f1" data-a="servi" data-v="' + c.id + '">✓ ' + (c.type === 'salle' ? T('Servi') : T('Remis')) + '</button>') + '</div>' : '') + '</div>';
+      const items = aSortir(c);
+      const lignes = items.map(x=>{
+        const etat = x.p.coche ? '<span class="tag v">☑ ' + esc(x.p.coche.par) + ' ' + hhmm(x.p.coche.le) + '</span>' : x.p.statut === 'pret' ? '<span class="tag b">' + T('prêt, à cocher') + '</span>' : '<span class="tag o">⏳ ' + esc(nomPoste(x.p.poste)) + '</span>';
+        return '<div class="lig" style="padding:6px 0;border-bottom:1px solid var(--bord);cursor:' + (passeur ? 'pointer' : 'default') + (x.p.coche ? ';opacity:.6' : '') + '"' + (passeur ? ' data-a="cocherPart" data-v="' + c.id + '|' + x.l.id + '|' + x.pi + '"' : '') + '>' +
+          '<span style="font-size:17px">' + (x.p.coche ? '☑' : '☐') + ' <b>' + x.l.qte + '×</b> ' + esc(LANGUE === 'ar' && x.l.nom_ar && x.p.n === x.l.nom ? x.l.nom_ar : x.p.n) + (x.p.pretPasseur ? ' <small class="mut">(' + T('prêt posé par le passeur') + ')</small>' : '') + '</span>' + etat + '</div>';
+      }).join('');
+      const reste = items.filter(x=>!x.p.coche).length;
+      const peut = droit('passeur') || droit('cuisine') || c.serveurId === S.moi.id || droit('encaisser');
+      const boutons = coche && peut ? '<div class="flex">' + ((droit('passeur') || droit('cuisine')) && c.type === 'salle' ? '<button class="btn b f1" data-a="appelerServeur" data-v="' + c.id + '">📣 ' + esc(c.serveur || T('Serveur')) + '</button>' : '') +
+          (c.type === 'livraison' && droit('livraison') ? '<button class="btn n f1" data-a="ouvrirCmd" data-v="' + c.id + '">🛵 ' + T('Livreur') + '</button>' : '<button class="btn v f1" data-a="servi" data-v="' + c.id + '">✓ ' + (c.type === 'salle' ? T('Servi') : T('Remis')) + '</button>') + '</div>'
+        : passeur ? '<div class="flex"><button class="btn c f1" data-a="toutCocher" data-v="' + c.id + '">☑ ' + T('Tout cocher') + ' (' + reste + ')</button></div><div class="mut" style="margin-top:4px">' + T('« Servi / Remis » quand tous les plats sont cochés au passe') + '</div>' : '';
+      return '<div class="bloc' + (retard ? ' clig' : '') + '" style="border:2px solid ' + (retard ? 'var(--rouge, #DC2626)' : coche ? 'var(--vert)' : pret ? '#2563EB' : 'var(--bord)') + '"><div class="lig"><b style="font-size:20px;cursor:pointer" data-a="ouvrirCmd" data-v="' + c.id + '">' + titreCmd(c) + '</b><span class="tag ' + (retard ? 'r' : coche ? 'v' : pret ? 'b' : 'o') + '">' + (retard ? '⏰ ' + T('en retard') : coche ? T('tout coché') : pret ? T('tout prêt') : T('en cuisine')) + '</span></div>' +
+        '<div class="mut">' + esc(c.serveur || '') + (c.promis ? ' · ' + T('promise à') + ' ' + hhmm(c.promis.heure) : '') + (c.appel ? ' · 📣 ' + T('appelé') + ' ' + hhmm(c.appel.le) : '') + '</div>' +
+        (c.allergie ? '<div class="tag r" style="margin-top:6px">⚠ ' + esc(c.allergie) + '</div>' : '') + '<div style="margin:8px 0">' + lignes + '</div>' + boutons + '</div>';
     }).join('');
-    return '<div class="col scroll" style="flex:1" data-scroll="passe">' + (nbRetard ? '<div class="alerte r clig" style="font-size:17px;font-weight:800">⏰ ' + T('{n} commande(s) en retard sur l\'heure promise', { n:nbRetard }) + '</div>' : '') + '<div class="lig"><h2 style="margin:0">🔔 ' + T('Prêts') + '</h2><button class="btn c masque-tel" data-a="ouvrirTV">📺 ' + T('Écran TV') + '</button></div>' +
+    const alertes = (S.alertesCuisine || []).map(a=>'<div class="alerte r" style="font-size:16px;font-weight:700">⛔ ' + titreAlerte(a) + ' — ' + esc(a.texte) + ' <small>(' + hhmm(a.le) + ' · ' + T('pas encore vu par') + ' ' + a.postes.filter(p=>!(a.vus || {})[p]).map(p=>esc(nomPoste(p))).join(', ') + ')</small></div>').join('');
+    return '<div class="col scroll" style="flex:1" data-scroll="passe">' + alertes + (nbRetard ? '<div class="alerte r clig" style="font-size:17px;font-weight:800">⏰ ' + T('{n} commande(s) en retard sur l\'heure promise', { n:nbRetard }) + '</div>' : '') + '<div class="lig"><h2 style="margin:0">🔔 ' + T('Prêts') + '</h2><button class="btn c masque-tel" data-a="ouvrirTV">📺 ' + T('Écran TV') + '</button></div>' +
       '<div class="grille" style="grid-template-columns:repeat(' + (estTel() ? 1 : 3) + ',1fr)">' + (cartes || '<div class="vide" style="grid-column:1/-1">' + T('Rien à servir pour le moment') + '</div>') + '</div></div>';
   },
   chaqueMinute(){ rendreBientot(); }
 };
 Object.assign(A, {
   async appelerServeur(id){ await act('cuisine/appel', { id }, T('Serveur prévenu')); },
-  async servi(id){ const c = S.cmds[id]; if(c.statut === 'ouverte' || c.statut === 'payee'){ await act(droit('cuisine') ? 'cuisine/sortie' : 'cuisine/sortie', { id }, c.type === 'salle' ? T('Servi') : T('Remis au client')); } }
+  async cocherPart(v){
+    const [id, lid, pi] = v.split('|'); const c = S.cmds[id]; const l = c && c.lignes.find(x=>x.id === lid); const p = l && l.parts[Number(pi)];
+    if(!p) return;
+    await act('passe/cocher', { id, lid, pi:Number(pi), annuler:!!p.coche }, null, { quoi:titreCmd(c) });
+  },
+  async toutCocher(id){ const c = S.cmds[id]; if(await act('passe/cocher', { id }, null, { quoi:titreCmd(c) })) son('ok'); },
+  async servi(id){ const c = S.cmds[id]; if(c.statut === 'ouverte' || c.statut === 'payee'){ await act('cuisine/sortie', { id }, c.type === 'salle' ? T('Servi') : T('Remis au client'), { quoi:titreCmd(c) }); } }
+});
+
+/* ===================== PRÊT TOUT DE SUITE (lot 5) =====================
+   Plats annulés alors qu'ils étaient en préparation ou prêts : à vendre (remise validée par un responsable) ou en repas du personnel ;
+   ce qui reste invendu à la clôture devient une perte « commande annulée ». */
+VUES.prets = {
+  ic:'⚡', t:'Prêt tout de suite', tc:'Prêts vite', montre:()=>droit('commande'),
+  badge:()=>(S.pretsDeSuite || []).length,
+  rendre(){
+    const l = S.pretsDeSuite || [];
+    const cartes = l.map(p=>'<div class="bloc" style="border:2px solid #F59E0B"><div class="lig"><b style="font-size:19px">' + p.qte + '× ' + esc(LANGUE === 'ar' && p.nom_ar ? p.nom_ar : p.nom) + '</b><span class="tag o">' + money(p.prix * p.qte) + '</span></div>' +
+      '<div class="mut">' + T('Annulé') + ' ' + hhmm(p.annuleLe) + ' · ' + (p.de.table ? T('Table') + ' ' + esc(p.de.table) : '#' + p.de.num) + (p.motif ? ' · ' + esc(p.motif) : '') + ' · ' + (p.parts.every(x=>x.pret) ? T('prêt') : T('en préparation')) + '</div>' +
+      '<div class="flex" style="margin-top:8px"><button class="btn v f1" data-a="pdsVendre" data-v="' + p.id + '">🛒 ' + T('Vendre') + '</button><button class="btn c f1" data-a="pdsRepas" data-v="' + p.id + '">🍱 ' + T('Repas du personnel') + '</button></div></div>').join('');
+    return '<div class="col scroll" style="flex:1" data-scroll="prets"><h2 style="margin:0">⚡ ' + T('Prêt tout de suite') + '</h2>' +
+      '<p class="mut">' + T('Plats annulés alors qu\'ils étaient en préparation ou prêts. Proposez-les au client suivant ; ce qui reste invendu à la clôture est compté en perte « commande annulée ».') + '</p>' +
+      '<div class="grille" style="grid-template-columns:repeat(' + (estTel() ? 1 : 3) + ',1fr)">' + (cartes || '<div class="vide" style="grid-column:1/-1">' + T('Aucun plat en attente') + '</div>') + '</div></div>';
+  }
+};
+Object.assign(A, {
+  pdsVendre(pid){
+    const p = (S.pretsDeSuite || []).find(x=>x.id === pid); if(!p) return;
+    const ui = { cmd:(S.ui.cmd && S.cmds[S.ui.cmd] && S.ui.cmd !== p.de.cmd) ? S.ui.cmd : '', remise:0 };
+    const cmds = Object.values(S.cmds).filter(c=>c.statut === 'ouverte' && c.id !== p.de.cmd).sort((a, b)=>b.creeLe.localeCompare(a.creeLe));
+    const dessin = ()=>entete('🛒 ' + T('Vendre') + ' : ' + p.qte + '× ' + esc(p.nom), T('Le plat s\'ajoute à la commande, déjà prêt ; le passeur le coche puis le sert.')) + '<div class="mb">' +
+      '<p class="titre">' + T('Commande') + '</p><div class="choix">' + (cmds.length ? cmds.map(c=>'<div class="ch' + (ui.cmd === c.id ? ' on' : '') + '" data-a="pdsCmd" data-v="' + c.id + '">' + titreCmd(c) + ' <span>' + money(c.total || 0) + '</span></div>').join('') : '<div class="mut">' + T('Aucune commande ouverte : créez-la d\'abord (comptoir ou table)') + '</div>') + '</div>' +
+      '<p class="titre">' + T('Remise sur ce plat (validée par un responsable)') + '</p><div class="cats">' + [0, 20, 30, 50, 100].map(r=>'<span class="cat' + (ui.remise === r ? ' on' : '') + '" data-a="pdsRemise" data-v="' + r + '">' + (r ? '−' + r + ' %' : T('Prix normal')) + '</span>').join('') + '</div>' +
+      '<div class="lig" style="margin-top:10px;font-size:18px"><span>' + T('Prix') + '</span><b>' + money(Math.round(p.prix * (100 - ui.remise) / 100) * p.qte) + '</b></div>' +
+      '<button class="btn v" style="width:100%;margin-top:12px" data-a="pdsVendreOk">' + T('Ajouter à la commande') + '</button></div>';
+    const m = ouvrir(dessin(), ''); m.ui = ui; m.pid = pid; m.redessiner = ()=>majModale(dessin(), m);
+  },
+  pdsCmd(v){ const m = PILE[PILE.length - 1]; m.ui.cmd = v; m.redessiner(); },
+  pdsRemise(v){ const m = PILE[PILE.length - 1]; m.ui.remise = Number(v); m.redessiner(); },
+  async pdsVendreOk(){
+    const m = PILE[PILE.length - 1];
+    if(!m.ui.cmd) return toast(T('Choisissez la commande'), true);
+    const r = await act('prets-de-suite/vendre', { pid:m.pid, id:m.ui.cmd, remise:m.ui.remise }, T('Ajouté à la commande'));
+    if(r) fermer();
+  },
+  pdsRepas(pid){
+    const p = (S.pretsDeSuite || []).find(x=>x.id === pid); if(!p) return;
+    ouvrir(entete('🍱 ' + T('Repas du personnel') + ' : ' + p.qte + '× ' + esc(p.nom), T('Dans la limite des repas du personnel par jour ; au-delà, accord du gérant.')) + '<div class="mb"><div class="choix">' +
+      (S.staff || []).filter(st=>st.actif !== false).map(st=>'<div class="ch" data-a="pdsRepasOk" data-v="' + pid + '|' + st.id + '">' + esc(st.nom) + ' <span>' + roleNom(st.role) + '</span></div>').join('') + '</div></div>');
+  },
+  async pdsRepasOk(v){ const [pid, staff] = v.split('|'); const r = await act('prets-de-suite/repas', { pid, staff }, T('C\'est noté')); if(r){ if(Array.isArray(r)) S.pretsDeSuite = r; fermer(); rendre(); } }
 });
 
 /* ===================== APPELS ===================== */

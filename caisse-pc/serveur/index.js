@@ -191,7 +191,8 @@ function demarrer(opts){
   route('deconnexion', null, (moi, b, jeton)=>{ M.deconnexion(jeton); return { ok:true }; });
   route('moi/pin', null, (moi, b)=>M.changerPin(moi, b));
   route('init', null, (moi)=>({ moi:M.moiPublic(moi), cfg:M.cfgPour(moi), carte:M.carte(), cmds:M.cmdsPour(moi), staff:M.staffPublic(), etat:etatSysteme(), ref,
-    service:M.etatService(), resas:M.resas({ du:M.jourCourant(), au:M.jourCourant() }), attente:M.attente(), livreurs:M.livreurs(), top:M.topVentes(), tableau:M.tableau(moi), alertes:M.alertesPour(moi), delais:M.droitsDe(moi).commande ? M.tempsAttente() : null }));
+    service:M.etatService(), resas:M.resas({ du:M.jourCourant(), au:M.jourCourant() }), attente:M.attente(), livreurs:M.livreurs(), top:M.topVentes(), tableau:M.tableau(moi), alertes:M.alertesPour(moi), delais:M.droitsDe(moi).commande ? M.tempsAttente() : null,
+    alertesCuisine:M.alertesCuisinePour(moi), pretsDeSuite:M.pretsDeSuitePour(moi) }));   // lot 5
   route('etat', null, ()=>etatSysteme());
 
   route('cmd/creer', 'commande', (moi, b)=>M.creerCmd(moi, b));
@@ -262,12 +263,19 @@ function demarrer(opts){
   route('delai/refuser', 'commande', (moi, b)=>M.refuserDelai(moi, b));
   route('delai/nouveau', 'commande', (moi, b)=>M.nouveauDelai(moi, b));
   route('cuisine/statut', 'cuisine', (moi, b)=>M.statutParts(moi, b));
-  route('cuisine/sortie', 'cuisine', (moi, b)=>M.sortie(moi, b));
+  // lot 5 : sortie et coche au passe : droit « Passeur » ou remplaçant identifié par son PIN (contrôlé dans le métier)
+  route('cuisine/sortie', null, (moi, b)=>M.sortie(moi, b));
+  route('passe/cocher', null, (moi, b)=>M.cocher(moi, b));
+  route('cuisine/alertes', null, (moi)=>M.alertesCuisinePour(moi));
+  route('cuisine/vu', 'cuisine', (moi, b)=>M.alerteCuisineVue(moi, b));
+  route('prets-de-suite', null, (moi)=>M.pretsDeSuitePour(moi));
+  route('prets-de-suite/vendre', 'commande', (moi, b)=>M.vendrePretDeSuite(moi, b));
+  route('prets-de-suite/repas', 'commande', (moi, b)=>M.repasPretDeSuite(moi, b));
   route('cuisine/presence', 'cuisine', (moi, b)=>M.presenceCuisine(moi, b));
   route('cuisine/reaffecter', 'cuisine', (moi, b)=>M.reaffecter(moi, b));
   route('cuisine/refaire', 'cuisine', (moi, b)=>M.refaire(moi, b));
   route('cuisine/pause', 'cuisine', (moi, b)=>M.pausePoste(moi, b));
-  route('cuisine/appel', 'cuisine', (moi, b)=>M.appelServeur(moi, b));
+  route('cuisine/appel', null, (moi, b)=>M.appelServeur(moi, b));
   route('carte/epuise', null, (moi, b)=>{ M.epuise(moi, b.id, b.val); return { ok:true }; });
   route('carte/stock', null, (moi, b)=>{ M.stockArt(moi, b.id, b.stock); return { ok:true }; });
 
