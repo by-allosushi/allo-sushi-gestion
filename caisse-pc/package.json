@@ -1,10 +1,10 @@
 {
   "name": "allo-sushi-caisse",
-  "version": "2026.12.14",
+  "version": "2.0.8",
   "private": true,
   "description": "Caisse maison Allo Sushi : serveur local hors ligne pour le PC du restaurant (aucune dépendance)",
   "scripts": {
     "start": "node serveur/index.js",
-    "test": "node --test --test-force-exit tests/metier.test.js"
+    "test": "node --test --test-force-exit tests/*.test.js"
   }
 }

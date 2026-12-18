@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Allo Sushi — Commandes</title>
+<link rel="icon" href="/icone.svg">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0b1120;color:#f8fafc;font-family:system-ui,"Segoe UI",Roboto,"Noto Sans Arabic",Tahoma,sans-serif;overflow:hidden}
+.haut{display:flex;align-items:center;gap:20px;padding:2vh 3vw;border-bottom:2px solid #1e293b}
+.haut img{height:9vh;width:9vh;border-radius:2vh;background:#fff;object-fit:contain}.haut b{font-size:5vh;flex:1}.haut .h{font-size:5vh;font-weight:800;font-variant-numeric:tabular-nums}
+.cols{display:grid;grid-template-columns:1fr 1.25fr;height:84vh}
+.col{padding:2vh 3vw}.col h2{margin:0 0 2vh;font-size:4.5vh;display:flex;justify-content:space-between}.col h2 small{font-size:3vh;opacity:.7}
+.prep{border-inline-end:2px solid #1e293b}.prep h2{color:#fbbf24}.prets h2{color:#4ade80}
+.nums{display:flex;flex-wrap:wrap;gap:2vh;align-content:flex-start}
+.n{font-weight:900;border-radius:2vh;text-align:center;font-variant-numeric:tabular-nums}
+.prep .n{font-size:6vh;padding:1.2vh 2.4vw;background:#1e293b;color:#fde68a}
+.prets .n{font-size:9vh;padding:1.6vh 3vw;background:#14532d;color:#fff;box-shadow:0 0 0 .5vh #22c55e}
+.n small{display:block;font-size:2.6vh;font-weight:600;opacity:.85}
+.n.nouveau{animation:clign 1s 6}@keyframes clign{50%{background:#22c55e;transform:scale(1.08)}}
+.off{position:fixed;bottom:1vh;right:1vw;font-size:2vh;color:#f87171}
+</style>
+</head>
+<body>
+<div class="haut"><img id="logo" src="/logo.png"><b id="nom">Allo Sushi</b><span class="h" id="heure"></span></div>
+<div class="cols"><div class="col prep"><h2><span>En préparation</span><small>قيد التحضير</small></h2><div class="nums" id="prep"></div></div>
+<div class="col prets"><h2><span>Prêt — à récupérer</span><small>جاهز</small></h2><div class="nums" id="prets"></div></div></div>
+<div class="off" id="off" hidden>● hors ligne</div>
+<script>
+(function(){
+  const vus = new Set(); let premier = true;
+  const esc = (s)=>String(s == null ? '' : s).replace(/[&<>"]/g, c=>({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+  function bip(){ try{ const a = new (window.AudioContext || window.webkitAudioContext)(); [0, .25].forEach((t, i)=>{ const o = a.createOscillator(), g = a.createGain(); o.frequency.value = i ? 1046 : 784; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.25, a.currentTime + t); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + t + .4); o.start(a.currentTime + t); o.stop(a.currentTime + t + .45); }); }catch(e){} }
+  function rendre(d){
+    document.getElementById('nom').textContent = d.resto || 'Allo Sushi';
+    if(d.logo) document.getElementById('logo').src = d.logo;
+    document.getElementById('prep').innerHTML = d.prep.map(c=>'<div class="n">' + c.num + (c.nom ? '<small>' + esc(c.nom) + '</small>' : '') + '</div>').join('');
+    let nouveau = false;
+    document.getElementById('prets').innerHTML = d.prets.slice(0, 12).map(c=>{ const n = !vus.has(c.num); if(n){ vus.add(c.num); if(!premier) nouveau = true; } return '<div class="n' + (n && !premier ? ' nouveau' : '') + '">' + c.num + (c.nom ? '<small>' + esc(c.nom) + '</small>' : '') + '</div>'; }).join('');
+    if(nouveau) bip();
+    premier = false;
+  }
+  function ouvrir(){
+    const f = new EventSource('/api/flux-public?canal=tv');
+    f.addEventListener('tv', (e)=>{ document.getElementById('off').hidden = true; rendre(JSON.parse(e.data)); });
+    f.addEventListener('error', ()=>{ document.getElementById('off').hidden = false; });
+  }
+  const h = ()=>{ document.getElementById('heure').textContent = new Date().toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }); };
+  h(); setInterval(h, 1000);
+  document.body.addEventListener('click', ()=>{ if(document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{}); });
+  ouvrir();
+})();
+</script>
+</body>
+</html>

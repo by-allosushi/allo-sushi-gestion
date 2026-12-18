@@ -1325,7 +1325,8 @@
    "actif": true,
    "epuise": false,
    "options": [],
-   "formule": []
+   "formule": [],
+   "enLigne": false
   },
   {
    "id": "a-hamoud-selecto-employe",
@@ -1339,7 +1340,8 @@
    "actif": true,
    "epuise": false,
    "options": [],
-   "formule": []
+   "formule": [],
+   "enLigne": false
   },
   {
    "id": "a-coca-employe",
@@ -1353,7 +1355,8 @@
    "actif": true,
    "epuise": false,
    "options": [],
-   "formule": []
+   "formule": [],
+   "enLigne": false
   },
   {
    "id": "a-coca-zero-employe",
@@ -1367,7 +1370,8 @@
    "actif": true,
    "epuise": false,
    "options": [],
-   "formule": []
+   "formule": [],
+   "enLigne": false
   },
   {
    "id": "a-schweppes-employe",
@@ -1381,7 +1385,8 @@
    "actif": true,
    "epuise": false,
    "options": [],
-   "formule": []
+   "formule": [],
+   "enLigne": false
   }
  ]
 }

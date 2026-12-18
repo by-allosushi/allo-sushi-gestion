@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Allo Sushi — démo de la caisse v2</title>
+<meta name="claude:search" content="Démo interactive d’une caisse de restaurant qui tourne entièrement dans la page. On passe d’un appareil à l’autre : caisse PC, téléphone du serveur, tablette cuisine, commande client par QR, TV des commandes et écran client, tous reliés. Logiciel de point de vente, prise de commande et écran cuisine.">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#1d1f24;color:#eee}
+  body{display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#111317;border-bottom:1px solid #2c2f36;flex-wrap:wrap}
+  header img{height:34px;border-radius:6px}
+  header h1{font-size:15px;margin:0 8px 0 0;font-weight:600;white-space:nowrap}
+  nav{display:flex;gap:6px;flex-wrap:wrap}
+  nav button{background:#2a2d34;color:#ddd;border:1px solid #3a3e47;border-radius:8px;padding:7px 11px;font-size:14px;cursor:pointer}
+  nav button.on{background:#d9382c;border-color:#d9382c;color:#fff}
+  #aide{margin-left:auto;background:none;border:1px solid #555;color:#ccc;border-radius:8px;padding:6px 10px;cursor:pointer}
+  main{flex:1;display:flex;min-height:0}
+  #scene{flex:1;display:flex;align-items:center;justify-content:center;overflow:auto;padding:12px;min-width:0}
+  .appareil{display:none;background:#000;border-radius:18px;padding:10px;box-shadow:0 8px 30px #0008;flex-direction:column}
+  .appareil.on{display:flex}
+  .appareil .nom{font-size:12px;color:#999;text-align:center;padding:0 0 6px}
+  .appareil iframe{border:0;background:#fff;border-radius:8px;display:block}
+  .pc iframe{width:min(1280px,calc(100vw - 330px));height:calc(100vh - 110px)}
+  .tel iframe{width:390px;height:min(780px,calc(100vh - 120px))}
+  .tab iframe{width:min(1024px,calc(100vw - 330px));height:min(700px,calc(100vh - 120px))}
+  .tv iframe{width:min(1280px,calc(100vw - 330px));height:min(720px,calc(100vh - 120px))}
+  aside{width:290px;background:#15171b;border-left:1px solid #2c2f36;padding:12px 14px;overflow:auto;font-size:13.5px;line-height:1.45}
+  aside h2{font-size:14px;margin:4px 0 8px;color:#fff}
+  aside table{width:100%;border-collapse:collapse;margin:6px 0 12px}
+  aside td,aside th{border-bottom:1px solid #2c2f36;padding:4px 3px;text-align:left}
+  aside th{color:#aaa;font-weight:500}
+  aside code{background:#2a2d34;padding:1px 5px;border-radius:4px;font-size:13px}
+  aside p{margin:6px 0}
+  aside .note{color:#aaa;font-size:12.5px}
+  aside.cache{display:none}
+  @media (max-width:900px){aside{display:none}.pc iframe,.tab iframe,.tv iframe{width:calc(100vw - 50px)}}
+</style>
+</head>
+<body>
+<header>
+  <img src="LOGO_DATA" alt="">
+  <h1>Démo caisse v2</h1>
+  <nav id="nav"></nav>
+  <button id="aide" onclick="document.querySelector('aside').classList.toggle('cache')">Codes ⓘ</button>
+</header>
+<main>
+  <div id="scene"></div>
+  <aside>
+    <h2>Comment essayer</h2>
+    <p>C'est la <b>vraie caisse</b> qui tourne dans cette page, sans internet ni serveur. Tous les écrans sont reliés : une commande prise sur le téléphone du serveur arrive en cuisine, à la TV et à la caisse.</p>
+    <table>
+      <tr><th>Personne</th><th>Rôle</th><th>Code</th></tr>
+      <tr><td>Soufyane</td><td>Gérant</td><td><code>000000</code></td></tr>
+      <tr><td>Yasmine</td><td>Caissière</td><td><code>3333</code></td></tr>
+      <tr><td>Karim</td><td>Serveur</td><td><code>1111</code></td></tr>
+      <tr><td>Amine</td><td>Cuisine Sushi (arabe)</td><td><code>2222</code></td></tr>
+      <tr><td>Walid</td><td>Cuisine Wok</td><td><code>4444</code></td></tr>
+    </table>
+    <p><b>Idées d'essai :</b></p>
+    <p>1. Téléphone : Karim prend la table 5 et envoie en cuisine.<br>2. Tablette cuisine : Walid ou Amine voit le bon et le marque prêt.<br>3. Caisse PC : Yasmine encaisse la table.<br>4. Client QR : commandez comme un client (FR, عربي, EN).<br>5. Caisse PC avec Soufyane : Gestion, Rapport, Plan de salle.</p>
+    <p class="note">Des commandes d'exemple sont déjà là. Rien n'est enregistré : recharger la page remet la démo à zéro. Les impressions et la synchro Firebase ne marchent pas dans la démo (elles marchent dans le vrai programme).</p>
+  </aside>
+</main>
+<script>
+/*SERVEUR*/
+</script>
+<script>
+/*PAGES*/
+const APPAREILS = [
+  { id:'pc', titre:'💻 Caisse PC', cls:'pc', page:'app', nom:'PC de la caisse' },
+  { id:'tel', titre:'📱 Téléphone serveur', cls:'tel', page:'app', nom:'Téléphone du serveur' },
+  { id:'cui', titre:'📟 Tablette cuisine', cls:'tab', page:'app', nom:'Tablette de la cuisine' },
+  { id:'qr', titre:'🧾 Client (QR table 5)', cls:'tel', page:'client', nom:'Téléphone du client' },
+  { id:'tv', titre:'📺 TV commandes', cls:'tv', page:'tv', nom:'TV de la salle' },
+  { id:'ecran', titre:'🖥️ Écran client', cls:'tab', page:'ecran', nom:'Écran face au client' }
+];
+const echap = (t)=>String(t).replace(/<\/script/gi, '<\\/script');
+function docDe(page, id, qr){
+  const p = PAGES[page];
+  return '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>' + p.css + '</style></head><body>' + p.corps +
+    '<script>window.DEMO_ID=' + JSON.stringify(id + '-') + ';window.DEMO_QR=' + JSON.stringify(qr || '') + ';' + echap(FETCH_DEMO) + '<\/script>' +
+    '<script>' + echap(p.js) + '<\/script></body></html>';
+}
+const cadres = {};
+function charger(a, page){
+  const qr = page === 'client' && a.id === 'qr' ? DEMO.qr() : '';
+  cadres[a.id].srcdoc = docDe(page, a.id, qr);
+}
+function montrer(id){
+  for(const a of APPAREILS){
+    const on = a.id === id;
+    if(on && !cadres[a.id]){
+      const boite = document.createElement('div'); boite.className = 'appareil ' + a.cls; boite.id = 'ap-' + a.id;
+      boite.innerHTML = '<div class="nom">' + a.nom + '</div>';
+      const f = document.createElement('iframe'); f.title = a.nom; boite.appendChild(f);
+      document.getElementById('scene').appendChild(boite); cadres[a.id] = f; charger(a, a.page);
+    }
+    const b = document.getElementById('ap-' + a.id); if(b) b.classList.toggle('on', on);
+    document.querySelector('[data-ap="' + a.id + '"]').classList.toggle('on', on);
+  }
+}
+/* appelé par les écrans : TV / écran client ouverts depuis la caisse, tablette posée sur une table, sortie de la tablette */
+window.demoAller = function(quoi, id){
+  id = String(id || '').replace(/-$/, '');
+  const a = APPAREILS.find(x=>x.id === id);
+  if(quoi === 'tablette' && a){ charger(a, 'client'); return; }
+  if(quoi === 'caisse' && a){ charger(a, a.page); return; }
+  if(quoi === 'tv' || quoi === 'ecran') montrer(quoi);
+};
+document.getElementById('nav').innerHTML = APPAREILS.map(a=>'<button data-ap="' + a.id + '">' + a.titre + '</button>').join('');
+document.getElementById('nav').onclick = (e)=>{ const b = e.target.closest('button'); if(b) montrer(b.dataset.ap); };
+montrer('pc');
+</script>
+</body>
+</html>

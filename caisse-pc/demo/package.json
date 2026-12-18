@@ -1,0 +1,7 @@
+{
+  "name": "allo-sushi-caisse-demo",
+  "private": true,
+  "description": "Démo interactive : la vraie caisse tourne dans une seule page web (données d'exemple, rien n'est enregistré)",
+  "scripts": { "construire": "node construire.js" },
+  "devDependencies": { "esbuild": "*", "path-browserify": "*", "events": "*", "buffer": "*" }
+}

@@ -1,50 +1,48 @@
-# Caisse maison Allo Sushi
+# Caisse maison Allo Sushi (version 2)
 
-Caisse qui tourne **sur le PC Windows du restaurant**, sans internet. Les tablettes et téléphones s'y connectent par le Wi-Fi du resto.
-Quand internet est là, les rapports Z et les commandes partent tout seuls vers l'application de gestion (rubrique « Caisse maison »).
+Caisse du restaurant qui marche **sans internet** : toutes les données sont sur le PC de la caisse.
+Les tablettes, téléphones, écrans cuisine et l'écran TV s'y connectent par le Wi-Fi du resto.
+Quand internet revient, le rapport et les ventes partent vers l'application de gestion (Firebase).
 
-## Installer (une fois, avec internet)
+## Installer
 
-1. Sur le PC du resto, télécharger le dossier du programme (GitHub › Code › Download ZIP) et le dézipper.
-2. Ouvrir `caisse-pc\windows`, clic droit sur `installer-caisse.ps1` › **Exécuter avec PowerShell**, accepter la question de Windows.
-3. Le script copie le programme dans `C:\AlloSushi\caisse`, télécharge Node.js, ouvre le pare-feu (port 8080),
-   règle le démarrage automatique et crée le raccourci **Caisse Allo Sushi** sur le bureau.
-4. La caisse s'ouvre dans le navigateur : créer le compte administrateur (nom + code PIN).
+Les fichiers à installer sont dans les **Releases** du dépôt GitHub (fabriqués automatiquement à chaque modification) :
 
-Pour mettre à jour plus tard : retélécharger le dossier et relancer `installer-caisse.ps1`. **Les données ne sont jamais effacées.**
-
-## Premiers réglages (Gestion)
-
-| Onglet | À faire |
+| Appareil | Fichier |
 |---|---|
-| Personnel | Créer chaque employé avec son code PIN (4 à 6 chiffres) et son rôle : caissier, serveur, cuisine |
-| Imprimantes | Adresse IP de la Xprinter (page d'autotest : maintenir FEED à l'allumage), port 9100, cocher les rôles, « Imprimer un test » |
-| Réglages et tables | Nombre de tables, frais de livraison, remise maximum sans accord, bons papier par poste |
-| Carte | Reprise de Resto Pro (73 articles). Vérifier les prix et le poste (Sushi / Wok / Bar) de chaque catégorie |
-| Internet / Firebase | Compte du programme du PC (le même que la synchro Resto Pro), cocher « Envoi activé » |
+| PC Windows 10/11 (64 bits) | `Allo-Sushi-Caisse-Setup-<version>-x64.exe` |
+| Tablette / téléphone Android | `Allo-Sushi-Caisse-<version>.apk` |
 
-## Sur les tablettes et téléphones
+**PC** : ouvrir le Setup, suivre les étapes. Si Windows affiche « Windows a protégé votre ordinateur » : « Informations complémentaires » › « Exécuter quand même ».
+Au premier lancement, choisir :
+- **Caisse principale** : le PC de la caisse. Il garde les données (`C:\AlloSushi\caisse\donnees`), démarre avec Windows,
+  et continue de tourner près de l'horloge quand on ferme la fenêtre. Une seule par restaurant.
+- **Poste secondaire** : un autre PC, qui ouvre la caisse principale trouvée sur le réseau.
 
-Ouvrir l'adresse affichée dans Gestion › État du système (ex. `http://192.168.1.20:8080`), puis « Ajouter à l'écran d'accueil ».
-Conseil : réserver une adresse IP fixe pour le PC dans la box (sinon l'adresse peut changer).
+L'installateur ouvre le pare-feu (port 8080), arrête l'ancienne caisse (version 1) et **reprend ses données**. Les données ne sont jamais effacées à la désinstallation.
 
-- **Commandes** : plan de salle, à emporter, livraison (client retrouvé par son téléphone).
-- **Cuisine** : choisir le poste (Sushi, Wok ou Bar) une fois ; l'écran reste sur ce poste. Toucher un plat = prêt.
-- **Passe** : chaque commande avec un voyant par poste ; « Servie / Remise au livreur » ferme le suivi.
-- **Rapport Z** : chiffres du jour, contrôle des remises, annulations et offerts ; « Clôturer la journée » imprime le Z.
+**Android** : copier l'APK sur l'appareil, l'ouvrir, autoriser l'installation. L'application trouve la caisse sur le Wi-Fi
+(ou on tape l'adresse affichée dans le menu de son nom, sur la caisse). L'écran reste allumé.
 
-## Coupures
+## Premiers réglages (menu « Réglages », gérant)
 
-- **Internet coupé** : rien ne change au resto. Les envois vers Firebase attendent et partent au retour.
-- **Courant coupé** : chaque action est écrite sur le disque tout de suite. Au redémarrage du PC, la caisse se relance
-  seule et retrouve toutes les commandes. Un onduleur (PC + box Wi-Fi + imprimante) reste fortement conseillé.
-- **Imprimante éteinte** : les bons attendent et sortent dès qu'elle revient (voyant 🖨 orange en haut de l'écran).
+1. **Personnel et droits** : un employé = un nom, un rôle, une langue (français, arabe, anglais), un code provisoire.
+2. **Carte et prix** : photos, options et suppléments, formules, allergènes, temps de préparation, emballages.
+3. **Plan de salle** : glisser les tables. **QR et tablettes** : imprimer les QR des tables.
+4. **Imprimantes** : une par poste (Sushi, Wok, Bar) + caisse ; « Bons en arabe » imprime en image.
+5. **Internet / Firebase** : compte de la caisse (créé dans l'application de gestion, Utilisateurs).
+
+Le code du gérant **000000** est provisoire : le changer avant la mise en service (menu de son nom › « Changer mon code »).
+
+## Adresses utiles (sur le Wi-Fi du resto)
+
+- `http://<adresse-de-la-caisse>:8080` : la caisse (personnel)
+- `/tv` : écran TV des commandes prêtes · `/ecran` : écran tourné vers le client · `/t/<code>` : QR d'une table
 
 ## Pour le développeur
 
-- `serveur/` : Node.js sans aucune dépendance. `index.js` (HTTP + flux en direct), `metier.js` (règles), `stockage.js`
-  (journal + photo, résistant aux coupures), `impression.js` + `bons.js` (ESC/POS), `synchro.js` (Firestore REST).
-- `public/` : l'application des écrans (HTML/CSS/JS sans outil de construction).
-- Données : `donnees/etat.json` + `donnees/journal.jsonl`, copies datées dans `donnees/copies/` à chaque clôture.
-- Tests : `npm test` (dans `caisse-pc`). Lancer en local : `npm start` puis http://localhost:8080
-  (`CAISSE_PORT` et `CAISSE_DONNEES` pour changer le port et le dossier des données).
+- `serveur/` : Node.js sans dépendance (`node serveur/index.js`, variables `CAISSE_PORT`, `CAISSE_DONNEES`). Moteur : `metier.js` + `m-*.js`.
+- `public/` : écrans (JS classique, `js/*.js`), traductions `js/i18n.js` (`node outils/i18n-cles.js` liste ce qui manque).
+- `bureau/` : programme Windows (Electron, `npm start` ; installateur NSIS par electron-builder).
+- `android/` : application Android (Capacitor ; le projet Android est créé à la fabrication).
+- Tests : `npm test`. Fabrication : `.github/workflows/caisse-installateurs.yml`.

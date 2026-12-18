@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Allo Sushi — Votre commande</title>
+<link rel="icon" href="/icone.svg">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0f172a;color:#f8fafc;font-family:system-ui,"Segoe UI",Roboto,"Noto Sans Arabic",Tahoma,sans-serif;overflow:hidden}
+.attente{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vh;text-align:center}
+.attente img{width:28vh;height:28vh;border-radius:5vh;background:#fff;object-fit:contain}.attente b{font-size:6vh}.attente span{font-size:3.5vh;opacity:.75}
+.cmd{display:grid;grid-template-rows:auto 1fr auto;height:100%}
+.haut{display:flex;align-items:center;gap:2vw;padding:2.5vh 3vw;background:#1e293b}.haut img{height:8vh;width:8vh;border-radius:1.6vh;background:#fff;object-fit:contain}.haut b{font-size:4vh;flex:1}.haut span{font-size:3.4vh;font-weight:800}
+.lignes{overflow:hidden;padding:2vh 3vw;display:flex;flex-direction:column;justify-content:flex-end}
+.l{display:flex;gap:2vw;font-size:3.6vh;padding:1.2vh 0;border-bottom:1px solid #1e293b}.l .q{font-weight:900;min-width:5vw}.l .n{flex:1}.l .n small{display:block;font-size:2.3vh;opacity:.7}.l .p{font-weight:800;font-variant-numeric:tabular-nums}
+.l.of .p{color:#4ade80}
+.bas{padding:2.5vh 3vw;background:#020617;display:flex;flex-direction:column;gap:1vh}
+.t{display:flex;justify-content:space-between;font-size:3.4vh}.t.gros{font-size:7vh;font-weight:900}.t.rendu{color:#4ade80;font-size:5vh;font-weight:900}
+.merci{position:fixed;inset:0;background:#0f172a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vh;font-size:8vh;font-weight:900;text-align:center}
+.merci span{font-size:4vh;opacity:.8;font-weight:600}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function(){
+  const poste = new URLSearchParams(location.search).get('poste') || 'caisse';
+  const esc = (s)=>String(s == null ? '' : s).replace(/[&<>"]/g, c=>({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+  const nb = (n)=>Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/ /g, ' ');
+  function rendre(d){
+    const app = document.getElementById('app'), logo = d.logo || '/logo.png';
+    const c = d.cmd;
+    if(!c) return app.innerHTML = '<div class="attente"><img src="' + esc(logo) + '"><b>' + esc(d.resto || 'Allo Sushi') + '</b><span>Bienvenue · مرحبا بكم · Welcome</span></div>';
+    const reste = Math.max(0, c.total - (c.paye || 0));
+    app.innerHTML = '<div class="cmd"><div class="haut"><img src="' + esc(logo) + '"><b>' + esc(d.resto || '') + '</b><span>N° ' + c.num + (c.table ? ' · Table ' + esc(c.table) : '') + '</span></div>' +
+      '<div class="lignes">' + c.lignes.slice(-9).map(l=>'<div class="l' + (l.offert ? ' of' : '') + '"><span class="q">' + l.qte + '×</span><span class="n">' + esc(l.nom) + (l.nom_ar ? ' <small dir="rtl">' + esc(l.nom_ar) + '</small>' : '') + (l.opts.length ? '<small>' + esc(l.opts.join(' · ')) + '</small>' : '') + '</span><span class="p">' + (l.offert ? 'Offert' : nb(l.qte * l.prix)) + '</span></div>').join('') + '</div>' +
+      '<div class="bas">' + (c.remise ? '<div class="t"><span>Remise · تخفيض</span><span>− ' + nb(c.remise) + ' DA</span></div>' : '') + (c.frais ? '<div class="t"><span>Livraison · توصيل</span><span>' + nb(c.frais) + ' DA</span></div>' : '') +
+      '<div class="t gros"><span>Total · المجموع</span><span>' + nb(c.total) + ' DA</span></div>' + (c.paye && reste ? '<div class="t"><span>Reste à payer · الباقي</span><span>' + nb(reste) + ' DA</span></div>' : '') +
+      (c.rendu ? '<div class="t rendu"><span>Monnaie rendue · الباقي لكم</span><span>' + nb(c.rendu) + ' DA</span></div>' : '') + '</div></div>' +
+      (d.merci ? '<div class="merci">Merci ! · شكرا !' + (c.rendu ? '<span>Monnaie : ' + nb(c.rendu) + ' DA</span>' : '') + '<span>À bientôt · إلى اللقاء</span></div>' : '');
+  }
+  const f = new EventSource('/api/flux-public?canal=ecran&poste=' + encodeURIComponent(poste));
+  f.addEventListener('ecran', (e)=>rendre(JSON.parse(e.data)));
+  document.body.addEventListener('click', ()=>{ if(document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{}); });
+})();
+</script>
+</body>
+</html>
