@@ -27,7 +27,7 @@ module.exports = {
   messageDuJour(moi, x){
     this.exiger(moi, 'gestion');
     const t = txt(x.texte, 500);
-    this.majCfg(c=>{ c.messageJour = t ? { texte:t, le:nowISO(), par:moi.nom, jour:this.jourCourant() } : null; });
+    this.majCfg(c=>{ c.messageJour = t ? { texte:t, le:nowISO(), par:moi.nom, jour:this.jourCourant() } : null; }, moi);
     return { ok:true };
   },
 
@@ -105,9 +105,7 @@ module.exports = {
     this.versSync('pos_jours', jour, R2);
     this.action(moi, 'Clôture de la journée ' + jour + ' — CA ' + money(R2.ca) + (compte ? ' — écart caisse ' + money(compte.ecart) : ''), { type:'cloture', montant:R2.ca });
     try{ this.s.copieDuJour(jour); }catch(e){ console.error('Copie du jour impossible', e.message); }
-    // ménage : journal des actions gardé 6 mois
-    const limite = new Date(Date.now() - 183 * 86400000).toISOString();
-    for(const [id, a] of Object.entries(this.s.col('actions'))) if(a.le < limite) this.s.del('actions', id);
+    // lot 1 : le journal des actions n'est plus jamais effacé (historique gardé pour toujours)
     this.imprimer('z', { R:R2 });
     this.diffuser('jour', { jour:this.jourCourant() });
     return R2;
