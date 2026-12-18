@@ -51,7 +51,7 @@ const estGerant = ()=>!!(S.moi && S.moi.role === 'admin');
 const nomPoste = (id)=>{ const p = ((S.cfg && S.cfg.postes) || []).find(x=>x.id === id); return p ? (LANGUE === 'ar' && p.nom_ar ? p.nom_ar : p.nom) : (id || '—'); };
 const artDe = (id)=>S.carte.arts.find(a=>a.id === id);
 const posteArt = (a)=>{ if(!a) return ''; if(a.poste) return a.poste; const c = S.carte.cats.find(x=>x.id === a.cat); return c ? c.poste : ''; };
-const roleNom = (r)=>T(({ admin:'Gérant', responsable:'Responsable', caissier:'Caissier', serveur:'Serveur', cuisine:'Cuisinier' })[r] || r);
+const roleNom = (r)=>T(({ admin:'Gérant', responsable:'Responsable', caissier:'Caissier', serveur:'Serveur', cuisine:'Cuisinier', epouse:'Épouse du gérant' })[r] || r);
 
 /* ---------- messages ---------- */
 function toast(msg, err){
@@ -130,6 +130,7 @@ function ouvrirFlux(){
   // lot 4 : temps d'attente annoncé (caisses, tablettes) et commandes en retard sur l'heure promise (passeur, responsable)
   on('delais', (d)=>{ S.delais = d; majPills(); rendreBientot(); });
   on('retard', (d)=>{ if(S.vue !== 'cuisine' || ['responsable', 'admin'].includes(S.moi.role)){ son('retard'); toast('⏰ ' + (d.type === 'salle' ? T('Table') + ' ' + d.table : '#' + d.num) + ' : ' + T('en retard sur l\'heure promise') + ' (' + hhmm(d.heure) + ')', true); } rendreBientot(); });
+  on('remise', ()=>{ S.moi.argent = Object.assign({}, S.moi.argent, { remises:((S.moi.argent || {}).remises || 0) + 1 }); son('appel'); toast('💰 ' + T('Argent à confirmer'), false); if(S.ui) S.ui.argentCharge = false; rendreBientot(); });   // lot 8
   on('alerteGerant', (d)=>{ S.alertes = [d].concat((S.alertes || []).filter(a=>a.id !== d.id)); son('appel'); toast('⚠ ' + d.texte, true); rendreBientot(); });   // lot 3
   // lot 5 : bandeaux rouges des annulations et modifications après envoi ; liste « prêt tout de suite »
   on('alertesCuisine', (d)=>{
@@ -298,11 +299,12 @@ document.addEventListener('keydown', (e)=>{
 const VUES = {};   // nom -> { ic, t, montre(), rendre() }
 function vuesNav(){
   const ordre = {
-    admin:['tableau', 'salle', 'comptoir', 'passe', 'bons', 'prets', 'cuisine', 'resas', 'clients', 'cloture', 'stock', 'qualite', 'rh', 'finances', 'gestion', 'gestionWeb'],
-    responsable:['salle', 'comptoir', 'passe', 'bons', 'prets', 'cuisine', 'resas', 'tableau', 'clients', 'cloture', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
-    caissier:['salle', 'comptoir', 'passe', 'bons', 'prets', 'resas', 'clients', 'cloture', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
-    serveur:['salle', 'passe', 'bons', 'prets', 'resas', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
-    cuisine:['cuisine', 'passe', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb']
+    admin:['tableau', 'salle', 'comptoir', 'passe', 'bons', 'prets', 'cuisine', 'resas', 'clients', 'cloture', 'tresorerie', 'stock', 'qualite', 'rh', 'finances', 'gestion', 'gestionWeb'],
+    responsable:['salle', 'comptoir', 'passe', 'bons', 'prets', 'cuisine', 'resas', 'tableau', 'clients', 'cloture', 'tresorerie', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
+    caissier:['salle', 'comptoir', 'passe', 'bons', 'prets', 'resas', 'clients', 'cloture', 'tresorerie', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
+    serveur:['salle', 'passe', 'bons', 'prets', 'resas', 'tresorerie', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
+    cuisine:['cuisine', 'passe', 'tresorerie', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
+    epouse:['tresorerie']   // lot 8 : confirme l'argent reçu pour le gérant
   }[S.moi.role] || ['salle'];
   ordre.unshift('accueil');   // 🏠 la fenêtre principale : vue globale de ses rubriques
   return ordre.filter(v=>VUES[v] && (!VUES[v].montre || VUES[v].montre()));

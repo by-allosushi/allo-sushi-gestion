@@ -9,7 +9,7 @@ const path = require('path');
 const os = require('os');
 const { Stockage } = require('./stockage');
 const { Metier, ErreurMetier, DROITS, ROLES, MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS } = require('./metier');
-const { LECTURE, LECTURE_ROLES, DROITS_INTERDITS, GEST_INTERDITS, CAISSES, ROLE_IMPRIMANTE_CAISSE } = require('./constantes');
+const { LECTURE, LECTURE_ROLES, DROITS_INTERDITS, GEST_INTERDITS, CAISSES, ROLE_IMPRIMANTE_CAISSE, COMPTES, ORIGINES, TYPES_ARGENT } = require('./constantes');
 const { FileImpression, Bon, verifier, listerImprimantesWindows } = require('./impression');
 const B = require('./bons');
 const { Synchro } = require('./synchro');
@@ -155,7 +155,7 @@ function demarrer(opts){
   const R = {};
   const route = (nom, droit, fn)=>{ R[nom] = { droit, fn }; };
   const ref = { DROITS, LECTURE, LECTURE_ROLES, DROITS_INTERDITS, GEST_INTERDITS, ROLES:Object.fromEntries(Object.entries(ROLES).map(([k, v])=>[k, v.nom])), DROITS_ROLES:Object.fromEntries(Object.entries(ROLES).map(([k, v])=>[k, v.droits])),
-    MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS, CAISSES };
+    MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS, CAISSES, COMPTES, ORIGINES, TYPES_ARGENT };
 
   route('ping', false, ()=>({ ok:true, app:'allo-sushi-caisse', version:VERSION, resto:(M.cfg().resto || {}).nom }));
   route('accueil', false, ()=>({ staff:M.staffPublic(), aucunAdmin:M.aucunAdmin(), resto:(M.cfg().resto || {}).nom, logo:((M.cfg().theme || {}).logo) || '', version:VERSION, reprise:M.reprise }));
@@ -242,6 +242,23 @@ function demarrer(opts){
   route('caisse/sortie', 'encaisser', (moi, b)=>M.sortieCaisse(moi, b));
   route('caisse/avance', 'encaisser', (moi, b)=>M.avanceCaisse(moi, b));   // lot 7 : avance rattachée à l'employé, accord d'un responsable
   route('rh/avances', 'personnel', (moi, b)=>M.avancesDe(moi, b));
+  // lot 8 : un seul registre de l'argent (droits contrôlés dans le métier : tiroir, fonds, banque, CCP, poche du gérant, destinataire d'une remise)
+  route('argent/moi', null, (moi)=>M.monArgent(moi));
+  route('argent/remettre', null, (moi, b)=>M.remettreArgent(moi, b));
+  route('argent/confirmer', null, (moi, b)=>M.confirmerRemise(moi, b));
+  route('argent/sortie', null, (moi, b)=>M.sortieArgent(moi, b));
+  route('argent/retrait', null, (moi, b)=>M.retraitGerant(moi, b));
+  route('argent/apport', null, (moi, b)=>M.apportGerant(moi, b));
+  route('argent/depart', null, (moi, b)=>M.soldeDepart(moi, b));
+  route('argent/corriger', null, (moi, b)=>M.corrigerMouvement(moi, b));
+  route('argent/confier', null, (moi, b)=>M.confierAvance(moi, b));
+  route('argent/ticket', null, (moi, b)=>M.ticketAvance(moi, b));
+  route('argent/monnaie', null, (moi, b)=>M.rendreMonnaie(moi, b));
+  route('argent/fermer', null, (moi, b)=>M.fermerAvance(moi, b));
+  route('argent/tresorerie', null, (moi, b)=>M.tresorerie(moi, b));
+  route('argent/charges', null, (moi, b)=>M.chargesPour(moi, b));
+  route('argent/reglages', null, (moi, b)=>M.reglerTresorerie(moi, b));
+  route('argent/photo', null, (moi, b)=>M.photo(moi, b));
   route('service/etat', null, ()=>M.etatService());
   route('service/ouvrir', 'encaisser', (moi, b)=>M.ouvrirService(moi, b));
   route('service/materiel', null, async ()=>{

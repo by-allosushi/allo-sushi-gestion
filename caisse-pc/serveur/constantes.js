@@ -36,7 +36,7 @@ const DROITS = {
   journal:      'Rapports et journal des actions'
 };
 /* Lot 2 : droits qu'un rôle ne peut jamais recevoir, même donnés par le gérant (« paie » = droit de gestion « Pointage et paie ») */
-const DROITS_INTERDITS = { responsable:['carte', 'personnel'], caissier:['fraisLivraison'], serveur:['fraisLivraison'], cuisine:['fraisLivraison'] };   // lot 6 : frais de livraison changés par un responsable ou le gérant seulement
+const DROITS_INTERDITS = { responsable:['carte', 'personnel'], caissier:['fraisLivraison'], serveur:['fraisLivraison'], cuisine:['fraisLivraison'], epouse:Object.keys(DROITS) };   // lot 6 : frais de livraison changés par un responsable ou le gérant seulement
 const GEST_INTERDITS = { responsable:['pointage'] };
 /* Lot 2 : autorisations de lecture. Chaque information est un bloc donné ou retiré par le gérant, par rôle et par employé.
    Le serveur n'envoie jamais à un appareil un bloc qui n'est pas donné. */
@@ -67,20 +67,30 @@ const LECTURE_ROLES = {
   responsable:['nbCmd', 'pertesNb', 'attente', 'passe', 'avis', 'objectif'],
   caissier:['objectif'],
   serveur:['objectif'],
-  cuisine:['objectif']
+  cuisine:['objectif'],
+  epouse:[]
 };
 const ROLES = {
   admin:      { nom:'Gérant (administrateur)', droits:Object.keys(DROITS) },
   responsable:{ nom:'Responsable', droits:['commande', 'encaisser', 'remise', 'offrir', 'annulerEnvoye', 'annulerCmd', 'rapport', 'tiroir', 'cuisine', 'passeur', 'livraison', 'fraisLivraison', 'reservations', 'tableau', 'epuise'] },
   caissier:   { nom:'Caissier',    droits:['commande', 'encaisser', 'remise', 'rapport', 'tiroir', 'cuisine', 'livraison', 'reservations', 'epuise'] },
   serveur:    { nom:'Serveur',     droits:['commande', 'reservations'] },
-  cuisine:    { nom:'Cuisinier',   droits:['cuisine', 'epuise'] }
+  cuisine:    { nom:'Cuisinier',   droits:['cuisine', 'epuise'] },
+  // lot 8 : l'épouse du gérant confirme avec son propre compte l'argent qu'elle reçoit pour lui ; aucun droit de caisse (décision E3 §12.2)
+  epouse:     { nom:'Épouse du gérant (reçoit l\'argent pour lui)', droits:[] }
 };
 const LANGUES = { fr:'Français', ar:'العربية', en:'English' };
 const BILLETS = [2000, 1000, 500, 200, 100, 50, 20, 10, 5];
 /* Lot 3 : les deux caisses, chacune avec son tiroir. Caisse 1 = salle (caisse principale), Caisse 2 = emporter, livraison, téléphone (SP4 §2).
    Imprimante qui ouvre le tiroir : rôle « caisse-salle » pour la Caisse 1, « caisse-comptoir » pour la Caisse 2. */
 const CAISSES = { C1:'Caisse 1', C2:'Caisse 2' };
+/* Lot 8 : registre de l'argent. Comptes, origines possibles d'une sortie d'argent, types de mouvements. */
+const COMPTES = { C1:'Caisse 1 (tiroir)', C2:'Caisse 2 (tiroir)', fonds:'Fonds du responsable', transit:'Argent en transit', banque:'Compte bancaire', ccp:'Compte CCP',
+  gerant:'Compte du gérant', exterieur:'Sorti du restaurant (dépenses, fournisseurs, salaires)', ecarts:'Écarts', depart:'Soldes de départ' };
+const ORIGINES = { tiroir:'Tiroir de la caisse', fonds:'Fonds du responsable', avance:'Avance confiée', banque:'Banque', ccp:'CCP', gerant:'Poche du gérant' };
+const TYPES_ARGENT = { remise:'Remise d\'argent', retraitGerant:'Retrait du gérant', apportGerant:'Apport du gérant', depense:'Dépense', achat:'Achat payé comptant',
+  fournisseur:'Paiement fournisseur', avance:'Avance sur salaire', salaire:'Salaire', depot:'Dépôt à la banque', avanceConfiee:'Avance confiée à l\'acheteur',
+  monnaie:'Monnaie rendue', ecart:'Écart', depart:'Solde de départ', correction:'Correction (opération inverse)', autre:'Autre sortie' };
 const ROLE_IMPRIMANTE_CAISSE = { C1:'caisse-salle', C2:'caisse-comptoir' };
 
-module.exports = { POSTES_DEFAUT, MODES, TYPES, NATURES, SOURCES, ALLERGENES, DROITS, ROLES, LANGUES, BILLETS, DROITS_INTERDITS, GEST_INTERDITS, LECTURE, LECTURE_ROLES, CAISSES, ROLE_IMPRIMANTE_CAISSE };
+module.exports = { POSTES_DEFAUT, MODES, TYPES, NATURES, SOURCES, ALLERGENES, DROITS, ROLES, LANGUES, BILLETS, DROITS_INTERDITS, GEST_INTERDITS, LECTURE, LECTURE_ROLES, CAISSES, ROLE_IMPRIMANTE_CAISSE, COMPTES, ORIGINES, TYPES_ARGENT };

@@ -47,6 +47,7 @@ module.exports = {
     const montant = entier(x.montant); if(montant <= 0) err('Montant vide');
     const caisse = this.exigerCaisse(moi);   // l'argent sort du tiroir de cette caisse
     this.exigerTiroirNonCompte(caisse);
+    this.exigerEspeces(caisse, montant);    // lot 8 : jamais plus que les espèces attendues du tiroir
     // accord d'un responsable ou du gérant ; une avance pour soi-même est accordée par quelqu'un d'autre (sauf le gérant)
     let resp = null;
     const soiMeme = (p)=>p.id === st.id && p.role !== 'admin';
@@ -64,6 +65,9 @@ module.exports = {
     const s = { id:idTemps('s'), jour, le, montant, motif:'Avance sur salaire — ' + st.nom + (motif ? ' (' + motif + ')' : ''), par:moi.nom, accord:resp.nom, caisse,
       type:'avance', avance:id, staffId:st.id };
     a.sortie = s.id;
+    // lot 8 : la sortie est aussi un mouvement du registre de l'argent (tiroir → hors du restaurant)
+    const m = this.ecrireMouvement(moi, { type:'avance', de:caisse, vers:'exterieur', montant, caisse, staffId:st.id, nom:st.nom, motif, origine:'tiroir', accord:resp.nom, accordId:resp.id, sortie:s.id, avance:id });
+    s.mouvement = m.id; a.mouvement = m.id;
     this.s.set('avances', id, a);
     this.s.set('sorties', s.id, s);   // déduite des espèces attendues de ce tiroir
     this.action(moi, 'Avance sur salaire ' + money(montant) + ' à ' + st.nom + ' (' + CAISSES[caisse] + ', tiroir)' + (motif ? ' : ' + motif : ''),

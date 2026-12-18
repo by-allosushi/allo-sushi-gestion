@@ -119,7 +119,7 @@ module.exports = {
   /* mouvements d'espèces de chaque tiroir pour une journée : par la date et la caisse de chaque mouvement (avant le lot 3 : Caisse 1) */
   tiroirs(jour){
     const T = {};
-    const t = (k)=>T[k] || (T[k] = { nom:CAISSES[k] || k, fond:0, especes:0, reglements:0, bons:0, pourboires:0, sorties:0, nbSorties:0, tiroirs:0 });
+    const t = (k)=>T[k] || (T[k] = { nom:CAISSES[k] || k, fond:0, especes:0, reglements:0, bons:0, pourboires:0, sorties:0, nbSorties:0, tiroirs:0, entrees:0 });
     for(const [k, o] of Object.entries(this.ouverturesDuJour(jour))) t(k).fond = entier(o.fond);
     for(const c of this.s.liste('cmd')){
       if(c.formation) continue;
@@ -134,12 +134,14 @@ module.exports = {
     for(const v of this.s.liste('ventesBons')) if(v.jour === jour && v.mode === 'especes') t(v.caisse || 'C1').bons += v.montant;
     for(const s of this.s.liste('sorties')) if(s.jour === jour){ t(s.caisse || 'C1').sorties += s.montant; t(s.caisse || 'C1').nbSorties++; }
     for(const a of this.s.liste('actions')) if(a.jour === jour && a.type === 'tiroir' && !a.formation) t(a.caisse || 'C1').tiroirs++;
+    // lot 8 : argent remis dans un tiroir par le registre (apport du gérant, monnaie d'une avance confiée, correction)
+    for(const m of this.s.liste('argent')) if(m.jour === jour && !m.formation && CAISSES[m.vers]) t(m.vers).entrees += m.montant;
     const comptes = this.comptesDuJour(jour);
     // tiroirs à compter : ceux qui ont servi, ceux des caisses déclarées, et au moins la Caisse 1
     for(const k of this.caissesDeclarees().concat(Object.keys(comptes))) t(k);
     if(!Object.keys(T).length) t('C1');
     for(const [k, x] of Object.entries(T)){
-      x.attendu = x.fond + x.especes + x.reglements + x.bons + x.pourboires - x.sorties;
+      x.attendu = x.fond + x.especes + x.reglements + x.bons + x.pourboires + x.entrees - x.sorties;
       x.compte = comptes[k] ? Object.assign({}, comptes[k]) : null;
     }
     return Object.fromEntries(Object.entries(T).sort(([a], [b])=>a.localeCompare(b)));   // Caisse 1 puis Caisse 2

@@ -27,6 +27,7 @@ const CFG_DEFAUT = ()=>({
   objectifs:{}, messageJour:null, alerteRetard:true,
   delais:{ priorite:['salle', 'emporter', 'livraison'], seuilGerant:15 },   // lot 4 : priorité par canal (décision E4 §13.4) et alerte au gérant au-delà de 15 min de retard
   cumulPromos:{ code:false, manuelle:false, points:false },   // lot 6 (G3) : pas de cumul par défaut avec une promotion (happy hour, plat du jour) ; le gérant l'autorise type par type
+  tresorerie:{ responsable:'', delaiAvanceH:24 },   // lot 8 : responsable qui garde le fonds ; avance confiée à fermer dans les 24 h (décision E6 §14.3)
   seuilEcart:1,        // lot 3 : écart de caisse à justifier et signalé au gérant dès 1 DA (décision E3 §12.1), réglable par le gérant
   fidelite:{ actif:false, daParPoint:100, seuil:100, valeur:500 },
   enligne:{ ouvert:true, tablette:'direct', qr:'validation', site:'appel', messageFerme:'Commandes en ligne fermées pour le moment' },
@@ -180,7 +181,8 @@ class Metier {
   moiPublic(st){
     return { id:st.id, nom:st.nom, role:st.role, droits:this.droitsDe(st), gest:st.role === 'admin' ? Object.assign(gestPropre({ sopstock:1, depenses:1, pointage:1, paie:1, restopro:1, achats:1, stocks:1, planning:1, haccp:1, fiches:1 }), { empCode:(st.gest || {}).empCode || '' }) : this.gestEffectif(st), langue:st.langue || 'fr', poste:st.poste || '', formation:!!st.formation,
       changerPin:!!st.pinProvisoire, taches:st.taches || [], checklist:st.checklist || [], checklistFaite:!!this.s.get('checklists', st.id + '_' + this.jourCourant()), lecture:this.lectureDe(st), remiseMax:st.remiseMax != null ? st.remiseMax : this.cfg().remiseMax,
-      caisse:this.caisseDe(st), caisseAppareil:CAISSES[st.caisse] ? st.caisse : '', unTiroir:!this.caissesDeclarees().length };   // lot 3 : caisse de cet appareil ('' = pas une caisse)
+      caisse:this.caisseDe(st), caisseAppareil:CAISSES[st.caisse] ? st.caisse : '', unTiroir:!this.caissesDeclarees().length,
+      argent:this.resumeArgent(st) };   // lot 8 : remises à confirmer et avances confiées   // lot 3 : caisse de cet appareil ('' = pas une caisse)
   }
   verifierPin(staffId, pin){
     const st = this.s.get('staff', staffId);
@@ -1184,6 +1186,6 @@ class Metier {
 
 Object.assign(Metier.prototype,
   require('./m-service'), require('./m-salle'), require('./m-cuisine'),
-  require('./m-clients'), require('./m-enligne'), require('./m-stats'), require('./m-droits'), require('./m-caisses'), require('./m-delais'), require('./m-passe'), require('./m-avances'));
+  require('./m-clients'), require('./m-enligne'), require('./m-stats'), require('./m-droits'), require('./m-caisses'), require('./m-delais'), require('./m-passe'), require('./m-avances'), require('./m-tresorerie'));
 
 module.exports = { Metier, ErreurMetier, DROITS, ROLES, MODES, TYPES, NATURES, SOURCES, ALLERGENES, LANGUES, BILLETS, money, heure, entier, txt };

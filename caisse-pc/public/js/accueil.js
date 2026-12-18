@@ -7,7 +7,7 @@
 const DESC_VUES = {
   tableau:'Chiffres du service en direct', salle:'Plan de salle et commandes à table', comptoir:'À emporter, téléphone et livraison',
   passe:'Plats prêts à servir', bons:'Revenir à un bon en cours', cuisine:'Écran cuisine (KDS)', resas:'Réservations et liste d\'attente',
-  clients:'Fichier clients, crédit et fidélité', cloture:'Fond de caisse, comptage et Z', gestion:'Carte, salle, imprimantes, réglages',
+  clients:'Fichier clients, crédit et fidélité', tresorerie:'Argent : remises à confirmer, avances, trésorerie', cloture:'Fond de caisse, comptage et Z', gestion:'Carte, salle, imprimantes, réglages',
   gestionWeb:'Relier la gestion à cet appareil'
 };
 const DESC_G = {

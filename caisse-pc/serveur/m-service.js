@@ -75,21 +75,30 @@ module.exports = {
     this.imprimer('tiroir', { caisse });
     return { ok:true, caisse };
   },
-  /* Argent sorti de la caisse (achat urgent, avance…) : déduit des espèces attendues */
+  /* Argent sorti de la caisse — lot 8 : on choisit d'abord ce que c'est.
+     remise → remise d'argent (en transit jusqu'à la confirmation du destinataire) ; avance → avance sur salaire (lot 7) ;
+     achat ou dépense → sortie avec son origine « tiroir » ; autre → motif et accord d'un responsable.
+     Toujours : mouvement du registre de l'argent, et jamais plus que les espèces attendues du tiroir. */
   sortieCaisse(moi, x){
+    x = x || {};
     this.exiger(moi, 'encaisser');
+    const type = x.type || 'autre';
+    if(type === 'remise') return this.remettreArgent(moi, Object.assign({}, x, { de:'tiroir' }));
+    if(type === 'avance') return this.avanceCaisse(moi, x);
+    if(type === 'achat' || type === 'depense') return this.sortieArgent(moi, Object.assign({}, x, { origine:'tiroir' }));
+    if(type !== 'autre') err('Choisissez ce que c\'est : remise, achat ou dépense, avance sur salaire, autre');
     const montant = entier(x.montant); if(montant <= 0) err('Montant vide');
     const motif = txt(x.motif, 120); if(!motif) err('Raison obligatoire');
     // lot 7 : une avance sur salaire passe par « Avance sur salaire » (employé choisi dans la liste, notée sur sa fiche)
     if(/avance\s*(sur\s*)?(salaire|paie)|acompte/i.test(motif)) err('Pour une avance sur salaire, utilisez « Avance sur salaire » : l\'employé est choisi dans la liste');
     const caisse = this.exigerCaisse(moi);   // lot 3 : l'argent sort du tiroir de cette caisse
     this.exigerTiroirNonCompte(caisse);
+    this.exigerEspeces(caisse, montant);
     const resp = this.exigerOuAccord(moi, 'annulerCmd', x.accord);   // un responsable valide la sortie d'argent
-    const s = { id:idTemps('s'), jour:this.jourCourant(), le:nowISO(), montant, motif, par:moi.nom, accord:resp ? resp.nom : '', caisse };
+    const accord = resp ? resp.nom : '';
+    const { s } = this.sortieTiroir(moi, caisse, montant, { sortie:{ motif, accord, type:'autre' }, mouvement:{ type:'autre', vers:'exterieur', motif, accord } });
     if(moi.formation) return s;
-    this.s.set('sorties', s.id, s);
-    this.action(moi, 'Sortie de caisse ' + money(montant) + ' (' + CAISSES[caisse] + ') : ' + motif, { type:'sortie', montant, accord:s.accord, caisse });
-    this.imprimer('tiroir', { caisse });
+    this.action(moi, 'Sortie de caisse ' + money(montant) + ' (' + CAISSES[caisse] + ') : ' + motif, { type:'sortie', montant, accord, caisse });
     return s;
   },
 
