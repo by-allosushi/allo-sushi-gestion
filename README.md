@@ -48,6 +48,9 @@ Supprimée le 14/12/2026 à la demande du gérant (dossier `test/`). Le code de 
   `restopro_jours` et `restopro_meta`.
 - Chaque employé ne lit que sa propre fiche de paie ; le Carnet est réservé au compte `soufyane`.
 - Salaires : `pointage_salaires/employes` (taux, mode de paie, transport, primes, congé), lisible seulement par l'admin
-  et les droits Pointage / Dépenses. `pointage_config/employes` garde les noms et postes, lus aussi par la cuisine.
+  et le droit Pointage. `pointage_config/employes` garde les noms et postes, lus aussi par la cuisine et par Dépenses.
+- Droit Dépenses (depuis le 18/12/2026) : dans le Pointage, il lit seulement les noms des employés et écrit seulement
+  les avances venant de Dépenses (`pointage_entries` de kind « avance », source « depenses », montant positif) ;
+  ni taux, ni pointages, ni clôtures. Tests des règles : `outils/tests-regles` (`npm install` puis `npm test`, émulateur local).
   Si une ancienne version de l'application réécrit un salaire dans `pointage_config`, l'admin le ramène automatiquement
   dans `pointage_salaires` (fonction `pt_salMove`).

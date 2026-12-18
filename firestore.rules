@@ -8,6 +8,9 @@ rules_version = '2';
 //      les réglages ss_cfg : administrateur et responsable SOP Stock seulement ;
 //   3. suppressions (Caisse, Dépenses, Pointage) : hors administrateur, une suppression n'est acceptée que si elle est
 //      notée dans « suppressions » (qui, quand, copie de ce qui est supprimé) dans le même envoi ;
+//   4. droit Dépenses (18/12/2026) : il lit seulement les noms des employés (pointage_config)
+//      et écrit seulement les avances venant de Dépenses (pointage_entries kind « avance », source « depenses ») ;
+//      il ne lit ni ne modifie plus pointage_salaires, pointage_events, pointage_clotures ni les autres lignes de paie.
 // Seules les personnes connectées avec un compte activé par l'application peuvent lire ou écrire.
 // Les comptes et les autorisations ne peuvent être modifiés que par un administrateur.
 service cloud.firestore {
@@ -47,7 +50,14 @@ service cloud.firestore {
       return (c == 'caisse_sessions' && caisse())
         || (c == 'depenses_mouvements' && (hasPerm('depenses') || caisse()))
         || (c in ['depenses_journal', 'depenses_verifications', 'depenses_clotures', 'depenses_pointages', 'depenses_archives', 'depenses_config'] && hasPerm('depenses'))
-        || (c in ['pointage_entries', 'pointage_events', 'pointage_clotures', 'pointage_config', 'pointage_salaires'] && (hasPerm('pointage') || hasPerm('depenses')));
+        || (c in ['pointage_entries', 'pointage_events', 'pointage_clotures', 'pointage_config', 'pointage_salaires'] && hasPerm('pointage'))
+        || (c == 'pointage_entries' && hasPerm('depenses'));   // effacement d'une avance venant de Dépenses (voir avanceDepenses)
+    }
+    // Avance sur salaire venant de Dépenses (seule ligne de paie que le droit Dépenses peut écrire) : id avc_<mouvement>,
+    // kind « avance », source « depenses », montant positif
+    function avanceDepenses(d) {
+      return d.get('kind', '') == 'avance' && d.get('source', '') == 'depenses'
+        && d.get('amount', 0) is number && d.get('amount', 0) > 0;
     }
 
     // Version de l'adresse de connexion : lue avant la connexion, ne contient que des noms d'utilisateur
@@ -254,30 +264,37 @@ service cloud.firestore {
       allow read, create, update: if active() && (isAdmin() || caisse());
       allow delete: if isAdmin() || (active() && (isAdmin() || caisse()) && traced('caisse_sessions', docId));
     }
-    // Pointage (heures, avances, prêts, clôtures) : droit Pointage, ou Dépenses (le gérant y saisit les avances)
+    // Pointage (heures, avances, prêts, clôtures) : droit Pointage.
+    // Droit Dépenses : seulement ses propres avances (avanceDepenses) : les créer, les corriger, les effacer (effacement tracé),
+    // et relire l'une d'elles par son id (copie gardée dans l'historique des suppressions) ; aucune autre ligne de paie.
     match /pointage_entries/{docId} {
-      allow read, create, update: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
-      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses')) && traced('pointage_entries', docId));
+      allow read, create, update: if active() && (isAdmin() || hasPerm('pointage'));
+      allow get: if active() && hasPerm('depenses') && avanceDepenses(resource.data);
+      allow create: if active() && hasPerm('depenses') && avanceDepenses(request.resource.data);
+      allow update: if active() && hasPerm('depenses') && avanceDepenses(resource.data) && avanceDepenses(request.resource.data);
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage')) && traced('pointage_entries', docId))
+        || (active() && hasPerm('depenses') && avanceDepenses(resource.data) && traced('pointage_entries', docId));
     }
     match /pointage_events/{docId} {
-      allow read, create, update: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
-      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses')) && traced('pointage_events', docId));
+      allow read, create, update: if active() && (isAdmin() || hasPerm('pointage'));
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage')) && traced('pointage_events', docId));
     }
     match /pointage_clotures/{docId} {
-      allow read, create, update: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
-      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses')) && traced('pointage_clotures', docId));
+      allow read, create, update: if active() && (isAdmin() || hasPerm('pointage'));
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage')) && traced('pointage_clotures', docId));
     }
-    // Liste des employés (noms, postes, réglages du pointage — sans salaires) : lue aussi par SOP Stock (noms) ;
-    // modifiée seulement par Pointage / Dépenses
+    // Liste des employés (noms, postes, réglages du pointage — sans salaires) : lue aussi par SOP Stock et Dépenses (noms) ;
+    // modifiée seulement par Pointage
     match /pointage_config/{docId} {
       allow read: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses') || hasPerm('sopstock'));
-      allow create, update: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
-      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses')) && traced('pointage_config', docId));
+      allow create, update: if active() && (isAdmin() || hasPerm('pointage'));
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage')) && traced('pointage_config', docId));
     }
-    // Salaires des employés (taux, mode de paie, transport, primes, congé) : séparés des noms, que la cuisine lit
+    // Salaires des employés (taux, mode de paie, transport, primes, congé) : séparés des noms, que la cuisine lit ;
+    // administrateur et droit Pointage seulement
     match /pointage_salaires/{docId} {
-      allow read, create, update: if active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses'));
-      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage') || hasPerm('depenses')) && traced('pointage_salaires', docId));
+      allow read, create, update: if active() && (isAdmin() || hasPerm('pointage'));
+      allow delete: if isAdmin() || (active() && (isAdmin() || hasPerm('pointage')) && traced('pointage_salaires', docId));
     }
     // Dépenses (journal, vérifications, clôtures, pointages, archives) : droit Dépenses
     // Historique de Dépenses : les non-administrateurs peuvent seulement ajouter (ni modifier ni effacer)

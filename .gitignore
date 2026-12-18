@@ -7,3 +7,7 @@ caisse-pc/android/android/
 caisse-pc/public/gestion/
 caisse-pc/android/www/gestion/
 caisse-pc/android/www/vendor/
+
+# tests des règles Firestore (outils/tests-regles)
+outils/tests-regles/node_modules/
+outils/tests-regles/*.log
