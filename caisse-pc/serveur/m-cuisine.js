@@ -109,6 +109,7 @@ module.exports = {
   tic(){
     // lot 4 : retards par rapport à l'heure promise, temps d'attente annoncé à jour sur les caisses et tablettes
     try{ this.verifierRetards(); this.diffuserDelais(); }catch(e){ console.error('Délais', e.message); }
+    try{ this.verifierAvancesConfiees(); }catch(e){ console.error('Avances confiées', e.message); }   // lot 8 : alerte si pas fermée dans le délai
     for(const c of this.s.liste('cmd')){
       if(c.statut !== 'ouverte' || !c.programmee) continue;
       if(!c.lignes.some(l=>l.statut === 'brouillon' && l.auto)) continue;

@@ -180,6 +180,7 @@ module.exports = {
       else if(k === 'lectureRoles'){ this.exigerGerant(moi, 'qui voit quoi'); }
       else if(k === 'delais'){ this.exigerGerant(moi, 'priorité par canal et alerte de retard'); }   // lot 4
       else if(k === 'cumulPromos'){ this.exigerGerant(moi, 'cumul des promotions'); }   // lot 6 : règle G3, réglage du gérant seul
+      else if(k === 'tresorerie'){ this.exigerGerant(moi, 'réglages de la trésorerie'); }   // lot 8
       else if(k === 'seuilEcart'){ this.exigerGerant(moi, 'seuil d\'écart de caisse'); }   // lot 3
       else if(k === 'objectifs'){ besoins.add('reglages'); this.exigerLecture(moi, 'chiffre'); }
       else besoins.add('reglages');

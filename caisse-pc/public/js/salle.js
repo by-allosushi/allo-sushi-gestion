@@ -197,10 +197,27 @@ Object.assign(A, {
       (droit('encaisser') ? '<button class="btn c g" data-a="refaireOuverture">☀️ ' + T('Ouverture du service') + '</button>' : '') + '</div></div>');
   },
   async tiroirSansVente(){ const m = await demanderTexte(T('Pourquoi ouvrir le tiroir ?'), { rapides:['Faire de la monnaie', 'Erreur de rendu', 'Vérification', 'Rangement'] }); if(m && await act('tiroir', { motif:m }, T('Tiroir ouvert'))) fermerTout(); },
+  /* lot 8 : on choisit d'abord ce que c'est ; jamais plus que les espèces du tiroir (contrôlé par le PC de caisse) */
   async sortieCaisse(){
+    const type = await choisirParmi(T('Sortie d\'argent : qu\'est-ce que c\'est ?'), [['remise', '📤 ' + T('Remise d\'argent'), T('au responsable ou au gérant')], ['achat', '🛒 ' + T('Achat ou dépense')], ['avance', '💵 ' + T('Avance sur salaire')], ['autre', '❔ ' + T('Autre')]]);
+    if(!type) return;
+    if(type === 'avance') return A.avanceSalaire();
+    if(type === 'remise'){
+      const vers = await choisirParmi(T('À qui ?'), [['responsable', '👛 ' + T('Au responsable (fonds)')], ['gerant', '👤 ' + T('Au gérant (ou à son épouse)')], ['livreur', '🛵 ' + T('Enveloppe confiée au livreur pour le gérant')]]); if(!vers) return;
+      let livreur = '';
+      if(vers === 'livreur'){ livreur = await demanderTexte(T('Nom du livreur'), { rapides:(S.livreurs || []).map(l=>l.nom) }); if(!livreur) return; }
+      const mt = await demanderTexte(T('Montant remis'), { type:'number', placeholder:'DA' }); if(!mt || num(mt) <= 0) return;
+      if(await act('caisse/sortie', { type:'remise', vers:vers === 'livreur' ? 'gerant' : vers, livreur, montant:num(mt), cle:cleUnique() }, T('Argent en transit : celui qui le reçoit confirme avec son code'))) fermerTout();
+      return;
+    }
     const mt = await demanderTexte(T('Montant sorti de la caisse'), { type:'number', placeholder:'DA' }); if(!mt) return;
-    const m = await demanderTexte(T('Pour quoi ?'), { rapides:['Achat urgent', 'Livreur', 'Gaz', 'Pain'] }); if(!m) return;
-    if(await act('caisse/sortie', { montant:num(mt), motif:m }, T('Sortie notée'), { quoi:moneyTxt(num(mt)) })) fermerTout();
+    const m = await demanderTexte(T('Pour quoi ?'), { rapides:type === 'achat' ? ['Pain', 'Citrons', 'Gaz', 'Emballages'] : ['Livreur', 'Monnaie'] }); if(!m) return;
+    if(type === 'achat'){
+      const photo = await demanderPhoto(T('Photo du ticket'), true); if(photo == null) return;
+      if(await act('caisse/sortie', { type:'achat', montant:num(mt), motif:m, photo, cle:cleUnique() }, T('Sortie notée'), { quoi:moneyTxt(num(mt)) })) fermerTout();
+      return;
+    }
+    if(await act('caisse/sortie', { type:'autre', montant:num(mt), motif:m }, T('Sortie notée'), { quoi:moneyTxt(num(mt)) })) fermerTout();
   },
   /* lot 7 : avance sur salaire prise dans le tiroir — employé choisi dans la liste, accord d'un responsable, notée sur sa fiche */
   async avanceSalaire(){
