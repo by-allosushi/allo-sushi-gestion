@@ -289,3 +289,11 @@ html[dir=rtl] .appel{right:auto;left:16px}
 .tuile .ic{font-size:28px;width:46px;height:46px;border-radius:12px;background:var(--fond);display:flex;align-items:center;justify-content:center;flex:none}
 .tuile .mut{font-size:12px;margin-top:2px}
 @media (max-width:600px){.tuiles{grid-template-columns:1fr 1fr}.tuile{flex-direction:column;align-items:flex-start;gap:6px;padding:12px}.tuile .ic{width:40px;height:40px;font-size:24px}}
+
+/* lot 4 : couleur des bons par canal (bandeau du haut), en plus de la couleur du minuteur ; bon ou commande en retard qui clignote */
+.bon .canal{font-size:12px;font-weight:800;padding:3px 12px;color:#fff;letter-spacing:.3px}
+.bon.canal-salle .canal{background:#0E7490}.bon.canal-emporter .canal{background:#A16207}.bon.canal-livraison .canal{background:#7E22CE}.bon.canal-enligne .canal{background:#BE185D}
+.bon.canal-salle{border-left:6px solid #0E7490}.bon.canal-emporter{border-left:6px solid #A16207}.bon.canal-livraison{border-left:6px solid #7E22CE}.bon.canal-enligne{border-left:6px solid #BE185D}
+@keyframes clig{50%{box-shadow:0 0 0 4px #ef4444;opacity:.75}}
+.clig{animation:clig 1s steps(2, start) infinite}
+.pil.delais{background:#1D4ED8;color:#fff}

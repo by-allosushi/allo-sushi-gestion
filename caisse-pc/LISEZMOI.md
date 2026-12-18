@@ -31,6 +31,7 @@ L'installateur ouvre le pare-feu (port 8080), arrête l'ancienne caisse (version
 3. **Plan de salle** : glisser les tables. **QR et tablettes** : imprimer les QR des tables.
 4. **Imprimantes** : une par poste (Sushi, Wok, Bar) + caisse ; « Bons en arabe » imprime en image.
 5. **Internet / Firebase** : compte de la caisse (créé dans l'application de gestion, Utilisateurs).
+6. **Temps d'attente** : le temps de préparation de chaque plat (Carte) sert à l'heure annoncée au client ; le délai du poste ne sert que si le plat n'en a pas. Le délai de trajet de chaque zone (Livraison) s'ajoute pour une livraison. Priorité par canal et alerte de retard au gérant : Réglages › Postes (gérant seul).
 
 Le code du gérant ne peut pas être **000000** (ancien code d'essai) : une caisse qui l'a encore demande au gérant de choisir un nouveau code dès sa prochaine connexion. Il se change aussi à tout moment (menu de son nom › « Changer mon code »).
 

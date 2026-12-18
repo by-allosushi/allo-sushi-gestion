@@ -124,7 +124,12 @@ function ticketHtml(c, plein){
   const frais = c.type === 'livraison' ? '<div class="lig mut"><span>' + T('Livraison') + (c.zone ? ' ' + esc(((S.cfg.zones || []).find(z=>z.id === c.zone) || {}).nom || '') : '') + '</span><span>' + money(c.fraisLivraison) + '</span></div>' : '';
   const paye = c.paye ? '<div class="lig mut"><span>' + T('Déjà payé') + '</span><span>' + money(c.paye) + '</span></div>' : '';
   const nature = c.nature && c.nature !== 'normal' ? '<div class="alerte vi">' + esc(T(S.ref.NATURES[c.nature])) + ' · ' + esc(c.natureMotif || '') + '</div>' : '';
-  const info = c.type !== 'salle' && (c.pretPour || c.programmee) ? '<div class="alerte b">⏱ ' + (c.programmee ? T('Programmée pour') + ' ' + hhmm(c.programmee) : T('Prête vers') + ' ' + hhmm(c.pretPour)) + (c.type === 'livraison' && c.livreur ? ' · 🛵 ' + esc(c.livreur) : '') + (c.paieAvec ? ' · ' + T('paie avec') + ' ' + money(c.paieAvec) : '') + '</div>' : '';
+  // lot 4 : heure promise (figée), nouveau délai éventuel, retard
+  const dern = c.delais && c.delais.length ? c.delais[c.delais.length - 1] : null;
+  const promesse = c.promis ? (c.type === 'livraison' ? T('Promise chez le client à') : T('Promise à')) + ' ' + hhmm(c.promis.heure) + (dern ? ' · ' + T('nouveau délai') + ' ' + hhmm(dern.heure) : '') : '';
+  const info = c.type !== 'salle' && (c.pretPour || c.programmee || c.promis) ? '<div class="alerte ' + (c.retard ? 'r clig' : 'b') + '">⏱ ' + (c.programmee ? T('Programmée pour') + ' ' + hhmm(c.programmee) + (promesse ? ' · ' : '') : '') + (promesse || (!c.programmee ? T('Prête vers') + ' ' + hhmm(c.pretPour) : '')) + (c.retard ? ' · ⏰ ' + T('en retard') : '') + (c.type === 'livraison' && c.livreur ? ' · 🛵 ' + esc(c.livreur) : '') + (c.paieAvec ? ' · ' + T('paie avec') + ' ' + money(c.paieAvec) : '') +
+    (c.promis && c.statut !== 'annulee' ? ' <button class="btn c sm" data-a="nouveauDelai">⏱ ' + T('Nouveau délai') + '</button>' : '') + '</div>'
+    : c.type === 'salle' && c.retard ? '<div class="alerte r clig">⏰ ' + T('En retard sur l\'heure promise') + ' (' + hhmm(c.promis.heure) + ')</div>' : '';
   const ferme = c.statut !== 'ouverte' && c.statut !== 'a_valider';
   let boutons;
   if(ferme) boutons = '<div class="alerte v" style="text-align:center">' + (c.statut === 'payee' ? '✓ ' + T('Payée') : T('Annulée')) + '</div><div class="flex" style="margin-top:8px">' +
@@ -171,8 +176,23 @@ Object.assign(A, {
   ligne(lid){ const c = cmdCourante(); const l = c && c.lignes.find(x=>x.id === lid); if(l) fenetreLigne(c, l); },
   async envoyer(){
     const c = cmdCourante();
+    // lot 4 : commande téléphone ou comptoir (emporter, livraison) : l'heure prévue est annoncée avant validation ; le client accepte ou renonce
+    if(c.type !== 'salle' && !c.promis && !c.programmee && !c.envois){
+      const choix = await annoncerDelai(c);
+      if(choix === 'refuse'){ if(await act('delai/refuser', { id:c.id }, T('Commande gardée : refusée par le client pour délai'))){ S.cmdId = null; rendre(); } return; }
+      if(choix !== 'accepte') return;
+      if(!await act('delai/accepter', { id:c.id })) return;
+    }
     const r = await act('cmd/envoyer', { id:c.id }, c.programmee ? T('Programmée : partira toute seule à l\'heure') : T('Envoyé en cuisine'));
     if(r && S.moi.role === 'serveur' && c.type === 'salle'){ S.vue = 'salle'; S.cmdId = null; S.ui = {}; rendre(); }
+  },
+  async nouveauDelai(){
+    const c = cmdCourante(); if(!c) return;
+    const m = await demanderTexte(T('Nouveau délai annoncé au client (minutes à partir de maintenant)'), { type:'number', rapides:['10', '15', '20', '30', '45'], sous:c.promis ? T('Heure promise d\'origine') + ' : ' + hhmm(c.promis.heure) + ' ' + T('(elle reste enregistrée)') : '' });
+    if(!m) return;
+    const motif = await demanderTexte(T('Raison du nouveau délai'), { rapides:['Rush', 'Poste saturé', 'Livreur en retard', 'Demande du client'] });
+    if(motif == null) return;
+    await act('delai/nouveau', { id:c.id, minutes:num(m), motif }, T('Nouveau délai enregistré'));
   },
   async envoyerSuite(){ await act('cmd/envoyer', { id:S.cmdId, suite:true }, T('Suite envoyée en cuisine')); },
   async imprimerCmd(quoi){ await act('cmd/imprimer', { id:S.cmdId, quoi }, quoi === 'addition' ? T('Addition imprimée') : T('Impression lancée')); },
@@ -577,3 +597,18 @@ function imprimerFacture(f){
     '<div style="display:flex;justify-content:space-between;font-size:18px;font-weight:bold;border-top:2px solid #000;margin-top:6px;padding-top:6px"><span>TOTAL TTC</span><span>' + nb(f.total) + ' DA</span></div></div>' +
     '<p style="margin-top:40px">Arrêtée la présente facture à la somme de <b>' + nb(f.total) + ' dinars algériens</b>.</p></div>');
 }
+
+/* lot 4 : heure prévue avant validation (téléphone, comptoir). Le serveur calcule ; le client accepte ou renonce. */
+async function annoncerDelai(c){
+  let d;
+  try{ d = await api('delai/commande', { id:c.id }); }catch(e){ toast(e.message, true); return null; }
+  return new Promise((ok)=>{
+    ouvrir(entete('⏱ ' + T('Heure prévue à annoncer au client')) +
+      '<div class="mb" style="text-align:center"><div style="font-size:44px;font-weight:900">' + hhmm(d.heure) + '</div>' +
+      '<div style="font-size:18px">' + T('dans {m} min', { m:d.minutes }) + (d.trajet ? ' · ' + T('dont {t} min de trajet', { t:d.trajet }) : '') + '</div>' +
+      '<p class="mut">' + T('Le client accepte : cette heure est enregistrée comme heure promise et ne changera plus. Il renonce : la commande est gardée « refusée par le client pour délai ».') + '</p></div>' +
+      '<div class="mf"><button class="btn c g" data-a="delaiChoix" data-v="refuse">✕ ' + T('Le client renonce') + '</button><button class="btn v g f1" data-a="delaiChoix" data-v="accepte">✓ ' + T('Le client accepte') + '</button></div>',
+      '', { fin:(v)=>ok(v || null) });
+  });
+}
+A.delaiChoix = (v)=>fermer(v);

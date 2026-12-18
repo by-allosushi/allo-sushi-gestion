@@ -31,6 +31,12 @@ module.exports = {
     if(L.chiffre) enCours.montantOuvert = ouvertes.reduce((s, c)=>s + this.total(c), 0);
     const out = { pct, R, enCours, enCuisine, presents:this.cuisiniersPresents(), prevision:this.previsionPour(moi) };
     if(L.attente) out.retards = retards.sort((a, b)=>b.minutes - a.minutes).slice(0, 20);
+    // lot 4 : commandes en retard sur l'heure promise (ou le nouveau délai annoncé) et temps d'attente annoncé maintenant
+    if(L.attente){
+      out.retardsPromis = actives.filter(c=>c.retard && c.statut !== 'annulee').map(c=>({ id:c.id, num:c.num, table:c.table, type:c.type, promis:c.promis ? c.promis.heure : null,
+        minutes:Math.max(0, Math.floor((Date.now() - Date.parse(c.retard.depuis)) / 60000)) })).sort((a, b)=>b.minutes - a.minutes);
+      out.tempsAttente = this.tempsAttente();
+    }
     if(moi.role === 'admin') out.alertes = this.alertesPour(moi);   // lot 3 : écarts de caisse et autres alertes du gérant
     return out;
   },

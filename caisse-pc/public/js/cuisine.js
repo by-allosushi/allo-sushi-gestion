@@ -24,20 +24,22 @@ function bonsPoste(poste){
       b.cuisinierNom = (restants[0] || b.items[0]).p.cuisinierNom || '';
       b.refaire = b.items.some(x=>x.p.refaire && (x.p.statut === 'attente' || x.p.statut === 'encours'));
       b.encours = restants.some(x=>x.p.statut === 'encours');
+      // lot 4 : heure de lancement calculée par le serveur (départ décalé) ; le bon se range dans cet ordre
+      b.lancerA = Math.min(...(restants.length ? restants : b.items).map(x=>Date.parse(x.p.lancerA || x.l.envoyeLe) || Date.parse(b.le)));
+      b.rang = rangCanal(c.type);
+      b.depart = new Date(Math.max(Date.parse(b.le), b.lancerA || 0)).toISOString();   // le minuteur du poste compte depuis le lancement prévu
       if(!b.fini || Date.now() - b.dernierPret < 90000) out.push(b);
     }
   }
-  return out.sort((a, b)=>(a.fini - b.fini) || a.le.localeCompare(b.le));
+  // lot 4 : d'abord les bons à faire, rangés par heure de lancement, puis priorité du canal, puis heure d'envoi
+  return out.sort((a, b)=>(a.fini - b.fini) || (a.lancerA - b.lancerA) || (a.rang - b.rang) || a.le.localeCompare(b.le));
 }
-/* Ordre de lancement (42) : un plat rapide attend que les plats longs de la même commande avancent, pour tout servir ensemble */
-function lancerDans(b, x){
-  const c = b.c;
-  const prepDe = (l, p)=>Math.max(l.prep || 0, delaiPoste(p.poste));
-  let max = 0;
-  for(const l of c.lignes) if(l.statut === 'envoye' && (l.envoi || 1) === b.envoi) for(const p of l.parts) max = Math.max(max, prepDe(l, p));
-  const attendre = max - prepDe(x.l, x.p) - minDepuis(x.l.envoyeLe);
-  return attendre > 1 ? attendre : 0;
-}
+/* lot 4 : priorité par canal réglée par le gérant (départ : salle, puis emporter, puis livraison) */
+function rangCanal(type){ const p = ((S.cfg.delais || {}).priorite) || ['salle', 'emporter', 'livraison']; const r = p.indexOf(type); return r < 0 ? 9 : r; }
+/* lot 4 : couleur du bon selon le canal (salle, emporter, livraison, commande en ligne), en plus de la couleur du minuteur */
+function canalBon(c){ return c.source === 'site' ? 'enligne' : c.type; }
+/* Départ décalé (42, lot 4) : l'heure de lancement de chaque plat vient du serveur (heure cible − temps du plat) */
+function lancerA(x){ const t = Date.parse(x.p.lancerA || ''); return t && t - Date.now() > 60000 ? t : 0; }
 
 VUES.cuisine = {
   ic:'🔥', t:'Cuisine', kds:true, montre:()=>droit('cuisine') && ['cuisine', 'responsable', 'admin'].includes(S.moi.role),
@@ -62,19 +64,20 @@ VUES.cuisine = {
       '<span class="cat ' + (pause ? 'on' : '') + '" data-a="pauseKds">⏸ ' + (pause ? T('Saturé') + ' +' + pause.minutes + ' min' : T('Saturé ?')) + '</span>' +
       '<span class="cat" data-a="epuisesKds">🚫 ' + T('Épuisés') + '</span></div></div>';
     const html = bons.map(b=>{
-      const c = b.c, age = minDepuis(b.le);
-      const cls = b.fini ? 'ok' : b.refaire ? 'ref' : age > P.delai ? 'ret' : b.encours ? 'encours' : age > P.delai * 0.6 ? 'mid' : 'ok';
+      const c = b.c, age = minDepuis(b.depart);
+      const cls = (b.fini ? 'ok' : b.refaire ? 'ref' : age > P.delai || c.retard ? 'ret' : b.encours ? 'encours' : age > P.delai * 0.6 ? 'mid' : 'ok') + ' canal-' + canalBon(c) + (!b.fini && c.retard ? ' clig' : '');
       const titre = c.type === 'salle' ? T('Table') + ' ' + esc(c.table) : (c.type === 'livraison' ? '🛵 ' : '🛍 ') + '#' + c.num;
       const items = b.items.map(x=>{
         const fait = x.p.statut === 'pret' || x.p.statut === 'servi';
-        const ld = !fait && x.p.statut === 'attente' ? lancerDans(b, x) : 0;
+        const ld = !fait && x.p.statut === 'attente' ? lancerA(x) : 0;
         const opts = (x.l.opts || []).map(o=>'+ ' + esc(LANGUE === 'ar' && o.n_ar ? o.n_ar : o.n)).join(' · ');
         return '<div class="it ' + (fait ? 'fait' : '') + '" data-a="partKds" data-v="' + c.id + '|' + x.l.id + '|' + x.pi + '"><span class="q">' + x.l.qte + '×</span><span class="f1">' + esc(LANGUE === 'ar' && x.l.nom_ar && x.p.n === x.l.nom ? x.l.nom_ar : x.p.n) +
-          (x.p.refaire ? ' <span class="tag vi">🔁 ' + T('à refaire') + '</span>' : '') + (ld ? '<span class="lance">⏳ ' + T('lancer dans') + ' ' + ld + ' min</span>' : '') + '</span></div>' +
+          (x.p.refaire ? ' <span class="tag vi">🔁 ' + T('à refaire') + '</span>' : '') + (ld ? '<span class="lance">⏳ ' + T('lancer à') + ' ' + hhmm(new Date(ld).toISOString()) + '</span>' : '') + '</span></div>' +
           (opts ? '<div class="nt">' + opts + '</div>' : '') + (x.l.note ? '<div class="nt">✎ ' + esc(x.l.note) + '</div>' : '') +
           (x.p.refaire && x.p.refaits ? '<div class="nt" style="color:#c4b5fd">' + esc(x.p.refaits[x.p.refaits.length - 1].motif) + '</div>' : '');
       }).join('');
-      return '<div class="bon ' + cls + '"><div class="bh"><span>' + titre + (b.envoi > 1 ? ' · ' + T('suite') + ' ' + b.envoi : '') + '<small>' + esc(c.serveur || T((S.ref.SOURCES || {})[c.source] || '')) + (c.couverts ? ' · ' + c.couverts + ' ' + T('pers') : '') + '</small></span><span class="num" data-chrono="' + b.le + '">⏱ ' + mmss(b.le) + '</span></div>' +
+      const canal = { salle:'🍽 ' + T('Sur place'), emporter:'🛍 ' + T('À emporter'), livraison:'🛵 ' + T('Livraison'), enligne:'🌐 ' + T('En ligne') }[canalBon(c)] || '';
+      return '<div class="bon ' + cls + '"><div class="canal">' + canal + (c.retard && !b.fini ? ' · ⏰ ' + T('EN RETARD') : '') + '</div><div class="bh"><span>' + titre + (b.envoi > 1 ? ' · ' + T('suite') + ' ' + b.envoi : '') + '<small>' + esc(c.serveur || T((S.ref.SOURCES || {})[c.source] || '')) + (c.couverts ? ' · ' + c.couverts + ' ' + T('pers') : '') + '</small></span><span class="num" data-chrono="' + b.le + '">⏱ ' + mmss(b.le) + '</span></div>' +
         '<div class="bb">' + (c.allergie ? '<div class="al">⚠ ' + T('ALLERGIE') + ' : ' + esc(c.allergie) + '</div>' : '') + items + (c.suite ? '<div class="nt" style="color:#a5b4fc">⏸ ' + T('Suite à venir') + ' : ' + esc(c.suite) + '</div>' : '') + (c.note ? '<div class="nt">🗒 ' + esc(c.note) + '</div>' : '') + '</div>' +
         (presents.length > 1 || b.cuisinierNom ? '<div class="qui"><span>👨‍🍳 ' + esc(b.cuisinierNom || T('personne')) + '</span>' + (!b.fini && presents.length > 1 ? '<button class="btn sm" style="background:#2E2E35;color:#fff" data-a="passerBon" data-v="' + c.id + '|' + b.envoi + '">⇄ ' + T('Passer') + '</button>' : '') + '</div>' : '') +
         '<div class="bf">' + (b.fini ? '<button class="btn" style="background:#2E2E35;color:#fff" data-a="bonRetour" data-v="' + c.id + '|' + b.envoi + '">↩ ' + T('Pas prêt') + '</button>'
@@ -90,7 +93,7 @@ VUES.cuisine = {
     for(const b of bonsPoste(posteCuisine())){
       if(b.fini) continue;
       const k = b.c.id + '|' + b.envoi;
-      if(minDepuis(b.le) > P.delai && !RETARDS.has(k)){ RETARDS.add(k); if(S.cfg.alerteRetard !== false){ son('retard'); rendreBientot(); } }
+      if((minDepuis(b.depart) > P.delai || b.c.retard) && !RETARDS.has(k)){ RETARDS.add(k); if(S.cfg.alerteRetard !== false){ son('retard'); rendreBientot(); } }
     }
   }
 };
@@ -151,19 +154,21 @@ VUES.passe = {
   rendre(){
     let l = Object.values(S.cmds).filter(c=>c.statut !== 'annulee' && !c.sortie && c.lignes.some(x=>x.statut === 'envoye'));
     if(S.moi.role === 'serveur') l.sort((a, b)=>(b.serveurId === S.moi.id) - (a.serveurId === S.moi.id));
-    l.sort((a, b)=>(etatCuisineCmd(b) === 'pret') - (etatCuisineCmd(a) === 'pret') || a.creeLe.localeCompare(b.creeLe));
+    l.sort((a, b)=>(!!b.retard - !!a.retard) || (etatCuisineCmd(b) === 'pret') - (etatCuisineCmd(a) === 'pret') || a.creeLe.localeCompare(b.creeLe));
+    const nbRetard = l.filter(c=>c.retard).length;
     const cartes = l.map(c=>{
       const pret = etatCuisineCmd(c) === 'pret';
+      const retard = !!c.retard;   // lot 4 : heure promise dépassée
       const postes = {};
       for(const x of c.lignes) if(x.statut === 'envoye') for(const p of x.parts){ const e = postes[p.poste] || (postes[p.poste] = { ok:true, plus:0 }); if(p.statut === 'attente' || p.statut === 'encours'){ e.ok = false; e.plus = Math.max(e.plus, minDepuis(x.envoyeLe)); } }
       const tags = Object.entries(postes).map(([p, e])=>'<span class="tag ' + (e.ok ? 'v' : e.plus > delaiPoste(p) ? 'r' : 'o') + '">' + esc(nomPoste(p)) + ' ' + (e.ok ? '✓' : '⏳ ' + e.plus + ' min') + '</span>').join(' ');
       const peut = droit('cuisine') || c.serveurId === S.moi.id || droit('encaisser');
-      return '<div class="bloc" style="border:2px solid ' + (pret ? 'var(--vert)' : 'var(--bord)') + '"><div class="lig"><b style="font-size:20px;cursor:pointer" data-a="ouvrirCmd" data-v="' + c.id + '">' + titreCmd(c) + '</b><span class="tag ' + (pret ? 'v' : 'o') + '">' + (pret ? T('tout prêt') : T('en cuisine')) + '</span></div>' +
-        '<div class="mut">' + esc(c.serveur || '') + (c.appel ? ' · 📣 ' + T('appelé') + ' ' + hhmm(c.appel.le) : '') + '</div><div class="cats" style="margin:8px 0">' + tags + '</div>' +
+      return '<div class="bloc' + (retard ? ' clig' : '') + '" style="border:2px solid ' + (retard ? 'var(--rouge, #DC2626)' : pret ? 'var(--vert)' : 'var(--bord)') + '"><div class="lig"><b style="font-size:20px;cursor:pointer" data-a="ouvrirCmd" data-v="' + c.id + '">' + titreCmd(c) + '</b><span class="tag ' + (retard ? 'r' : pret ? 'v' : 'o') + '">' + (retard ? '⏰ ' + T('en retard') : pret ? T('tout prêt') : T('en cuisine')) + '</span></div>' +
+        '<div class="mut">' + esc(c.serveur || '') + (c.promis ? ' · ' + T('promise à') + ' ' + hhmm(c.promis.heure) : '') + (c.appel ? ' · 📣 ' + T('appelé') + ' ' + hhmm(c.appel.le) : '') + '</div><div class="cats" style="margin:8px 0">' + tags + '</div>' +
         (pret && peut ? '<div class="flex">' + (droit('cuisine') && c.type === 'salle' ? '<button class="btn b f1" data-a="appelerServeur" data-v="' + c.id + '">📣 ' + esc(c.serveur || T('Serveur')) + '</button>' : '') +
           (c.type === 'livraison' && droit('livraison') ? '<button class="btn n f1" data-a="ouvrirCmd" data-v="' + c.id + '">🛵 ' + T('Livreur') + '</button>' : '<button class="btn v f1" data-a="servi" data-v="' + c.id + '">✓ ' + (c.type === 'salle' ? T('Servi') : T('Remis')) + '</button>') + '</div>' : '') + '</div>';
     }).join('');
-    return '<div class="col scroll" style="flex:1" data-scroll="passe"><div class="lig"><h2 style="margin:0">🔔 ' + T('Prêts') + '</h2><button class="btn c masque-tel" data-a="ouvrirTV">📺 ' + T('Écran TV') + '</button></div>' +
+    return '<div class="col scroll" style="flex:1" data-scroll="passe">' + (nbRetard ? '<div class="alerte r clig" style="font-size:17px;font-weight:800">⏰ ' + T('{n} commande(s) en retard sur l\'heure promise', { n:nbRetard }) + '</div>' : '') + '<div class="lig"><h2 style="margin:0">🔔 ' + T('Prêts') + '</h2><button class="btn c masque-tel" data-a="ouvrirTV">📺 ' + T('Écran TV') + '</button></div>' +
       '<div class="grille" style="grid-template-columns:repeat(' + (estTel() ? 1 : 3) + ',1fr)">' + (cartes || '<div class="vide" style="grid-column:1/-1">' + T('Rien à servir pour le moment') + '</div>') + '</div></div>';
   },
   chaqueMinute(){ rendreBientot(); }

@@ -127,6 +127,9 @@ function ouvrirFlux(){
   on('arrivee', (d)=>{ if(window.recevoirArrivee) recevoirArrivee(d); });
   on('envoi', (d)=>{ if(window.recevoirEnvoi) recevoirEnvoi(d); });
   on('alerte', (d)=>{ if(droit('livraison') || droit('encaisser')){ son('appel'); toast(d.texte, true); } });
+  // lot 4 : temps d'attente annoncé (caisses, tablettes) et commandes en retard sur l'heure promise (passeur, responsable)
+  on('delais', (d)=>{ S.delais = d; majPills(); rendreBientot(); });
+  on('retard', (d)=>{ if(S.vue !== 'cuisine' || ['responsable', 'admin'].includes(S.moi.role)){ son('retard'); toast('⏰ ' + (d.type === 'salle' ? T('Table') + ' ' + d.table : '#' + d.num) + ' : ' + T('en retard sur l\'heure promise') + ' (' + hhmm(d.heure) + ')', true); } rendreBientot(); });
   on('alerteGerant', (d)=>{ S.alertes = [d].concat((S.alertes || []).filter(a=>a.id !== d.id)); son('appel'); toast('⚠ ' + d.texte, true); rendreBientot(); });   // lot 3
   on('avis', (d)=>{ if(voit('avis')) toast('⭐ ' + T('Avis') + ' ' + (d.table ? T('Table') + ' ' + d.table : '#' + d.num) + ' : ' + '★'.repeat(d.note)); });
 }
@@ -226,6 +229,15 @@ function demanderAccord(d, quoi){
 
 /* ---------- actions générales (boutons data-a) ---------- */
 const A = {};
+/* lot 4 : détail du temps d'attente annoncé maintenant (calculé par le serveur de la caisse) */
+A.voirDelais = async ()=>{
+  try{ S.delais = await api('delai/actuel'); }catch(e){}
+  const d = S.delais; if(!d) return;
+  const ligne = (ic, t, m)=>'<div class="lig" style="font-size:18px;padding:6px 0"><span>' + ic + ' ' + esc(t) + '</span><b>' + m + ' min · ' + hhmm(new Date(Date.now() + m * 60000).toISOString()) + '</b></div>';
+  ouvrir(entete('⏱ ' + T('Temps d\'attente annoncé maintenant'), T('Calculé par la caisse : plats en attente sur chaque poste, cuisiniers présents, priorité par canal, trajet de la zone.')) +
+    '<div class="mb">' + ligne('🍽', T('Sur place'), d.minutesSalle) + ligne('🛍', T('À emporter'), d.minutesEmporter) + ligne('🛵', T('Livraison') + ' (' + T('sans zone') + ')', d.minutesLivraison) +
+    (d.zones || []).map(z=>ligne('🛵', z.nom, z.minutes)).join('') + '</div>');
+};
 Object.assign(A, {
   fermer(){ fermer(); },
   confirmerOui(){ fermer(true); },
@@ -325,6 +337,9 @@ function pills(){
   if(S.moi.formation) out.push('<span class="pil form">🎓 ' + T('Formation') + '</span>');
   const t = S.tableau;
   if(t && t.pct != null) out.push('<span class="pil ok" title="' + T('Objectif du jour') + '">🎯 ' + T('Objectif') + ' ' + t.pct + ' %</span>');
+  // lot 4 : temps d'attente annoncé maintenant, toujours visible pour prendre une commande
+  const dl = S.delais;
+  if(dl && droit('commande')) out.push('<span class="pil delais click" data-a="voirDelais" title="' + attr(T('Temps d\'attente annoncé maintenant')) + '">⏱ 🍽 ' + dl.minutesSalle + ' · 🛍 ' + dl.minutesEmporter + ' · 🛵 ' + dl.minutesLivraison + (dl.zones && dl.zones.length ? '+' : '') + ' min</span>');
   if(e.sync && e.sync.actif){
     if(e.sync.enLigne === false) out.push('<span class="pil att">⚠ ' + T('Hors ligne') + (e.sync.enAttente ? ' · ' + e.sync.enAttente + ' ' + T('en attente') : '') + '</span>');
     else out.push('<span class="pil ok cache-t">● ' + T('Internet') + '</span>');
@@ -406,7 +421,7 @@ async function demarrer(){
 async function recharger(silencieux){
   const d = await api('init');
   S.moi = d.moi; S.cfg = d.cfg; S.carte = d.carte; S.staff = d.staff; S.etat = d.etat; S.ref = d.ref; S.service = d.service;
-  S.resas = d.resas; S.attente = d.attente; S.livreurs = d.livreurs; S.top = d.top; S.tableau = d.tableau; S.alertes = d.alertes || [];
+  S.resas = d.resas; S.attente = d.attente; S.livreurs = d.livreurs; S.top = d.top; S.tableau = d.tableau; S.alertes = d.alertes || []; S.delais = d.delais || null;
   S.cmds = {}; for(const c of d.cmds) S.cmds[c.id] = c;
   appliquerLangue(S.moi.langue);
   if(!silencieux) S.ui = {};

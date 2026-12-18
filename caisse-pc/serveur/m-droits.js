@@ -87,6 +87,7 @@ module.exports = {
       for(const o of [R.parType, R.parServeur, R.parSource, R.parLivreur]) for(const t of Object.values(o || {})){ delete t.nb; delete t.couverts; }
     }
     for(const k of ['parType', 'parServeur', 'parSource', 'parLivreur']) if(R[k] && Object.values(R[k]).every(t=>!Object.keys(t).length)) delete R[k];
+    if(!ok('attente')) delete R.refusDelai;   // lot 4 : commandes refusées pour délai (bloc « Temps d'attente et retards »)
     if(!ok('ticketMoyen')) delete R.ticketMoyen;
     if(!ok('paiements')){ delete R.parMode; delete R.parModeReglements; delete R.parModeBons; delete R.encaissementsEnCours; }
     if(!ok('especes') || compteur) delete R.especesAttendues;
@@ -172,6 +173,7 @@ module.exports = {
       if(k === 'happyHours' || k === 'platDuJour') besoins.add('carte');
       else if(k === 'dossierSauvegarde' || k === 'usbAuto') besoins.add('sauvegardes');
       else if(k === 'lectureRoles'){ this.exigerGerant(moi, 'qui voit quoi'); }
+      else if(k === 'delais'){ this.exigerGerant(moi, 'priorité par canal et alerte de retard'); }   // lot 4
       else if(k === 'seuilEcart'){ this.exigerGerant(moi, 'seuil d\'écart de caisse'); }   // lot 3
       else if(k === 'objectifs'){ besoins.add('reglages'); this.exigerLecture(moi, 'chiffre'); }
       else besoins.add('reglages');
