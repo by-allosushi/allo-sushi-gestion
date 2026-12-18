@@ -131,6 +131,14 @@ function ouvrirFlux(){
   on('delais', (d)=>{ S.delais = d; majPills(); rendreBientot(); });
   on('retard', (d)=>{ if(S.vue !== 'cuisine' || ['responsable', 'admin'].includes(S.moi.role)){ son('retard'); toast('⏰ ' + (d.type === 'salle' ? T('Table') + ' ' + d.table : '#' + d.num) + ' : ' + T('en retard sur l\'heure promise') + ' (' + hhmm(d.heure) + ')', true); } rendreBientot(); });
   on('alerteGerant', (d)=>{ S.alertes = [d].concat((S.alertes || []).filter(a=>a.id !== d.id)); son('appel'); toast('⚠ ' + d.texte, true); rendreBientot(); });   // lot 3
+  // lot 5 : bandeaux rouges des annulations et modifications après envoi ; liste « prêt tout de suite »
+  on('alertesCuisine', (d)=>{
+    const neuves = d.filter(a=>!(S.alertesCuisine || []).some(x=>x.id === a.id));
+    S.alertesCuisine = d;
+    if(neuves.length && (S.vue === 'cuisine' || S.vue === 'passe')){ son('retard'); if(S.vue === 'passe') toast('⛔ ' + neuves.map(a=>a.texte).join(' · '), true); }
+    rendreBientot();
+  });
+  on('pretsDeSuite', (d)=>{ const plus = d.length > (S.pretsDeSuite || []).length; S.pretsDeSuite = d; if(plus && droit('commande') && S.vue !== 'cuisine'){ son('appel'); toast('⚡ ' + T('Plat prêt tout de suite à vendre')); } rendreBientot(); });
   on('avis', (d)=>{ if(voit('avis')) toast('⭐ ' + T('Avis') + ' ' + (d.table ? T('Table') + ' ' + d.table : '#' + d.num) + ' : ' + '★'.repeat(d.note)); });
 }
 function majCmd(c, duDirect){
@@ -215,10 +223,12 @@ function demanderTexte(titre, opts){
 function demanderAccord(d, quoi){
   return new Promise((ok)=>{
     const ui = { staff:null, pin:'' };
-    const resp = S.staff.filter(s=>s.id !== (S.moi && S.moi.id) && (d === 'gerant' ? s.role === 'admin' : ((S.ref.DROITS_ROLES || {})[s.role] || []).includes(d)));   // lot 2 : « gerant » = accord du gérant seul
+    // lot 2 : « gerant » = accord du gérant seul ; lot 5 : « passeur » = tout employé (le serveur vérifie qui peut remplacer), « responsable » = responsable ou gérant
+    const resp = S.staff.filter(s=>d === 'passeur' ? true : s.id !== (S.moi && S.moi.id) && (d === 'gerant' ? s.role === 'admin' : d === 'responsable' ? ['responsable', 'admin'].includes(s.role) : ((S.ref.DROITS_ROLES || {})[s.role] || []).includes(d)));
     if(resp.length === 1) ui.staff = resp[0].id;
-    const dessin = ()=>entete('🔐 ' + T(d === 'gerant' ? 'Accord du gérant' : 'Accord d\'un responsable'), esc(S.moi.nom) + ' · <b>' + esc(d === 'gerant' ? T('Accord du gérant') : T((S.ref.DROITS || {})[d] || d)) + '</b>' + (quoi ? ' · ' + esc(quoi) : '')) +
-      '<div class="mb"><p class="titre">' + T('Responsable') + '</p><div class="cats">' +
+    const titre = d === 'gerant' ? 'Accord du gérant' : d === 'passeur' ? 'Qui remplace le passeur ?' : 'Accord d\'un responsable';
+    const dessin = ()=>entete('🔐 ' + T(titre), esc(S.moi.nom) + ' · <b>' + esc(d === 'gerant' ? T('Accord du gérant') : d === 'responsable' ? T('Remise validée par un responsable') : T((S.ref.DROITS || {})[d] || d)) + '</b>' + (quoi ? ' · ' + esc(quoi) : '')) +
+      '<div class="mb"><p class="titre">' + T(d === 'passeur' ? 'Votre nom, puis votre code' : 'Responsable') + '</p><div class="cats">' +
       (resp.length ? resp.map(s=>'<span class="cat ' + (ui.staff === s.id ? 'on' : '') + '" data-a="accordQui" data-v="' + s.id + '">' + esc(s.nom) + ' · ' + roleNom(s.role) + '</span>').join('') : '<span class="mut">' + T('Personne d\'autre n\'a ce droit') + '</span>') + '</div>' +
       '<div class="points" style="margin:14px 0">' + [0, 1, 2, 3, 4, 5].slice(0, Math.max(4, ui.pin.length)).map(i=>'<i class="' + (i < ui.pin.length ? 'p' : '') + '"></i>').join('') + '</div>' +
       '<div class="pave" style="margin:0 auto">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, '✓'].map(k=>'<div class="' + (k === '✓' ? 'ok' : '') + '" data-a="accordTouche" data-v="' + k + '">' + k + '</div>').join('') + '</div></div>';
@@ -278,11 +288,11 @@ document.addEventListener('keydown', (e)=>{
 const VUES = {};   // nom -> { ic, t, montre(), rendre() }
 function vuesNav(){
   const ordre = {
-    admin:['tableau', 'salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'clients', 'cloture', 'stock', 'qualite', 'rh', 'finances', 'gestion', 'gestionWeb'],
-    responsable:['salle', 'comptoir', 'passe', 'bons', 'cuisine', 'resas', 'tableau', 'clients', 'cloture', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
-    caissier:['salle', 'comptoir', 'passe', 'bons', 'resas', 'clients', 'cloture', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
-    serveur:['salle', 'passe', 'bons', 'resas', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
-    cuisine:['cuisine', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb']
+    admin:['tableau', 'salle', 'comptoir', 'passe', 'bons', 'prets', 'cuisine', 'resas', 'clients', 'cloture', 'stock', 'qualite', 'rh', 'finances', 'gestion', 'gestionWeb'],
+    responsable:['salle', 'comptoir', 'passe', 'bons', 'prets', 'cuisine', 'resas', 'tableau', 'clients', 'cloture', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
+    caissier:['salle', 'comptoir', 'passe', 'bons', 'prets', 'resas', 'clients', 'cloture', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
+    serveur:['salle', 'passe', 'bons', 'prets', 'resas', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb'],
+    cuisine:['cuisine', 'passe', 'stock', 'qualite', 'rh', 'finances', 'gestionWeb']
   }[S.moi.role] || ['salle'];
   ordre.unshift('accueil');   // 🏠 la fenêtre principale : vue globale de ses rubriques
   return ordre.filter(v=>VUES[v] && (!VUES[v].montre || VUES[v].montre()));
@@ -422,6 +432,7 @@ async function recharger(silencieux){
   const d = await api('init');
   S.moi = d.moi; S.cfg = d.cfg; S.carte = d.carte; S.staff = d.staff; S.etat = d.etat; S.ref = d.ref; S.service = d.service;
   S.resas = d.resas; S.attente = d.attente; S.livreurs = d.livreurs; S.top = d.top; S.tableau = d.tableau; S.alertes = d.alertes || []; S.delais = d.delais || null;
+  S.alertesCuisine = d.alertesCuisine || []; S.pretsDeSuite = d.pretsDeSuite || [];   // lot 5
   S.cmds = {}; for(const c of d.cmds) S.cmds[c.id] = c;
   appliquerLangue(S.moi.langue);
   if(!silencieux) S.ui = {};

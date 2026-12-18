@@ -12,7 +12,7 @@
 const { err, nowISO, entier, txt, heure } = require('./outils');
 
 const CANAUX = ['salle', 'emporter', 'livraison'];
-const DELAIS_DEFAUT = ()=>({ priorite:CANAUX.slice(), seuilGerant:15 });
+const DELAIS_DEFAUT = ()=>({ priorite:CANAUX.slice(), seuilGerant:15, oublisAlerte:2 });   // lot 5 : alerte au responsable au-delà de 2 « prêt » oubliés par un cuisinier dans la journée
 const MIN = 60000;
 
 module.exports = {
@@ -22,6 +22,7 @@ module.exports = {
     for(const x of CANAUX) if(!p.includes(x)) p.push(x);
     d.priorite = p;
     d.seuilGerant = Math.max(1, entier(d.seuilGerant) || 15);
+    d.oublisAlerte = Math.max(0, d.oublisAlerte == null ? 2 : entier(d.oublisAlerte));
     return d;
   },
   /* rang du canal : 0 = le plus prioritaire */
@@ -215,6 +216,7 @@ module.exports = {
     const d = this.reglagesDelais();
     if(Array.isArray(x.priorite)){ const p = [...new Set(x.priorite.filter(v=>CANAUX.includes(v)))]; if(p.length !== CANAUX.length) err('Priorité : classez les trois canaux'); d.priorite = p; }
     if(x.seuilGerant != null) d.seuilGerant = Math.max(1, entier(x.seuilGerant));
+    if(x.oublisAlerte != null) d.oublisAlerte = Math.max(0, entier(x.oublisAlerte));   // lot 5
     return d;
   }
 };

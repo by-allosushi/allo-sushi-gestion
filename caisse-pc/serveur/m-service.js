@@ -121,6 +121,8 @@ module.exports = {
       par:[...new Set(L.map(c=>c.par))].join(', '), parId:L.length === 1 || L.every(c=>c.parId === L[0].parId) ? L[0].parId : '', comptesPar:L.map(c=>c.parId) } : null;
     // le mode formation ne laisse aucune trace dans les chiffres
     for(const c of this.s.liste('cmd').filter(c=>c.jour === jour && c.formation)) this.s.del('cmd', c.id);
+    // lot 5 : plats « prêt tout de suite » restés invendus → perte « commande annulée », comptée dans cette journée
+    this.pertesPretsDeSuite(moi, jour);
     this.s.set('jours', jour, Object.assign({}, j, { jour, clotureLe:nowISO(), cloturePar:moi.nom, compte, comptes }));
     // lot 3 : tables encore ouvertes rattachées à la journée suivante, jamais comptées ici
     const reportees = this.reporterOuvertes(moi, jour);

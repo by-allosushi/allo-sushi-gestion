@@ -122,6 +122,9 @@ module.exports = {
     if(!ok('pertesNb') && !ok('pertesDA')) delete R.pertes;
     else if(!ok('pertesDA')) R.pertes = sansValeur(R.pertes);
     if(!ok('pertesDA')) delete R.totPertes;
+    // lot 5 : plats « prêt tout de suite » — nombres avec « pertes en nombre », montants avec « remises… en DA »
+    if(R.pretsDeSuite){ if(!ok('pertesNb') && !ok('pertesDA')) delete R.pretsDeSuite; else if(!ok('remises') || !ok('pertesDA')) for(const e of Object.values(R.pretsDeSuite)) delete e.valeur; }
+    if(!ok('passe')) delete R.oublis;   // lot 5 : oublis de « prêt » par cuisinier (bloc « attente au passe et temps par cuisinier »)
     if(!ok('attente')) delete R.tempsPrep;
     if(!ok('avis')) delete R.avis;
     if(R.cloture && R.cloture.compte) R.compte = R.cloture.compte;   // même forme que le rapport figé de la clôture

@@ -296,19 +296,20 @@ G.postes = ()=>'<div class="bloc"><p class="titre">' + T('Postes de cuisine') + 
 /* lot 4 : priorité par canal et alerte de retard au gérant (réglages du gérant seul) */
 G.delaisGerant = ()=>{
   if(S.moi.role !== 'admin') return '';
-  const d = Object.assign({ priorite:['salle', 'emporter', 'livraison'], seuilGerant:15 }, S.cfg.delais || {});
+  const d = Object.assign({ priorite:['salle', 'emporter', 'livraison'], seuilGerant:15, oublisAlerte:2 }, S.cfg.delais || {});
   const p = S.ui.prio || (S.ui.prio = d.priorite.slice());
   const nom = { salle:'🍽 ' + T('Sur place'), emporter:'🛍 ' + T('À emporter'), livraison:'🛵 ' + T('Livraison') };
   return '<div class="bloc"><p class="titre">⏱ ' + T('Temps d\'attente : priorité par canal') + '</p>' +
     '<p class="mut">' + T('Ordre dans lequel la cuisine sert les canaux quand il y a de l\'attente. Il compte dans l\'heure annoncée au client et dans l\'ordre des bons sur les écrans cuisine.') + '</p>' +
     p.map((k, i)=>'<div class="lig" style="padding:4px 0"><span><b>' + (i + 1) + '.</b> ' + nom[k] + '</span><span>' + (i ? '<button class="btn c sm" data-a="prioMonter" data-v="' + i + '">▲</button>' : '') + '</span></div>').join('') +
     '<div style="margin-top:10px"><label class="l">' + T('Alerte au gérant quand une commande dépasse l\'heure promise de (minutes)') + '</label><input id="gd-seuil" type="number" min="1" value="' + d.seuilGerant + '"></div>' +
+    '<div style="margin-top:10px"><label class="l">' + T('Alerte au responsable quand un cuisinier oublie « prêt » plus de (fois par jour)') + '</label><input id="gd-oublis" type="number" min="0" value="' + d.oublisAlerte + '"></div>' +   // lot 5
     '<div class="flex" style="justify-content:flex-end;margin-top:8px"><button class="btn r" data-a="delaisOk">' + T('Enregistrer') + '</button></div></div>';
 };
 Object.assign(A, {
   async gpAjout(){ const id = await demanderTexte(T('Code du poste (sans espace)'), { placeholder:'dessert' }); if(!id) return; const p = (S.cfg.postes || []).concat([{ id:id.toLowerCase().replace(/\W+/g, ''), nom:id, delai:10 }]); await sauverCfg({ postes:p }); },
   prioMonter(i){ i = Number(i); const p = S.ui.prio; [p[i - 1], p[i]] = [p[i], p[i - 1]]; rendre(); },
-  async delaisOk(){ const r = await sauverCfg({ delais:{ priorite:S.ui.prio, seuilGerant:num(v('gd-seuil')) } }, T('Enregistré')); if(r) S.ui.prio = null; rendre(); },
+  async delaisOk(){ const r = await sauverCfg({ delais:{ priorite:S.ui.prio, seuilGerant:num(v('gd-seuil')), oublisAlerte:num(v('gd-oublis')) } }, T('Enregistré')); if(r) S.ui.prio = null; rendre(); },
   async gpOk(){ const bp = {}; const p = (S.cfg.postes || []).map((x, i)=>{ bp[x.id] = v('gp-b-' + i); return { id:x.id, nom:v('gp-n-' + i), nom_ar:v('gp-a-' + i), delai:num(v('gp-d-' + i)) }; }); await sauverCfg({ postes:p, bonsPapier:bp }); }
 });
 

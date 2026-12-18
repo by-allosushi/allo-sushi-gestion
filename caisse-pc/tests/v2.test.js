@@ -85,7 +85,7 @@ test('envoi en plusieurs temps : la suite attend, puis part', ()=>{
 });
 
 test('répartition : le bon va au cuisinier du poste le moins chargé ; réaffectation ; refaire ; appel du serveur', ()=>{
-  const { M, serveur, k1, k2, diffus, imprimes } = nouveau();
+  const { M, admin, serveur, k1, k2, diffus, imprimes } = nouveau();
   M.presenceCuisine(k1, { poste:'wok' }); M.presenceCuisine(k2, { poste:'wok' });
   const w = unWok(M);
   const c1 = M.envoyer(serveur, M.ajouterLignes(serveur, M.creerCmd(serveur, { type:'salle', table:'1' }).id, [{ art:w.id, qte:3 }]).id);
@@ -94,8 +94,10 @@ test('répartition : le bon va au cuisinier du poste le moins chargé ; réaffec
   assert.ok(q1 && q2 && q1 !== q2, 'deux cuisiniers différents');
   const r = M.reaffecter(k1, { id:c2.id, poste:'wok', cuisinier:q1 });
   assert.strictEqual(r.lignes[0].parts[0].cuisinier, q1);
-  // prêt -> appel automatique du serveur
+  // prêt puis coché au passe -> appel automatique du serveur (lot 5, décision E4 §13.2 : l'appel part au coche du passeur)
   M.statutParts(k1, { id:c2.id, statut:'pret' });
+  assert.ok(!diffus.some(d=>d[0] === 'appel' && d[1].id === c2.id), 'pas d\'appel tant que le passeur n\'a pas coché');
+  M.cocher(admin, { id:c2.id });
   assert.ok(diffus.some(d=>d[0] === 'appel' && d[1].id === c2.id && d[1].serveurId === serveur.id));
   // bon à refaire
   const rf = M.refaire(k1, { id:c2.id, lid:c2.lignes[0].id, motif:'Tombé' });
@@ -344,6 +346,7 @@ test('Livreurs : lien secret, liste du jour envoyée, « livré » depuis le té
   const art = M.carte().arts.find(a=>!a.formule || !a.formule.length);
   let c = M.creerCmd(admin, { type:'livraison', client:{ tel:'0661000000', nom:'Client', adresse:'Cité 5 juillet' } });
   c = M.ajouterLignes(admin, c.id, [{ art:art.id, qte:1 }]); c = M.envoyer(admin, c.id, {});
+  M.cocher(admin, { id:c.id });   // lot 5 : plats cochés au passe avant la remise au livreur
   M.departLivraison(admin, { id:c.id, livreur:lv.id });
   const doc = envois.filter(e=>e[0] === 'pos_livreurs' && e[1] === jeton).pop()[2];
   assert.strictEqual(doc.courses.length, 1); assert.strictEqual(doc.courses[0].adresse, 'Cité 5 juillet');

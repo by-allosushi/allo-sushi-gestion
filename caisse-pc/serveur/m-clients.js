@@ -62,12 +62,14 @@ module.exports = {
     const c = this.cmd(x.id); this.exigerModifiable(c);   // lot 3 : pas sur une journée clôturée
     if(c.type !== 'livraison') err('Ce n\'est pas une livraison');
     const lv = this.s.get('livreurs', x.livreur) || err('Choisissez le livreur');
+    // lot 5 : remise au livreur refusée tant que le passeur n'a pas coché chaque plat ; l'heure « prêt » n'est jamais remplie ici
+    if(!c.sortie) this.exigerToutCoche(c);
     c.livreur = lv.nom; c.livreurId = lv.id; c.departLe = nowISO();
     // le livreur a payé la commande (sans la livraison) en partant : il garde ensuite tout ce que paie le client
     c.avanceLivreur = x.avance ? { montant:Math.max(0, this.total(c) - entier(c.fraisLivraison)), le:nowISO() } : null;
     const le = nowISO();
-    for(const l of c.lignes) if(l.statut === 'envoye') for(const p of l.parts){ if(p.statut !== 'servi'){ p.statut = 'servi'; p.serviLe = le; if(!p.pretLe) p.pretLe = le; } }
-    c.sortie = { le, par:moi.nom, envoi:c.envois }; c.appel = null;
+    for(const l of c.lignes) if(l.statut === 'envoye') for(const p of l.parts){ if(p.statut !== 'servi'){ p.statut = 'servi'; p.serviLe = le; } }
+    c.sortie = c.sortie || { le, par:moi.nom, parId:moi.id, envoi:c.envois }; c.appel = null;
     this.trace(c, moi, 'Départ avec ' + lv.nom);
     this.sauver(c);
     return c;
