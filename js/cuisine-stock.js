@@ -1296,6 +1296,8 @@ const ss_svcChip = ()=>{ const S = ss_svcCur(); return S && ['aide', 'wok', 'sus
    chaque saisie garde le service du cuisinier (ev.svc) ; anciennes saisies sans service : rangées par rapport à l'heure de la Fin du matin */
 function ss_svcCut(P){ const X = ss_finSheets(P); if(X.mA) return Date.parse(X.mA.o.at || ss_finT1(X.mA.o)); if(X.has && X.lS === 'm') return Date.parse(ss_finT1(X.fo)); return NaN; }
 function ss_evSvc(e, cut, P){   // service d'une saisie : celui choisi par le cuisinier ; ancienne saisie : celle du cuisinier qui a fait la Fin du matin = matin, sinon selon l'heure
+  // farce de nem : rangée selon l'heure de saisie (comme la découpe), sauf si l'admin l'a déplacée
+  if(e.t === 'fn' && e.at && !Object.keys(e.h || {}).some(k=>(e.h[k] || {}).k === 'svc')) return ss_cutSvc({ at:e.at }, 'Wok');
   if(e.svc === 'm' || e.svc === 's') return e.svc;
   if(P && e.by){ const X = ss_finSheets(P), mBy = X.mA ? String(X.mA.o.by || '') : '', sBy = X.has && X.lS === 's' ? String(X.fo.by || '') : ''; if(mBy && mBy !== 'admin' && String(e.by) === mBy && String(e.by) !== sBy) return 'm'; }
   const t = Date.parse(e.lat || e.at || ''); return isNaN(cut) || isNaN(t) ? '' : t > cut ? 's' : 'm';
