@@ -81,6 +81,21 @@ const fi_key = (n)=>rp_normName(n);
 const fi_isDrink = (k)=>ss_cans().some(i=>stk_rpList(i).some(l=>rp_normName(l.n) === k));   // les boissons sont déjà suivies dans « Canettes et eau »
 function stk_tkMs(D, tk){ const h = String(tk && tk.h || '').slice(0, 5).padStart(5, '0'), m = /^(\d\d):(\d\d)$/.exec(h); if(!m) return NaN; const c = Number((ck_cfg.settings || {}).cutoff), cut = isNaN(c) ? 5 : c; return new Date((Number(m[1]) < cut ? ck_addDays(D, 1) : D) + 'T' + h + ':00').getTime(); }
 function stk_boissons(){ const b = (ck_btnsRaw || []).find(x=>x && /boisson/i.test(x.n || '')); return b && Array.isArray(b.items) ? b.items.filter(x=>x && x.n && !x.off).map(x=>x.n) : []; }
+/* stock : une vente compte à l'heure d'envoi en cuisine (ligne.e), pas à l'heure de l'encaissement (ticket.h).
+   Chaque ticket est découpé par heure d'envoi ; une ligne attachée (choix, note) suit son plat ; sans heure d'envoi : la 1re du ticket, sinon l'encaissement. */
+function stk_parEnvoi(rp){
+  if(!rp || !Array.isArray(rp.tickets)) return rp;
+  const ok = (e)=>/^\d{1,2}:\d{2}/.test(String(e || ''));
+  const tickets = [];
+  rp.tickets.forEach(tk=>{
+    const L = Array.isArray(tk.l) ? tk.l : [], first = L.map(l=>l.e).filter(ok).map(e=>String(e).padStart(5, '0')).sort()[0] || tk.h, par = {}, by = {};
+    if(!L.length){ tickets.push(tk); return; }
+    L.forEach(l=>{ if(!l.p || String(l.p) === String(l.i)) par[String(l.i)] = l; });
+    L.forEach(l=>{ const m = l.p && String(l.p) !== String(l.i) ? par[String(l.p)] : null, src = m || l, h = ok(src.e) ? src.e : first; (by[h] = by[h] || []).push(l); });
+    Object.keys(by).forEach(h=>tickets.push(Object.assign({}, tk, { h, l:by[h] })));
+  });
+  return Object.assign({}, rp, { tickets });
+}
 /* ---------- moteur commun de SOP Stock cuisine : réglages, employés, ingrédients, comptes ---------- */
 let ck_pulls = [], ss_coreOn = false;
 function ck_refresh(){ try{ SS.dirty = true; }catch(e){} }
@@ -192,7 +207,7 @@ function ss_sync(){
   SS.un.push(CK_COL.doc('ss_mgb').onSnapshot(s=>{ SS.mgb = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
   SS.un.push(CK_COL.doc('ss_bv').onSnapshot(s=>{ SS.bv = s.exists ? (s.data() || {}) : {}; ss_refresh(); }, e=>console.warn(e)));
   SS.un.push(CK_COL.doc('ss_cfg').onSnapshot(s=>{ SS.cfg = s.exists ? (s.data() || {}) : {}; SS.cfgOk = true; ss_refresh(); try{ ss_imp(); ss_mig(); }catch(e){} }, e=>console.warn(e)));
-  SS.un.push(db.collection('restopro_jours').doc(D).onSnapshot(s=>{ SS.rp = s.exists ? (s.data() || {}) : null; ss_refresh(); }, e=>console.warn(e)));
+  SS.un.push(db.collection('restopro_jours').doc(D).onSnapshot(s=>{ SS.rp = s.exists ? stk_parEnvoi(s.data() || {}) : null; ss_refresh(); }, e=>console.warn(e)));
   SS.un.push(db.collection('depenses_mouvements').where('date', '==', D).onSnapshot(s=>{ SS.buy = s.docs.map(d=>Object.assign({ _id:d.id }, d.data() || {})); ss_refresh(); }, e=>console.warn(e)));
   ss_loadOpen(D);
 }
@@ -621,7 +636,7 @@ function ss_mgEnsure(){
     try{
       const sn = await db.collection('depenses_mouvements').where('date', '>=', mn).where('date', '<', SS.date).get(), buys = []; sn.forEach(x=>buys.push(Object.assign({ _id:x.id }, x.data() || {})));
       const rp = {}, ds = []; for(let d = mn; d < SS.date; d = ck_addDays(d, 1)) ds.push(d);
-      await Promise.all(ds.map(async d=>{ const q = await db.collection('restopro_jours').doc(d).get(); rp[d] = q.exists ? (q.data() || {}) : null; }));
+      await Promise.all(ds.map(async d=>{ const q = await db.collection('restopro_jours').doc(d).get(); rp[d] = q.exists ? stk_parEnvoi(q.data() || {}) : null; }));
       if(SS.mgFor === key){ SS.mgH = { buys, rp }; ss_refresh(); }
     }catch(e){ console.warn('ss mag hist', e); }
   })();
@@ -2148,7 +2163,7 @@ async function ss_loadHist(){
     for(let i = 0; i <= 21; i++){ const d = ck_addDays(D, -i), pv = ck_addDays(d, -1); out.push(d); }
     const docs = {}, rps = {};
     await Promise.all(out.concat([ck_addDays(D, -22)]).map(async d=>{ const s = await CK_COL.doc('ss_' + d).get(); docs[d] = s.exists ? (s.data() || {}) : {}; }));
-    await Promise.all(out.map(async d=>{ if(Object.keys(docs[d].ev || {}).length){ const s = await db.collection('restopro_jours').doc(d).get(); rps[d] = s.exists ? (s.data() || {}) : null; } }));
+    await Promise.all(out.map(async d=>{ if(Object.keys(docs[d].ev || {}).length){ const s = await db.collection('restopro_jours').doc(d).get(); rps[d] = s.exists ? stk_parEnvoi(s.data() || {}) : null; } }));
     SS.hist = out.filter(d=>Object.keys(docs[d].ev || {}).length || Object.keys(docs[d].fin || {}).length).map(d=>ss_calc(d, docs[d], docs[ck_addDays(d, -1)] || {}, rps[d] || null, [], null)); SS.histAt = Date.now();
   }catch(e){ console.warn('ss hist', e); SS.hist = SS.hist || []; }
   SS.histBusy = false; ss_refresh();
