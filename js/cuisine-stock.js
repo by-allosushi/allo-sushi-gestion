@@ -349,11 +349,13 @@ function ss_calc(D, doc, prev, rp, buy, openCut, res){
   });
   wokG = Math.round(wokG); const crG = Math.round(crS.reduce((a, s)=>a + s.q, 0)); R.ctl = ctl;
   const fnL = ev.filter(e=>e.t === 'fn' && e.no), fgL = ev.filter(e=>e.t === 'fg' && e.no), crL = ev.filter(e=>e.t === 'cr' && e.no);
+  // farce de nem : poulet utilisé et farce obtenue comptés dès la saisie, même sans nems façonnés (pas encore de n° de lot)
+  const fnU = ev.filter(e=>e.t === 'fn' && (e.no || ss_n((e.f || {}).u) > 0 || ss_n((e.f || {}).f) > 0));
   /* Wok : poulet wok */
   const oW = ss_fin(prev, 'Wok', 'r_wok') || 0, rW = gOf('Wok', 'w'), pW = ss_fin(doc, 'Wok', 'p_wok') || 0, dW = ss_fin(doc, 'Wok', 'r_wok');
   const thW = oW + rW - wokG - pW; R.wok = { open:oW, rec:rW, sold:wokG, perte:pW, theo:thW, decl:dW, ecart:dW === null ? null : dW - thW, transfer:tr('Wok', 'w'), surplus:su('Wok', 'w'), transit:pend('Wok', 'w') };
   /* poulet à hacher */
-  const uN = fnL.reduce((a, e)=>a + ss_n(e.f.u), 0), uG = fgL.reduce((a, e)=>a + ss_n(e.f.u), 0), oH = ss_fin(prev, 'Wok', 'r_hac') || 0, rH = gOf('Wok', 'h'), pH = ss_fin(doc, 'Wok', 'p_hac') || 0, dH = ss_fin(doc, 'Wok', 'r_hac');
+  const uN = fnU.reduce((a, e)=>a + ss_n(e.f.u), 0), uG = fgL.reduce((a, e)=>a + ss_n(e.f.u), 0), oH = ss_fin(prev, 'Wok', 'r_hac') || 0, rH = gOf('Wok', 'h'), pH = ss_fin(doc, 'Wok', 'p_hac') || 0, dH = ss_fin(doc, 'Wok', 'r_hac');
   const thH = oH + rH - uN - uG - pH; R.hac = { open:oH, rec:rH, usedN:uN, usedG:uG, perte:pH, theo:thH, decl:dH, ecart:dH === null ? null : dH - thH, transfer:tr('Wok', 'h'), surplus:su('Wok', 'h'), transit:pend('Wok', 'h') };
   /* lots de nems, du plus ancien au plus récent */
   const oP = ss_fin(prev, 'Wok', 'nem_pcs') || 0, fo = ss_fifo(fnL.map(e=>({ id:e.no, t:Date.parse(e.lat || e.at), q:ss_n(e.f.n), f:ss_n(e.f.m), u:ss_n(e.f.u) })), nemS, oP), pP = ss_fin(doc, 'Wok', 'p_nem') || 0;
@@ -366,7 +368,7 @@ function ss_calc(D, doc, prev, rp, buy, openCut, res){
   const oG = ss_fin(prev, 'Wok', 'r_fg') || 0, fG = fgL.reduce((a, e)=>a + ss_n(e.f.f), 0), rG = ss_fin(doc, 'Wok', 'r_fg'), pG = ss_fin(doc, 'Wok', 'p_fg') || 0, usedG = rG === null ? null : oG + fG - rG - pG;
   R.gyo = { lots:fgL, open:oG, made:fG, rest:rG, perte:pG, used:usedG, sold:gyoQ, gpp:usedG !== null && gyoQ > 0 && usedG > 0 ? usedG / gyoQ : null };
   /* farce de nem : bilan global */
-  const oF = ss_fin(prev, 'Wok', 'r_fn') || 0, mF = fnL.reduce((a, e)=>a + ss_n(e.f.f), 0), usF = fnL.reduce((a, e)=>a + ss_n(e.f.m), 0), pF = ss_fin(doc, 'Wok', 'p_fn') || 0, dF = ss_fin(doc, 'Wok', 'r_fn'), thF = oF + mF - usF - pF;
+  const oF = ss_fin(prev, 'Wok', 'r_fn') || 0, mF = fnU.reduce((a, e)=>a + ss_n(e.f.f), 0), usF = fnL.reduce((a, e)=>a + ss_n(e.f.m), 0), pF = ss_fin(doc, 'Wok', 'p_fn') || 0, dF = ss_fin(doc, 'Wok', 'r_fn'), thF = oF + mF - usF - pF;
   R.fn = { open:oF, made:mF, used:usF, perte:pF, theo:thF, decl:dF, ecart:dF === null ? null : dF - thF, prop:fnL.filter(e=>e.mp).length };
   /* sushi : cru, crispy */
   const oC = ss_fin(prev, 'Sushi', 'r_cru') || 0, rC = gOf('Sushi', 's'), restC = ss_fin(doc, 'Sushi', 'r_cru'), pC = ss_fin(doc, 'Sushi', 'p_cru') || 0, usedC = restC === null ? null : oC + rC - restC - pC;
