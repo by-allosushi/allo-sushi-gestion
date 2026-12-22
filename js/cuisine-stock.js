@@ -1178,7 +1178,7 @@ function ss_recOk(cutId, P){
 function ss_lotCard(e, type){
   const f = e.f || {}, nem = type === 'fn', id = e.id, g = nem && ss_n(f.n) > 0 && ss_n(f.m) > 0 ? ss_n(f.m) / ss_n(f.n) : null;
   const locked = ss_locked(((e.fa || {}).n) || ((e.fa || {}).u) || ''),
-    cancel = e.no && !locked ? `<button class="ss-bt" style="height:30px;font-size:12px" onclick="ss_cancel(${ck_a(id)})">Annuler le lot</button>` : '';
+    cancel = (e.no || (nem && (ss_n(f.u) > 0 || ss_n(f.f) > 0))) && !locked ? `<button class="ss-bt" style="height:30px;font-size:12px" onclick="ss_cancel(${ck_a(id)})">Annuler le lot</button>` : '';
   let mise = '';
   if(nem){
     const stored = ss_n(f.m) > 0, def = stored ? 0 : ss_fnAvail(id), has = stored ? ' done' : '', lk = ss_locked(ss_ffa(e, 'm')) ? ' lk' : '';
