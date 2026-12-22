@@ -994,7 +994,7 @@ function ss_aideHtml0(){
       + ss_row('Partie chaude · wok', `ev|${id}|w`, ss_fval(e, 'w'), 'g', ss_ffa(e, 'w')) + ss_row('Partie chaude · à hacher', `ev|${id}|h`, ss_fval(e, 'h'), 'g', ss_ffa(e, 'h')) + ss_row('Partie sushi', `ev|${id}|s`, ss_fval(e, 's'), 'g', ss_ffa(e, 's'))
       + `<div class="ss-res rs-i"><span>Total découpé</span><span>${ss_fg(sum)}</span></div>${SS.err ? '' : ''}<button class="ss-cta" onclick="ss_cutOk(${ck_a(id)})">✓ Valider la découpe</button></div>`;
   }
-  done.slice().reverse().forEach(d=>{ h += `<div class="ss-card" style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>Découpe de ${esc(ss_hm(d.at))}</b><span style="display:flex;gap:8px;align-items:center"><span class="ss-chip c-g">validée</span>${ss_isAdm() ? `<button class="ss-bt" style="height:30px;font-size:12px" onclick="SS.cutFx=${ck_a(d.id)};ss_render()">Corriger</button>` : ''}${ss_locked(d.at) ? '' : `<button class="ss-bt" style="height:30px;font-size:12px" onclick="ss_cutCancel(${ck_a(d.id)})">Annuler</button>`}</span></div>${SS.cutFx === d.id ? ss_cutFixHtml(d) : ''}<div class="ss-note" style="margin:6px 0 0">Wok ${ss_fg(d.f.w)} · À hacher ${ss_fg(d.f.h)} · Sushi ${ss_fg(d.f.s)}</div></div>`; });
+  done.slice().reverse().forEach(d=>{ h += `<div class="ss-card" style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>Découpe de ${esc(ss_hm(d.at))}</b><span style="display:flex;gap:8px;align-items:center"><span class="ss-chip c-g">validée</span>${ss_isAdm() ? `<button class="ss-bt" style="height:30px;font-size:12px" onclick="SS.cutFx=${ck_a(d.id)};ss_render()">Corriger</button>` : ''}${ss_locked(d.at) ? '' : `<button class="ss-bt" style="height:30px;font-size:12px" onclick="ss_cutCancel(${ck_a(d.id)})">Annuler</button>`}</span></div>${SS.cutFx === d.id ? ss_cutFixHtml(d) : ''}<div class="ss-note" style="margin:6px 0 0">Wok ${ss_fg(d.f.w)} · À hacher ${ss_fg(d.f.h)} · Sushi ${ss_fg(d.f.s)}</div>${ss_isAdm() ? ss_cutSvcHtml(d) : ''}</div>`; });
   return h + ss_bvCards('done');
 }
 function ss_bvPend(){ const seen = {}, v = ss_bvNow(); return ss_buyList((SS.buy || []).concat(SS.prevBuys || [])).filter(b=>{ if(seen[b.id]) return false; seen[b.id] = 1; return b.d >= SS_BV_FROM && ss_bvSt(b, v) === 'wait'; }).sort((a, b)=>String(a.d).localeCompare(String(b.d))); }
@@ -1735,10 +1735,33 @@ const SS_REL = {   // [titre, adaptateur(R) → { o:veille, s:sorties, p:pertes,
     ['crevC', 'Crevette crispy', R=>({ o:R.crev.Sushi.openC, s:R.crev.Sushi.sold, p:R.crev.Sushi.perteC, th:R.crev.Sushi.thC, de:R.crev.Sushi.declC }), 'g', 'Faite', 'Vendue'],
     ['salF', 'Saumon filets', R=>({ o:R.sal.openF, s:R.sal.NF, p:R.sal.perteF, th:R.sal.thF, de:R.sal.declF }), 'g', 'Reçu', 'Nettoyé'],
     ['salN', 'Saumon nettoyé', R=>({ o:R.sal.openN, s:R.sal.spQ + R.sal.soldS, p:R.sal.perteN, th:R.sal.thN, de:R.sal.declN }), 'g', 'Nettoyé', 'Vendu']] };
+/* découpe de l'aide : chaque cuisine (Chaud, Sushi) reçoit sa part dans le service en cours chez elle à l'heure de la découpe
+   (matin tant que sa Fin du matin n'est pas commencée), quel que soit le service choisi par l'aide. L'admin peut la déplacer (svcP). */
+const ss_cutHas = (c, P)=>(P === 'Wok' ? ['w', 'h'] : ['s']).some(k=>ss_n((c.f || {})[k]) > 0);
+function ss_cutSvc(c, P, D){
+  D = D || SS.date; if(c.svcP && (c.svcP[P] === 'm' || c.svcP[P] === 's')) return c.svcP[P];
+  const t = Date.parse(c.at || ''); if(isNaN(t)) return 'm';
+  const X = ss_finSheets(P, D), mo = X.mA ? X.mA.o : X.has && X.lS === 'm' ? X.fo : null;
+  if(mo){ const l = [ss_finT0(mo), mo.at || ''].map(x=>Date.parse(x)).filter(x=>!isNaN(x)); if(l.length) return t > Math.min.apply(null, l) ? 's' : 'm'; }
+  // aucune Fin du matin : soir seulement si les cuisiniers de ce poste n'ont choisi que le soir avant la découpe
+  const log = (ss_doc(D).svcLog) || {}, role = P === 'Wok' ? 'wok' : 'sushi', last = {};
+  Object.keys(log).sort().forEach(k=>{ const x = log[k]; if(x && x.w && Date.parse(x.at) <= t && ss_roles(x.w).indexOf(role) >= 0) last[x.w] = x.a; });
+  const a = Object.keys(last).map(w=>last[w]);
+  return a.length && a.every(v=>v === 's') ? 's' : 'm';
+}
+function ss_cutMove(id, P, S){   // admin : ranger la part d'une cuisine dans l'autre service (suivi gardé dans h)
+  if(!ss_isAdm()) return; const D = SS.date, c = (ss_doc(D).ev || {})[id]; if(!c) return;
+  ck_write('ss_' + D, { ssdate:D, ev:{ [id]:{ svcP:{ [P]:S }, h:{ [Date.now()]:{ k:'svc', o:ss_cutSvc(c, P, D), n:S, w:'Admin · ' + (P === 'Wok' ? 'Chaud' : 'Sushi'), a:ck_nowIso() } } } } }); SS.dirty = true; ss_render();
+}
+function ss_cutSvcHtml(c){
+  return ['Wok', 'Sushi'].filter(P=>ss_cutHas(c, P)).map(P=>{ const S = ss_cutSvc(c, P), o = S === 'm' ? 's' : 'm';
+    return `<div class="ss-note" style="margin:6px 0 0;display:flex;justify-content:space-between;align-items:center"><span>${P === 'Wok' ? 'Chaud' : 'Sushi'} : ${ss_svcI(S)} service du ${ss_svcN(S)}</span><button class="ss-bt" style="height:28px;font-size:12px" onclick="ss_cutMove(${ck_a(c.id)},'${P}','${o}')">${ss_svcI(o)} Passer au ${ss_svcN(o)}</button></div>`; }).join('');
+}
 function ss_ecAt(P, snap){
   const D = SS.date, doc = JSON.parse(JSON.stringify(ss_doc(D))), cut = Date.parse(snap.at), prev = ss_doc(ck_addDays(D, -1)), sm = (snap.svc || ss_svcGuess(D, snap.at || '')) === 'm';
   doc.fin = Object.assign({}, doc.fin || {}, { [P]:{ f:snap.f, by:snap.by, byN:snap.byN } });
-  Object.keys(doc.ev || {}).forEach(id=>{ const e = doc.ev[id], t = Date.parse((e && (e.lat || e.at)) || ''), sv = e && sm ? ss_evSvc(e, cut, P) : ''; if(sv ? sv === 's' : !isNaN(t) && t > cut) delete doc.ev[id]; });
+  const all = ss_doc(SS.date).ev || {};
+  Object.keys(doc.ev || {}).forEach(id=>{ const e = doc.ev[id], t = Date.parse((e && (e.lat || e.at)) || ''), c = e && (e.t === 'cut' ? Object.assign({ id }, e) : e.t === 'rec' ? all[e.cut] : null), sv = e && sm ? (c ? ss_cutSvc(c, P) : ss_evSvc(e, cut, P)) : ''; if(sv ? sv === 's' : !isNaN(t) && t > cut) delete doc.ev[id]; });
   const rp = SS.rp ? Object.assign({}, SS.rp, { tickets:(SS.rp.tickets || []).filter(tk=>{ const t = stk_tkMs(D, tk); return isNaN(t) || t <= cut; }) }) : SS.rp;
   const buy = (SS.buy || []).filter(m=>ss_mgT(m.date, m.heure, '23:59') <= cut), res = JSON.parse(JSON.stringify(ss_resNow()));
   Object.keys(res.ev || {}).forEach(id=>{ const e = res.ev[id], t = Date.parse((e && (e.vat || e.at)) || ''); if(!isNaN(t) && t > cut) delete res.ev[id]; });
@@ -1752,8 +1775,17 @@ function ss_relPrep(R){
     const A = Object.keys(fa[P] || {}).map(id=>fa[P][id]).filter(a=>a && a.at && !a.mg).sort((a, b)=>String(a.at).localeCompare(String(b.at)));
     const live = (doc.fin || {})[P] || {}, hasLive = ss_finHas(live), cums = A.map(a=>{ try{ return ss_ecAt(P, a); }catch(e){ return null; } });
     const heads = A.map(a=>({ n:a.byN || '?', t:ss_hm(a.at) }));
-    heads.push({ n:hasLive ? (live.byN || '?') : 'En cours', t:hasLive ? ss_hm(Object.keys(live.fa || {}).map(k=>live.fa[k]).filter(Boolean).sort().pop() || live.done || '') : '' });
-    out[P] = { cums, heads, hasLive, ats:A.map(a=>Date.parse(a.at)) };
+    const lt = ss_finT1(live), ats = A.map(a=>Date.parse(a.at));
+    // Fin du matin saisie mais pas encore celle du soir, et découpe arrivée ensuite : la colonne du matin s'arrête là, la suite est « En cours »
+    const split = hasLive && ss_finSheets(P).lS === 'm' && ss_evs(doc).some(e=>e.t === 'cut' && e.ok && ss_cutHas(e, P) && ss_cutSvc(e, P) === 's');
+    let end = null;
+    if(split){
+      const m = Object.assign({}, live, { at:live.done || lt, svc:'m' }); try{ cums.push(ss_ecAt(P, m)); }catch(e){ cums.push(null); }
+      heads.push({ n:live.byN || '?', t:ss_hm(lt) }); ats.push(Date.parse(m.at));
+      const d2 = Object.assign({}, doc, { fin:Object.assign({}, doc.fin, { [P]:{ f:{} } }) }); end = ss_calc(SS.date, d2, ss_doc(ck_addDays(SS.date, -1)), SS.rp, SS.buy, ss_openCut(), ss_resNow());
+    }
+    heads.push({ n:!split && hasLive ? (live.byN || '?') : 'En cours', t:!split && hasLive ? ss_hm(lt) : '' });
+    out[P] = { cums, heads, hasLive, ats, end };
   });
   SS.relC = out; SS.lbInfo = {}; return out;
 }
@@ -1766,7 +1798,7 @@ function ss_relGrid(id, label){
   const pill = (e)=>e === null ? '<span style="color:var(--ss-mu)">—</span>' : `<div style="width:86%;border-radius:10px;padding:7px 0;text-align:center;font-weight:700;font-size:14px;background:${e === 0 ? 'var(--ss-gB)' : 'var(--ss-aB)'};color:${e === 0 ? 'var(--ss-gT)' : 'var(--ss-aT)'}">${e === 0 ? '0' : (e > 0 ? '+' : '−') + fm(Math.abs(e))}</div>`;
   const cs = 'display:flex;align-items:center;justify-content:center;min-height:42px;box-sizing:border-box;padding:0 2px;text-align:center;', BT = 'border-top:1px solid var(--ss-ln2);';
   const pc = C[P], tk = (R)=>{ try{ const v = d[2](R), o = nb(v.o), s = nb(v.s), p = nb(v.p), th = nb(v.th); return { o, s, p, th, i:th - o + s + p, de:v.de === null || v.de === undefined || isNaN(v.de) ? null : nb(v.de) }; }catch(e){ return null; } };
-  const snaps = pc.cums.map(c=>c ? tk(c) : null); snaps.push(tk(C.R));
+  const snaps = pc.cums.map(c=>c ? tk(c) : null); snaps.push(tk(pc.end || C.R));
   const u = d[3] === 'pcs' ? 'pcs' : 'g', ttl = label ? `<div style="font-weight:700;font-size:13px;margin:10px 0 2px">${esc(label)} <span style="font-weight:400;color:var(--ss-mu);font-size:12px">${u}</span></div>` : `<div class="ss-note" style="text-align:right;margin:0 0 2px">${u}</div>`;
   if(snaps.every(x=>!x || (x.o === 0 && x.s === 0 && x.p === 0 && x.th === 0 && x.de === null))) return ttl + '<div class="ss-note" style="margin:4px 0 8px">Rien saisi pour l’instant.</div>';
   const cols = []; let prev = null, lastDe = null;
@@ -1813,7 +1845,7 @@ function ss_relGrid2(kind, label){
   const fm = (v)=>{ const x = ck_r(v), t = String(Math.abs(x)).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f'); return (x < 0 ? '−' : '') + t; };
   const neg = (v)=>{ const x = ck_r(v); return x === 0 ? '0' : '−' + fm(Math.abs(x)); }, op = (v)=>v === null ? '—' : fm(v);
   const tk = (R)=>{ try{ const G = R[kind === 'gyb' ? 'gyb' : 'gyo']; return gy ? { o:nb(G.open), i:nb(G.made), p:nb(G.perte), rest:nn(G.rest), sold:nb(G.sold), cr:0 } : { o:nb(R.sushi.open), i:nb(R.sushi.rec), p:nb(R.sushi.perte), rest:nn(R.sushi.rest), sold:0, cr:nb(R.sushi.crispy) }; }catch(e){ return null; } };
-  const snaps = pc.cums.map(c=>c ? tk(c) : null); snaps.push(tk(C.R));
+  const snaps = pc.cums.map(c=>c ? tk(c) : null); snaps.push(tk(pc.end || C.R));
   const ttl = `<div style="font-weight:700;font-size:13px;margin:10px 0 2px">${esc(label)} <span style="font-weight:400;color:var(--ss-mu);font-size:12px">g</span></div>`;
   if(snaps.every(x=>!x || (x.o === 0 && x.i === 0 && x.p === 0 && x.sold === 0 && x.cr === 0 && x.rest === null))) return ttl + '<div class="ss-note" style="margin:4px 0 8px">Rien saisi pour l’instant.</div>';
   const cols = []; let prev = null, lastRest = null;
