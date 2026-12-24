@@ -145,6 +145,7 @@ function pt_start(){
     db.collection('paie_vues').onSnapshot((snap)=>{ const o = {}; snap.forEach(d=>{ o[d.id] = d.data() || {}; }); pa_vues = o; pt_scheduleRender(); }, (err)=>console.error(err));
     pt_salMoveStart();
   }
+  if(typeof li_start === 'function') li_start();   // liaison avec la caisse
   pt_loadStartedAt = Date.now();
   setTimeout(()=>{ if(activeModule === 'pointage') pt_render(); }, 5000); // force un nouvel essai d'affichage même si aucune donnée n'est jamais arrivée
   try{ const raw = localStorage.getItem('pt-period'); if(raw) pt_filter = JSON.parse(raw); }catch(e){}
@@ -420,7 +421,7 @@ function pt_computeOverlaps(sessions, all){
 /* ---------- paie ---------- */
 function pt_entriesOf(kind, code){
   return pt_entries.filter(e=>e.kind === kind && e.code === code && pt_inRange(e.date))
-    .map(e=>({ id:e.id, date:e.date, amount:Number(e.amount)||0, note:e.note || '', src:'local', av:e.source === 'depenses' }));
+    .map(e=>({ id:e.id, date:e.date, amount:Number(e.amount)||0, note:e.note || '', src:'local', av:e.source === 'depenses' || e.source === 'caisse', lien:e.source === 'caisse' }));
 }
 
 /* ---------- double poste : périodes où un employé du groupe est seul, prime à validation ---------- */
@@ -1527,7 +1528,7 @@ function pt_paieSection(c, sessions, codes){
       <td><span class="pt-badge ${r.cls}">${r.av ? 'Avance caisse' : r.cat}</span></td>
       <td>${pt_e(r.note)}</td>
       <td class="${r.sign<0?'pt-minus':'pt-plus'}">${r.sign === 0 ? '1 jour' : (r.sign<0?'−':'+') + pt_fmtMoney(r.amount)}</td>
-      <td>${r.av ? '<span class="pt-muted" style="font-size:11px;">via Dépenses</span>' : `<button class="btn ghost small t-del" onclick="pt_delEntryConfirm('${r.id}','cette entrée')">Supprimer</button>`}</td></tr>`).join('')
+      <td>${r.av ? '<span class="pt-muted" style="font-size:11px;">via ' + (r.lien ? 'la caisse' : 'Dépenses') + '</span>' : `<button class="btn ghost small t-del" onclick="pt_delEntryConfirm('${r.id}','cette entrée')">Supprimer</button>`}</td></tr>`).join('')
     : `<tr><td colspan="5" class="pt-muted">Aucune entrée sur cette période.</td></tr>`;
   const avWarn = (!(session && session.isAdmin === false) && rows.some(r=>r.av) && Number(p.solde) < -0.004) ? `<div class="pt-muted" style="color:var(--rust);margin-bottom:6px;">⚠ Les avances dépassent le solde de la période (solde : ${pt_fmtMoney(p.solde)}). Le déficit est reporté.</div>` : '';
   const rateLine = `Taux : ${pt_fmtMoney(p.rate)}${p.mode==='daily'?' / jour':' / heure'} · ${p.transport.enabled ? 'Transport : ' + pt_fmtMoney(p.transport.amount) + ' / jour' : 'Transport désactivé'} · <a href="#" class="pt-link" onclick="pt_setTab('reglages');return false;">Modifier dans Réglages</a>`;
@@ -1607,7 +1608,7 @@ function pt_tabEmployes(codes, sessions, anoms, overlaps){
   overlaps = overlaps || [];
   if(!codes.length) return pt_empty('Aucune donnée pour l’instant.');
   const isAdmin = pt_isAdmin();
-  let html = '';
+  let html = li_box();
   if(pt_selAll){
     const qs = codes.map(x=>pt_displayPayroll(x, sessions)), S = (k)=>qs.reduce((t,q)=>t + (Number(q[k]) || 0), 0);
     const tot = { totalHours:S('totalHours'), workedDays:S('workedDays'), baseWage:S('baseWage'), transportTotal:S('transportTotal'), bonusesTotal:S('bonusesTotal'), advancesTotal:S('advancesTotal'), leavesTotal:S('leavesTotal'), loanTotal:S('loanTotal'), subTotal:S('subTotal'), reportIn:S('reportIn'), reportOut:S('reportOut'), net:S('net') };
@@ -1702,6 +1703,7 @@ function pt_tabReglages(codes){
   ${inactiveHtml}
   ${isAdmin ? pt_groupsSection(codes.filter(pt_isActive)) : ''}
   ${mailCard}
+  ${li_carte()}
   <div class="ticket"><div class="section-label">Données</div>
     <div class="actions-row" style="margin-top:0;"><button class="btn small b-neutral t-io" onclick="pt_exportExcel()">Exporter en Excel (sauvegarde complète)</button></div>
     <div class="pt-muted" style="margin-top:6px;">Un fichier .xlsx avec toutes les données (réglages, pointages, sessions, anomalies, historique de paie) et le résumé de paie de la période affichée.</div>

@@ -19,6 +19,7 @@ En ligne : https://by-allosushi.github.io/allo-sushi-gestion/ (GitHub Pages). Do
 | `js/restopro.js` | Rubrique CA Resto Pro |
 | `js/depenses.js` | Rubrique Dépenses et archivage automatique |
 | `js/cuisine-stock.js` | Saisie des cuisiniers, SOP Stock, magasinier, inventaire |
+| `js/liaison.js` | Liaison avec la caisse du restaurant (avances, total des salaires par jour) |
 | `firestore.rules` | Règles de sécurité Firestore (copie de ce qui est publié dans la console Firebase) |
 
 Les fichiers `js/` sont chargés dans cet ordre par `index.html`. Ce sont des scripts classiques (pas d'outil de construction) :
@@ -27,7 +28,9 @@ une fonction utilisée au chargement doit être définie dans un fichier chargé
 ## La caisse du restaurant
 
 La caisse (programme du PC du restaurant, hors ligne) est dans un dépôt séparé : `by-allosushi/allo-sushi-caisse`.
-Elle a sa propre base Firebase et n'a aucun lien avec cette application. Le dossier `caisse-pc/` a été retiré d'ici le 19/12/2026
+Elle a sa propre base Firebase. Un seul lien, depuis le 24/12/2026 (`js/liaison.js`) : la caisse envoie les avances (code, jour, montant),
+l'application lui envoie le total des salaires de chaque jour, sans nom. Le gérant l'active ou la désactive dans la caisse.
+Compte réservé `caisse-lien.*`, limité à `lien_caisse` et `lien_avances`. Le dossier `caisse-pc/` a été retiré d'ici le 19/12/2026
 (dernière version présente : 2.8.0, commit `64a59e1`).
 
 Nettoyage du 19/12/2026 (à la demande du gérant) : retirés aussi le Tableau à distance, les comptes d'appareil, la page des livreurs

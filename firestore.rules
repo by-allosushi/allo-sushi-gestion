@@ -23,7 +23,9 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function rolePath() { return /databases/$(database)/documents/roles/$(request.auth.uid); }
     // compte activé = il existe un document roles/{uid} créé par l'application
-    function active() { return signedIn() && exists(rolePath()) && get(rolePath()).data.get('synchro', false) != true; }
+    function active() { return signedIn() && exists(rolePath()) && get(rolePath()).data.get('synchro', false) != true && get(rolePath()).data.get('lienCaisse', false) != true; }
+    // compte réservé de la caisse du restaurant (24/12/2026) : seulement lien_caisse et lien_avances, jamais les noms, salaires ni pointages
+    function isLien() { return signedIn() && exists(rolePath()) && get(rolePath()).data.get('lienCaisse', false) == true; }
     // compte du programme du PC du restaurant (ventes et stock Resto Pro uniquement)
     function isSync() { return signedIn() && exists(rolePath()) && get(rolePath()).data.get('synchro', false) == true; }
     function myUserId() { return get(rolePath()).data.userId; }
@@ -225,6 +227,25 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['ref', 'le'])
         && request.resource.data.ref is string
         && request.resource.data.le == request.time;
+      allow delete: if isAdmin();
+    }
+    // Liaison avec la caisse : la caisse écrit son état et ses avances (code, jour, montant) ; Pointage écrit les totaux par jour et ses choix
+    match /lien_caisse/{docId} {
+      allow read: if active() && (isAdmin() || hasPerm('pointage'));
+      allow get: if isLien() && docId in ['caisse', 'gestion'];
+      allow create, update: if isLien() && docId == 'caisse'
+        && request.resource.data.keys().hasOnly(['actif', 'depuis', 'le']) && request.resource.data.actif is bool && request.resource.data.depuis is string;
+      allow create, update: if docId in ['gestion', 'decisions'] && active() && (isAdmin() || hasPerm('pointage'));
+      allow delete: if isAdmin();
+    }
+    match /lien_avances/{docId} {
+      allow read: if active() && (isAdmin() || hasPerm('pointage'));
+      allow create, update: if isLien()
+        && request.resource.data.keys().hasOnly(['code', 'date', 'montant', 'annulee', 'le'])
+        && request.resource.data.code is int && request.resource.data.code > 0
+        && request.resource.data.date is string && request.resource.data.date.matches('20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
+        && request.resource.data.montant is number && request.resource.data.montant > 0 && request.resource.data.montant <= 1000000
+        && request.resource.data.annulee is bool;
       allow delete: if isAdmin();
     }
     // Toute autre collection : interdite (aucune règle ne l'autorise)

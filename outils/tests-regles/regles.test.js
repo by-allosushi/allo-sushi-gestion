@@ -202,3 +202,17 @@ test('Nettoyage : un ancien compte d\'appareil ne lit plus les fiches de paie de
   await assertFails(getDoc(doc(db('uid-app'), 'paie_fiches', '3')));
   await assertSucceeds(getDoc(doc(db('uid-emp'), 'paie_fiches', '3')));
 });
+
+test('Liaison caisse : le compte réservé écrit seulement ses avances et son état, et ne lit ni nom, ni salaire, ni paie', async ()=>{
+  await env.withSecurityRulesDisabled(async (ctx)=>{ const f = ctx.firestore(); await setDoc(doc(f, 'roles', 'uid-lien'), { lienCaisse:true }); await setDoc(doc(f, 'lien_caisse', 'gestion'), { jours:{}, maj:'1' }); });
+  const L = db('uid-lien'), A = { code:3, date:'2026-12-24', montant:2000, annulee:false, le:'x' };
+  await assertSucceeds(setDoc(doc(L, 'lien_avances', 'a1'), A)); await assertSucceeds(setDoc(doc(L, 'lien_avances', 'a1'), { ...A, annulee:true }));
+  await assertFails(setDoc(doc(L, 'lien_avances', 'a2'), { ...A, montant:-5 })); await assertFails(setDoc(doc(L, 'lien_avances', 'a2'), { ...A, nom:'x' })); await assertFails(deleteDoc(doc(L, 'lien_avances', 'a1')));
+  await assertSucceeds(setDoc(doc(L, 'lien_caisse', 'caisse'), { actif:true, depuis:'2026-12-24', le:'x' })); await assertSucceeds(getDoc(doc(L, 'lien_caisse', 'gestion'))); await assertFails(setDoc(doc(L, 'lien_caisse', 'gestion'), { jours:{} }));
+  for(const [c, d] of [['pointage_config', 'employes'], ['pointage_salaires', 'employes'], ['pointage_events', '2026-12'], ['pointage_entries', 'manuelle1'], ['pointage_clotures', 'c1'], ['app_users', 'gerant']]){ await assertFails(getDoc(doc(L, c, d))); await assertFails(setDoc(doc(L, c, d), { x:1 })); }
+  await assertFails(setDoc(doc(L, 'diag_lectures', 'x'), { x:1 }));
+  await assertSucceeds(setDoc(doc(db('uid-pt'), 'lien_caisse', 'gestion'), { jours:{}, maj:'2' })); await assertSucceeds(getDocs(collection(db('uid-pt'), 'lien_avances')));
+  await assertFails(setDoc(doc(db('uid-pt'), 'lien_avances', 'a3'), A)); await assertFails(setDoc(doc(db('uid-admin'), 'lien_caisse', 'caisse'), { actif:true, depuis:'x', le:'x' }));
+  for(const u of ['uid-dep', 'uid-sop']){ await assertFails(getDoc(doc(db(u), 'lien_caisse', 'gestion'))); await assertFails(getDocs(collection(db(u), 'lien_avances'))); }
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'lien_caisse', 'gestion')));
+});
