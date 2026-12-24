@@ -1528,7 +1528,7 @@ function pt_paieSection(c, sessions, codes){
       <td><span class="pt-badge ${r.cls}">${r.av ? 'Avance caisse' : r.cat}</span></td>
       <td>${pt_e(r.note)}</td>
       <td class="${r.sign<0?'pt-minus':'pt-plus'}">${r.sign === 0 ? '1 jour' : (r.sign<0?'−':'+') + pt_fmtMoney(r.amount)}</td>
-      <td>${r.av ? '<span class="pt-muted" style="font-size:11px;">via ' + (r.lien ? 'la caisse' : 'Dépenses') + '</span>' : `<button class="btn ghost small t-del" onclick="pt_delEntryConfirm('${r.id}','cette entrée')">Supprimer</button>`}</td></tr>`).join('')
+      <td>${r.lien ? `<button class="btn ghost small" onclick="li_modifier('${r.id}')">Corriger</button> <button class="btn ghost small t-del" onclick="li_annuler('${r.id}')">Annuler</button>` : r.av ? '<span class="pt-muted" style="font-size:11px;">via Dépenses</span>' : `<button class="btn ghost small t-del" onclick="pt_delEntryConfirm('${r.id}','cette entrée')">Supprimer</button>`}</td></tr>`).join('')
     : `<tr><td colspan="5" class="pt-muted">Aucune entrée sur cette période.</td></tr>`;
   const avWarn = (!(session && session.isAdmin === false) && rows.some(r=>r.av) && Number(p.solde) < -0.004) ? `<div class="pt-muted" style="color:var(--rust);margin-bottom:6px;">⚠ Les avances dépassent le solde de la période (solde : ${pt_fmtMoney(p.solde)}). Le déficit est reporté.</div>` : '';
   const rateLine = `Taux : ${pt_fmtMoney(p.rate)}${p.mode==='daily'?' / jour':' / heure'} · ${p.transport.enabled ? 'Transport : ' + pt_fmtMoney(p.transport.amount) + ' / jour' : 'Transport désactivé'} · <a href="#" class="pt-link" onclick="pt_setTab('reglages');return false;">Modifier dans Réglages</a>`;

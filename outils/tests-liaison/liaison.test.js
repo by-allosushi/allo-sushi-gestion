@@ -28,21 +28,19 @@ function app(){
   const lire = (s)=>vm.runInContext(s, X);
   return { X, docs, met, lire, ev, sync:()=>lire('li_sync()'), paie:(c, a, b)=>lire(`pt_withFilter('${a}','${b}',()=>pt_payroll(${c}, pt_compute().sessions.filter(s=>pt_inRange(pt_day(s.date)))))`), g:()=>docs.get('lien_caisse/gestion'), avance:(id, montant, date, annulee)=>met('lien_avances/' + id, { code:5, date, montant, annulee:!!annulee }) };
 }
-test('avance : créée une fois, corrigée, annulée ; jamais en double', async ()=>{
-  const A = app(); A.avance('a1', 2000, '2026-12-23'); await A.sync(); await A.sync();
-  assert.strictEqual(A.paie(5, '2026-12-21', '2026-12-27').advancesTotal, 2000); assert.deepStrictEqual(A.g().avances.a1, { etat:'recue', montant:2000 });
-  A.avance('a1', 1500, '2026-12-23'); await A.sync(); assert.strictEqual(A.paie(5, '2026-12-21', '2026-12-27').advancesTotal, 1500);
-  A.avance('a1', 1500, '2026-12-23', true); await A.sync(); assert.strictEqual(A.paie(5, '2026-12-21', '2026-12-27').advancesTotal, 0); assert.ok(!A.docs.has('pointage_entries/avk_a1'));
+test('avance : créée une fois ; corrigée puis annulée ICI, la caisse est prévenue et ne la recrée jamais', async ()=>{
+  const A = app(), P = ()=>A.paie(5, '2026-12-21', '2026-12-27').advancesTotal; A.avance('a1', 2000, '2026-12-23'); await A.sync(); await A.sync();
+  assert.strictEqual(P(), 2000); assert.deepStrictEqual(A.g().avances.a1, { etat:'recue', montant:2000 });
+  A.X.prompt = ()=>'1500'; await A.lire("li_modifier('avk_a1')"); await A.sync(); await A.sync(); assert.strictEqual(P(), 1500); assert.deepStrictEqual(A.g().avances.a1, { etat:'corrigee', montant:1500 });
+  await A.lire("li_annuler('avk_a1')"); await A.sync(); await A.sync(); assert.strictEqual(P(), 0); assert.ok(!A.docs.has('pointage_entries/avk_a1')); assert.deepStrictEqual(A.g().avances.a1, { etat:'corrigee', montant:0 });
 });
-test('semaine clôturée : rien ne bouge ; le gérant reporte la différence sur la semaine en cours, ou ne change rien', async ()=>{
+test('semaine clôturée : ni correction, ni ajout tout seul ; le gérant compte l\'avance sur la semaine en cours, ou ne change rien', async ()=>{
   const A = app(); A.avance('a1', 2000, '2026-12-17'); await A.sync();
   A.met('pointage_clotures/c', { kind:'week', from:'2026-12-14', to:'2026-12-20', rows:{ 5:{ rate:250, mode:'hourly', workedDays:1, transportTotal:200, reportOut:0 } } });
-  A.avance('a1', 2000, '2026-12-17', true); await A.sync();
-  assert.strictEqual(A.docs.get('pointage_entries/avk_a1').amount, 2000); assert.deepStrictEqual(A.g().avances.a1, { etat:'cloturee', montant:0 });
-  await A.lire("li_compter('a1')"); await A.lire("li_compter('a1')"); await A.sync();
-  assert.strictEqual(A.paie(5, '2026-12-21', '2026-12-27').advancesTotal, -2000); assert.strictEqual(A.paie(5, '2026-12-14', '2026-12-20').advancesTotal, 2000); assert.strictEqual(A.g().avances.a1.etat, 'recue');
-  A.avance('a2', 700, '2026-12-18'); await A.sync(); assert.strictEqual(A.g().avances.a2.etat, 'cloturee');
-  await A.lire("li_ignorer('a2')"); await A.sync(); assert.strictEqual(A.g().avances.a2.etat, 'ignoree'); assert.strictEqual(A.paie(5, '2026-12-14', '2026-12-27').advancesTotal, 0);
+  A.X.alert = ()=>{}; A.X.prompt = ()=>'10'; await A.lire("li_modifier('avk_a1')"); await A.lire("li_annuler('avk_a1')"); assert.strictEqual(A.docs.get('pointage_entries/avk_a1').amount, 2000);
+  A.avance('a2', 700, '2026-12-18'); await A.sync(); assert.deepStrictEqual(A.g().avances.a2, { etat:'cloturee', montant:0 }); await A.lire("li_compter('a2')"); await A.lire("li_compter('a2')"); await A.sync();
+  assert.strictEqual(A.paie(5, '2026-12-21', '2026-12-27').advancesTotal, 700); assert.strictEqual(A.paie(5, '2026-12-14', '2026-12-20').advancesTotal, 2000); assert.deepStrictEqual(A.g().avances.a2, { etat:'recue', montant:700 });
+  A.avance('a3', 300, '2026-12-18'); await A.sync(); await A.lire("li_ignorer('a3')"); await A.sync(); assert.strictEqual(A.g().avances.a3.etat, 'ignoree');
 });
 test('déjà notée à la main, ou code inconnu : signalée, jamais ajoutée seule', async ()=>{
   const A = app(); A.met('pointage_entries/main', { kind:'avance', code:5, date:'2026-12-23', amount:900, source:'depenses' }); A.avance('a1', 900, '2026-12-23'); A.met('lien_avances/a2', { code:77, date:'2026-12-23', montant:100, annulee:false }); await A.sync();

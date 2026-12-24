@@ -3,9 +3,9 @@
    - lien_caisse/caisse    : { actif, depuis, le }   écrit par la caisse : le bouton du gérant est dans la caisse
    - lien_avances/<id>     : { code, date, montant, annulee, le }   écrit par la caisse ; corrigée ou annulée : même id
    - lien_caisse/gestion   : { jours:{ date:total }, avances:{ id:{ etat, montant } }, anomalies, maj }   écrit ici, lu par la caisse
-   - lien_caisse/decisions : { k:{ id:{ montant } } }   avances que le gérant a choisi de ne pas compter
-   Règle : pour chaque avance, la somme des lignes de paie qui portent son id (lienId) doit être égale à son montant (0 si annulée).
-   Semaine ouverte : la ligne est créée, corrigée ou effacée. Jour clôturé : jamais touché, l'avance va dans « à régler ». */
+   - lien_caisse/decisions : { k:{ id:{ montant, corrige? } } }   avances non comptées, ou effacées ici (elles ne reviennent jamais)
+   Règle du gérant (24/12/2026) : la caisse crée l'avance ; ensuite elle se corrige et s'annule SEULEMENT ici, et la caisse suit.
+   Une ligne déjà arrivée n'est donc plus jamais réécrite par la caisse. Jour clôturé : jamais touché, l'avance va dans « à régler ». */
 const li_col = db.collection('lien_caisse'), li_avCol = db.collection('lien_avances');
 const LI_JOURS = 120;
 let li_docs = null, li_avs = null, li_started = false, li_busy = false, li_t = null, li_list = [];
@@ -32,6 +32,8 @@ function li_plan(){
     const code = Number(a.code), veut = a.annulee ? 0 : li_r2(a.montant), lignes = pt_entries.filter(e=>e.kind === 'avance' && e.lienId === a.id);
     const main = lignes.find(e=>e.id === 'avk_' + a.id), compte = li_r2(lignes.reduce((t, e)=>t + (Number(e.amount) || 0), 0)), ecart = li_r2(veut - compte);
     const o = { a, code, veut, compte, ecart, main, faire:'', etat:'recue' };
+    // arrivée une fois : cette application décide ; la caisse reçoit le montant retenu
+    if(!a.annulee && ((dec[a.id] || {}).corrige || main)) return Object.assign(o, { etat:ecart ? 'corrigee' : 'recue' });
     const bonCode = !main || Number(main.code) === code;
     if(!ecart && bonCode) return o;
     if(!veut && !compte && !main) return o;
@@ -72,18 +74,19 @@ async function li_sync(){
   if(li_busy || !li_actif() || !li_pret()) return;
   li_busy = true;
   try{
-    const plan = li_plan(), faire = plan.filter(o=>o.faire);
+    let plan = li_plan(); const faire = plan.filter(o=>o.faire);
     for(const o of faire){
       const ref = pt_entriesCol.doc('avk_' + o.a.id);
       if(o.faire === 'effacer'){ if(o.main) await sup_del(ref); }
       else if(o.main){ const { id:_i, ...rest } = o.main; await ref.set({ ...rest, code:o.code, date:o.a.date, amount:o.reste, modifieLe:new Date().toISOString() }); }
       else await ref.set(li_ligne(o, o.reste, o.a.date, 'Avance caisse'));
     }
+    if(faire.length) plan = li_plan();   // relu après écriture : la caisse reçoit le montant vraiment compté
     li_list = plan.filter(o=>['cloturee', 'double', 'code'].includes(o.etat));
     const auj = todayISO(), lim = pt_addDays(auj, -LI_JOURS), dep = li_docs.caisse.depuis, du = dep > lim ? dep : lim, av = li_docs.gestion || {}, jours = {};
     Object.keys(av.jours || {}).forEach(j=>{ if(j < du && j >= dep) jours[j] = av.jours[j]; });   // plus ancien que 120 jours : gardé tel quel
     Object.assign(jours, li_jours(du, auj));
-    const avances = {}; plan.slice().sort((x, y)=>x.a.id < y.a.id ? -1 : 1).forEach(o=>{ avances[o.a.id] = { etat:o.etat, montant:o.veut }; });
+    const avances = {}; plan.slice().sort((x, y)=>x.a.id < y.a.id ? -1 : 1).forEach(o=>{ avances[o.a.id] = { etat:o.etat, montant:o.compte }; });
     const anomalies = pt_compute().anomalies.filter(a=>!pt_anomIgnored(a) && pt_day(a.dt) >= du && pt_day(a.dt) < auj).length;
     const tri = (o)=>JSON.stringify(Object.keys(o || {}).sort().map(k=>[k, typeof o[k] === 'object' ? [o[k].etat, o[k].montant] : o[k]]));
     if(tri(jours) !== tri(av.jours) || tri(avances) !== tri(av.avances) || anomalies !== (av.anomalies || 0)) await li_col.doc('gestion').set({ jours, avances, anomalies, maj:new Date().toISOString() });
@@ -111,6 +114,19 @@ async function li_compter(id){
   const ref = pt_entriesCol.doc(o.etat === 'double' ? 'avk_' + id : 'avk_' + id + '_c' + pt_entries.filter(e=>e.lienId === id).length);
   try{ await ref.set(li_ligne(o, o.ecart, o.etat === 'double' ? o.a.date : auj, o.etat === 'double' ? 'Avance caisse' : 'Correction avance caisse du ' + fmtDateShort(o.a.date))); pt_toast('Enregistré.'); }
   catch(e){ alert('Erreur : ' + (e.message || e)); }
+}
+/* ---------- corriger ou annuler une avance venue de la caisse (seul endroit où cela se fait) ---------- */
+async function li_modifier(idLigne){
+  const e = pt_entries.find(x=>x.id === idLigne); if(!e || !e.lienId || pt_guardDay(e.date, 'Cette correction', e.code)) return;
+  const v = prompt('Bon montant de l’avance (DA) :', String(e.amount || '')); if(v === null) return;
+  const n = li_r2(pt_num(v)); if(!(n > 0)) return alert('Écris un montant plus grand que 0. Pour annuler l’avance, utilise « Annuler ».');
+  if(n === li_r2(e.amount)) return;
+  try{ await pt_entriesCol.doc(e.id).set({ amount:n, avantCorrection:e.avantCorrection || e.amount, modifieLe:new Date().toISOString(), modifiePar:currentUser }, { merge:true }); pt_toast('Avance corrigée. La caisse sera prévenue.'); }catch(x){ alert('Erreur : ' + (x.message || x)); }
+}
+async function li_annuler(idLigne){
+  const e = pt_entries.find(x=>x.id === idLigne); if(!e || !e.lienId || pt_guardDay(e.date, 'Cette annulation', e.code)) return;
+  if(!confirm('Annuler cette avance de ' + pt_fmtMoney(e.amount) + ' ?\nElle ne sera plus déduite de la paie, et la caisse sera prévenue.')) return;
+  try{ await li_col.doc('decisions').set({ k:{ [e.lienId]:{ montant:0, corrige:true, par:currentUser, le:new Date().toISOString() } } }, { merge:true }); await sup_del(pt_entriesCol.doc(e.id)); pt_toast('Avance annulée. La caisse sera prévenue.'); }catch(x){ alert('Erreur : ' + (x.message || x)); }
 }
 async function li_ignorer(id){
   const o = li_plan().find(x=>x.a.id === id); if(!o) return;
