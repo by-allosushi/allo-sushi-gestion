@@ -116,7 +116,7 @@ function ma_recapHtml(){
       MA_DEV.map(dv=>ma_comptes(dv).map(a=>ligne(a.nom, montant(a.montant, dv), 'var(--ink)')).join('')).join(''), 'Aucun endroit.') +
     bloc('Mes dettes (je dois)', '#F87171', ma_parDevise(dv=>ma_reste(dettes, 'dettes', dv)), parPersonne(dettes, 'dettes', '#F87171'), 'Aucune dette.') +
     bloc('Mes prêts (on me doit)', '#22C55E', ma_parDevise(dv=>ma_reste(prets, 'prets', dv)), parPersonne(prets, 'prets', '#22C55E'), 'Aucun prêt.') +
-    bloc('Investissement (reste investi)', '#60A5FA', ma_parDevise(dv=>resteInv(invest, dv)),
+    bloc('Investissement (reste investi)', '#60A5FA', ma_parDevise(dv=>resteInv(invest, dv) - inv_fonds(dv)),
       (dt_fonds.length || MA_DEV.some(dv=>inv_fonds(dv)) ? ligne('Fonds de réserve', inv_liste(inv_fonds), '#FBBF24', true) : '') +
       noms.map(n=>{ const l = invest.filter(x=>dt_norm(x.personne) === dt_norm(n)), v = liste(dv=>resteInv(l, dv)); return ligne(n, v || '0 DA', 'var(--ink)'); }).join(''), 'Aucun investisseur.') +
     bloc('Ma position, investissement compris', '#60A5FA', ma_parDevise(position), calcul + choixMoi, '');
