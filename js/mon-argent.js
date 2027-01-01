@@ -17,7 +17,7 @@ const MA_TYPES = {
 const MA_DEV = ['DZD','EUR'];
 const MA_LIEUX = ['CCP','RedotPay','Paysera','Espèces'];
 const MA_VUES = {
-  dettes:{ ouvre:'emprunte', paye:'rembourse', anciens:'dette',   bouton:'+ Nouvelle dette', action:'Rembourser',         total:'Je dois',    c:'var(--rust)',         ouSaisie:'Où va l’argent reçu ?',  ouPaye:'D’où sort l’argent ?' },
+  dettes:{ ouvre:'emprunte', paye:'rembourse', anciens:'dette',   bouton:'+ Nouvelle dette',         total:'Je dois',    c:'var(--rust)',         ouSaisie:'Où va l’argent reçu ?',  ouPaye:'D’où sort l’argent ?' },
   prets: { ouvre:'prete',    paye:'recu',      anciens:'emprunt', bouton:'+ Nouveau prêt',   action:'On me rembourse',    total:'On me doit', c:'#22C55E', ouSaisie:'D’où sort l’argent ?',   ouPaye:'Où va l’argent reçu ?' }
 };
 let carnet_onglet = 'argent';
@@ -43,6 +43,7 @@ function ma_personnes(lignes){
   lignes.forEach(l=>{ const k = dt_norm(l.personne); if(k && !vus.has(k)) vus.set(k, String(l.personne).trim()); });
   return Array.from(vus.values()).sort((a,b)=>a.localeCompare(b));
 }
+function ma_resteDe(vue, nom, dv){ return ma_reste(ma_lignes(vue).filter(x=>dt_norm(x.personne) === dt_norm(nom)), vue, dv); }
 function ma_noms(){ return ma_personnes(ma_lignes('dettes').concat(ma_lignes('prets'))); }
 function ma_comptes(dv){ return dt_avoirs.filter(a=>a.devise === dv).sort((a,b)=>String(a.nom).localeCompare(String(b.nom))); }
 
@@ -54,6 +55,9 @@ function ma_ligneHtml(l, titre, color, signe){
     <div style="display:flex;align-items:center;gap:6px;"><b class="mono" style="color:${color};white-space:nowrap;">${signe}${dt_fmt(l.montant, l.devise)}</b>
     <button class="x-btn" aria-label="Supprimer" onclick="ma_delete('${l.id}')">✕</button></div></div>`;
 }
+const ma_rembBtn = (vue)=>vue === 'dettes'
+  ? ma_btn('✓ Remboursement', "ma_open('rembourse')", '#22C55E', '#0F2A1A')
+  : ma_btn('✓ Remboursement', "ma_open('recu')", '#F87171', '#2A0F13');
 function ma_soldeHtml(){
   const t = dt_avoirTotals();
   const bloc = (dv, titre, color)=>`<div class="ticket"><div class="section-label" style="margin-bottom:4px;">${titre}</div>
@@ -77,11 +81,11 @@ function ma_suiviHtml(vue){
     const l = lignes.filter(x=>dt_norm(x.personne) === dt_norm(n));
     const solde = MA_DEV.every(dv=>Math.abs(ma_reste(l, vue, dv)) < 0.005);
     return `<div class="ticket"><div class="row-between" style="gap:8px;"><b style="font-size:16px;">${dt_e(n)}</b><b class="mono" style="color:${solde ? 'var(--ink-muted)' : v.c};text-align:right;">${solde ? 'Soldé' : 'Reste ' + MA_DEV.map(dv=>[dv, ma_reste(l, vue, dv)]).filter(x=>Math.abs(x[1]) > 0.005).map(x=>(x[1] < 0 ? '− ' : '') + dt_fmt(x[1], x[0])).join(' · ')}</b></div>
-      ${l.map(x=>x.type === v.paye ? ma_ligneHtml(x, MA_TYPES[x.type].nom, 'var(--moss)', '− ') : ma_ligneHtml(x, MA_TYPES[v.ouvre].nom, v.c, '')).join('')}
-      ${solde ? '' : `<button class="btn ${vue === 'dettes' ? 'rouge' : 'vert'}" style="width:100%;justify-content:center;min-height:46px;margin-top:8px;" onclick="ma_payer(${i})">${v.action}</button>`}</div>`;
+      ${l.map(x=>x.type === v.paye ? ma_ligneHtml(x, MA_TYPES[x.type].nom, vue === 'dettes' ? 'var(--moss)' : 'var(--rust)', '− ') : ma_ligneHtml(x, MA_TYPES[v.ouvre].nom, v.c, '')).join('')}
+</div>`;
   }).join('');
   return `<div class="ticket" style="border-color:${v.c};"><div class="section-label" style="margin-bottom:4px;">${v.total}</div><div class="mono" style="font-size:22px;font-weight:700;color:${v.c};">${ma_parDevise(dv=>ma_reste(lignes, vue, dv))}</div></div>
-    <div style="margin-bottom:12px;">${ma_btn(v.bouton, `ma_open('${v.ouvre}')`, vue === 'dettes' ? '#F87171' : '#22C55E', vue === 'dettes' ? '#2A0F13' : '#0F2A1A')}</div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px;">${ma_btn(v.bouton, `ma_open('${v.ouvre}')`, vue === 'dettes' ? '#F87171' : '#22C55E', vue === 'dettes' ? '#2A0F13' : '#0F2A1A')}${ma_rembBtn(vue)}</div>
     ${cartes || '<div class="empty-state">Rien pour l’instant.</div>'}`;
 }
 // synthèse de tout : liquide, dettes, prêts, position, et l'investissement à part
@@ -127,7 +131,13 @@ const ma_montantHtml = (label)=>ma_champ('montant', label, 'type="text" inputmod
 function ma_formHtml(){
   const f = ma.f, vue = ['emprunte','rembourse'].includes(ma.type) ? 'dettes' : ['prete','recu'].includes(ma.type) ? 'prets' : '';
   let html = '';
-  if(vue){
+  if(vue && ma.type === MA_VUES[vue].paye){
+    const lignes = ma_lignes(vue);
+    ma.noms = ma_personnes(lignes).filter(n=>MA_DEV.some(dv=>ma_resteDe(vue, n, dv) > 0.005));
+    if(!ma.noms.length) return `<button class="btn ghost small" onclick="ma_go('main')">‹ Retour</button><div class="empty-state">${vue === 'dettes' ? 'Aucune dette à rembourser.' : 'Aucun prêt à rembourser.'}</div>`;
+    html += `<div class="section-label">${vue === 'dettes' ? 'Je rembourse à' : 'Me rembourse'}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">${ma.noms.map((n,i)=>`<button type="button" class="filter-chip ${f.personne === n ? 'active' : ''}" style="font-size:14px;min-height:44px;" onclick="ma_choisir(${i})">${dt_e(n)} · ${MA_DEV.filter(dv=>ma_resteDe(vue, n, dv) > 0.005).map(dv=>dt_fmt(ma_resteDe(vue, n, dv), dv)).join(' + ')}</button>`).join('')}</div>`;
+  }else if(vue){
     ma.noms = ma_noms();
     html += `<div class="section-label">Personne</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">${ma.noms.map((n,i)=>`<button type="button" class="filter-chip ${f.personne === n ? 'active' : ''}" style="font-size:14px;min-height:38px;" onclick="ma_nom(${i})">${dt_e(n)}</button>`).join('')}</div>
@@ -140,7 +150,7 @@ function ma_formHtml(){
       <option value="" ${f.compteId ? '' : 'selected'}>Aucun : mon solde ne change pas</option></select></div>`;
   html += ma_champ('date', 'Date', 'type="date"') + ma_champ('note', 'Note (facultatif)', 'type="text"');
   const titres = { emprunte:'Nouvelle dette', rembourse:'Je rembourse', prete:'Nouveau prêt', recu:'On me rembourse', autre_in:'Entrée', autre_out:'Sortie' };
-  return ma_cadre(titres[ma.type], html, 'Valider', 'ma_save()', ['emprunte','rembourse','autre_out'].includes(ma.type) ? 'rouge' : ['prete','recu'].includes(ma.type) ? 'vert' : '');
+  return ma_cadre(titres[ma.type], html, 'Valider', 'ma_save()', ['emprunte','recu','autre_out'].includes(ma.type) ? 'rouge' : '');
 }
 function ma_lieuHtml(){
   const html = `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">${MA_LIEUX.map(n=>`<button type="button" class="filter-chip ${ma.f.nom === n ? 'active' : ''}" style="font-size:14px;min-height:38px;" onclick="ma.f.nom='${n}';dt_render()">${n}</button>`).join('')}</div>` +
@@ -178,11 +188,12 @@ function ma_open(type, preset){
   ma.f = { personne:'', montant:'', devise, compteId:premier ? premier.id : '', date:todayISO(), note:'', ...preset };
   ma_go('form');
 }
-function ma_payer(i){
-  const vue = ma.vue, n = ma.noms[i], l = ma_lignes(vue).filter(x=>dt_norm(x.personne) === dt_norm(n));
-  ma_open(MA_VUES[vue].paye, { personne:n, devise:MA_DEV.find(dv=>ma_reste(l, vue, dv) > 0.005) || 'DZD' });
-}
 function ma_devise(dv){ ma.f.devise = dv; const c = ma_comptes(dv)[0]; ma.f.compteId = c ? c.id : ''; dt_render(); }
+function ma_choisir(i){
+  const vue = ma.type === 'rembourse' ? 'dettes' : 'prets', n = ma.noms[i];
+  ma.f.personne = n;
+  ma_devise(MA_DEV.find(dv=>ma_resteDe(vue, n, dv) > 0.005) || ma.f.devise);
+}
 function ma_nom(i){ ma.f.personne = ma.noms[i]; const el = document.getElementById('ma-nom'); if(el) el.value = ''; dt_render(); }
 function ma_echec(msg){ ma.error = msg; dt_render(); }
 const ma_histo = (batch, avoirId, ancien, montant)=>batch.set(dt_dettesCol.doc(), { kind:'avoir_histo', avoirId, date:todayISO(), ancien, montant, creePar:currentUser, creeLe:new Date().toISOString() });
