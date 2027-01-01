@@ -16,6 +16,7 @@ En ligne : https://by-allosushi.github.io/allo-sushi-gestion/ (GitHub Pages). Do
 | `js/pointage-paie.js` | Rubrique Pointage et paie |
 | `js/fiche-paie.js` | Rubrique Ma fiche de paie (vue employé) |
 | `js/carnet.js` | Rubrique Carnet (privé) |
+| `js/mon-argent.js` | Carnet « Mon argent » : entrées, sorties, soldes par personne et par activité |
 | `js/restopro.js` | Rubrique CA Resto Pro |
 | `js/depenses.js` | Rubrique Dépenses et archivage automatique |
 | `js/cuisine-stock.js` | Saisie des cuisiniers, SOP Stock, magasinier, inventaire |

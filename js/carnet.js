@@ -10,7 +10,7 @@ function hasDettesAccess(){ return !!(session && !session.appareil && session.us
 
 const dt_dettesCol = db.collection('dettes_perso');
 
-let dt_dettes = [], dt_avoirs = [], dt_avoirHisto = [];
+let dt_dettes = [], dt_avoirs = [], dt_avoirHisto = [], dt_mvts = [];
 let dt_ready = false;
 let dt_started = false;
 const DT_TOTAL = '__total__';   // aucun détail : seule la situation du haut est affichée
@@ -29,7 +29,7 @@ function dt_start(){
   if(dt_started) return; dt_started = true;
   dt_dettesCol.onSnapshot((snap)=>{
     const all = []; snap.forEach(d=>all.push({ id:d.id, ...d.data() }));
-    dt_dettes = all.filter(d=>!d.kind); dt_avoirs = all.filter(d=>d.kind === 'avoir'); dt_avoirHisto = all.filter(d=>d.kind === 'avoir_histo');
+    dt_dettes = all.filter(d=>!d.kind); dt_avoirs = all.filter(d=>d.kind === 'avoir'); dt_avoirHisto = all.filter(d=>d.kind === 'avoir_histo'); dt_mvts = all.filter(d=>d.kind === 'mvt');
     dt_ready = true; dt_render();
   }, (e)=>{ console.error(e); dt_ready = true; dt_render(); });
 }
@@ -148,7 +148,8 @@ function dt_avoirHtml(a){
   </div>`;
 }
 
-function dt_render(){
+// vue « comptes et anciennes lignes » (la vue principale est dt_render, dans mon-argent.js)
+function dt_renderGestion(){
   if(activeModule !== 'dettes') return;
   const body = document.getElementById('dt-body'); if(!body) return;
   if(!dt_ready){ body.innerHTML = '<div class="empty-state">Chargement…</div>'; return; }
@@ -158,7 +159,7 @@ function dt_render(){
   if(dt_selected.startsWith('p:') && !dt_personnes().includes(dt_selected.slice(2))) dt_selected = DT_TOTAL;
   if(dt_selected.startsWith('a:') && !dt_avoirs.some(a=>a.id === dt_selected.slice(2))) dt_selected = DT_TOTAL;
 
-  let html = dt_resumeHtml() + dt_formHtml() + dt_filterHtml();
+  let html = `<button class="btn ghost small" style="margin-bottom:10px;" onclick="ma_go('main')">‹ Retour à Mon argent</button>` + dt_formHtml() + dt_filterHtml();
   if(dt_selected.startsWith('p:')) html += dt_personHtml(dt_selected.slice(2));
   else if(dt_selected.startsWith('a:')) html += dt_avoirHtml(dt_avoirs.find(a=>a.id === dt_selected.slice(2)));
 
