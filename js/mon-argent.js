@@ -103,6 +103,22 @@ function ma_suiviHtml(vue){
     <div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px;">${ma_btn(v.bouton, `ma_open('${v.ouvre}')`, vue === 'dettes' ? '#F87171' : '#22C55E', vue === 'dettes' ? '#2A0F13' : '#0F2A1A')}${ma_rembBtn(vue)}</div>
     ${cartes || '<div class="empty-state">Rien pour l’instant.</div>'}`;
 }
+// conversion des euros en dinars, au taux choisi par l'utilisateur
+function ma_tauxHtml(position){
+  const e = position('EUR');
+  const detail = !dt_taux ? '<div class="pt-muted">Saisis ton taux pour tout voir en dinars.</div>'
+    : `<div class="pt-muted">En dinars ${dt_fmt(position('DZD'), 'DZD')} ${e < 0 ? '−' : '+'} ${dt_fmt(e, 'EUR')} × ${dt_fmtNum(dt_taux)} = ${e < 0 ? '− ' : ''}${dt_fmt(e * dt_taux, 'DZD')}</div>`;
+  return `${detail}<div class="section-label" style="margin:10px 0 4px;">Mon taux : 1 € = combien de DA ?</div>
+    <div style="display:flex;gap:8px;"><input type="text" inputmode="decimal" id="ma-taux" class="pt-draft" style="flex:1;min-width:0;" placeholder="Taux" value="${dt_taux ? String(dt_taux).replace('.', ',') : ''}"><button class="btn small bleu" onclick="ma_tauxSave()">Appliquer</button></div>`;
+}
+async function ma_tauxSave(){
+  const el = document.getElementById('ma-taux'), taux = dt_num(el.value);
+  if(!(taux > 0)){ alert('Saisis un taux supérieur à zéro.'); return; }
+  dt_taux = taux; el.blur(); document.getElementById('dt-body').innerHTML = ''; dt_render();
+  try{ await dt_dettesCol.doc('taux_eur').set({ kind:'taux', taux, creePar:currentUser, creeLe:new Date().toISOString() }); pt_toast('Taux enregistré.'); }
+  catch(e){ console.error(e); alert('Taux non enregistré : ' + (e.message || e)); }
+}
+
 // synthèse de tout : liquide, dettes, prêts, position, et l'investissement à part
 function ma_recapHtml(){
   const dispo = dt_avoirTotals(), dettes = ma_lignes('dettes'), prets = ma_lignes('prets'), invest = inv_lignes();
@@ -134,7 +150,7 @@ function ma_recapHtml(){
     bloc('Investissement (reste investi)', '#60A5FA', ma_parDevise(dv=>resteInv(invest, dv) - inv_fonds(dv)),
       (dt_fonds.length || MA_DEV.some(dv=>inv_fonds(dv)) ? ligne('Fonds de réserve', inv_liste(inv_fonds), '#FBBF24', true) : '') +
       noms.map(n=>{ const l = invest.filter(x=>dt_norm(x.personne) === dt_norm(n)), v = liste(dv=>resteInv(l, dv)); return ligne(n, v || '0 DA', 'var(--ink)'); }).join(''), 'Aucun investisseur.') +
-    bloc('Ma position, investissement compris', '#60A5FA', ma_parDevise(position), calcul + choixMoi, '');
+    bloc('Ma position, investissement compris', '#60A5FA', dt_taux ? montant(position('DZD') + position('EUR') * dt_taux, 'DZD') : ma_parDevise(position), ma_tauxHtml(position) + calcul + choixMoi, '');
 }
 const ma_devises = ()=>`<div class="grid" style="grid-template-columns:1fr 1fr;margin:10px 0;">${MA_DEV.map(dv=>`<button type="button" class="btn bleu ${ma.f.devise === dv ? '' : 'ghost'}" style="justify-content:center;min-height:44px;" aria-pressed="${ma.f.devise === dv}" onclick="ma_devise('${dv}')">${dv === 'DZD' ? 'Dinars (DA)' : 'Euros (€)'}</button>`).join('')}</div>`;
 const ma_champ = (champ, label, attrs)=>`<div class="field" style="margin-top:10px;"><label>${label}</label><input id="ma-${champ}" class="pt-draft" ${attrs} value="${dt_e(ma.f[champ])}" oninput="ma.f.${champ}=this.value"></div>`;

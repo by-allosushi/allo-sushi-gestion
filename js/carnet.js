@@ -10,7 +10,7 @@ function hasDettesAccess(){ return !!(session && !session.appareil && session.us
 
 const dt_dettesCol = db.collection('dettes_perso');
 
-let dt_dettes = [], dt_avoirs = [], dt_avoirHisto = [], dt_mvts = [], dt_invs = [], dt_invNoms = [], dt_invMoi = '', dt_fonds = [];
+let dt_dettes = [], dt_avoirs = [], dt_avoirHisto = [], dt_mvts = [], dt_invs = [], dt_invNoms = [], dt_invMoi = '', dt_fonds = [], dt_taux = 0;   // dt_taux : dinars pour 1 euro, saisi dans le Récap
 let dt_ready = false;
 let dt_started = false;
 const DT_TOTAL = '__total__';   // aucun détail : seule la situation du haut est affichée
@@ -32,6 +32,7 @@ function dt_start(){
     dt_dettes = all.filter(d=>!d.kind); dt_avoirs = all.filter(d=>d.kind === 'avoir'); dt_avoirHisto = all.filter(d=>d.kind === 'avoir_histo'); dt_mvts = all.filter(d=>d.kind === 'mvt');
     dt_invs = all.filter(d=>d.kind === 'inv'); dt_invNoms = all.filter(d=>d.kind === 'inv_nom');
     dt_fonds = all.filter(d=>d.kind === 'inv_fonds');
+    dt_taux = Number((all.find(d=>d.kind === 'taux') || {}).taux) || 0;
     dt_invMoi = (all.find(d=>d.kind === 'inv_moi') || {}).nom || '';
     dt_ready = true; dt_render();
   }, (e)=>{ console.error(e); dt_ready = true; dt_render(); });
