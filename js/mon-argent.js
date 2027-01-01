@@ -58,12 +58,27 @@ function ma_ligneHtml(l, titre, color, signe){
 const ma_rembBtn = (vue)=>vue === 'dettes'
   ? ma_btn('✓ Remboursement', "ma_open('rembourse')", '#22C55E', '#0F2A1A')
   : ma_btn('✓ Remboursement', "ma_open('recu')", '#F87171', '#2A0F13');
+// bilan : solde physique + ce qu'on me doit − ce que je dois = solde final
+function ma_bilanHtml(){
+  const physique = dt_avoirTotals(), dettes = ma_lignes('dettes'), prets = ma_lignes('prets');
+  const montant = (n, dv)=>(n < -0.005 ? '− ' : '') + dt_fmt(n, dv);
+  const ligne = (nom, val, color)=>`<div class="row-between" style="gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:15px;"><span>${nom}</span><b class="mono" style="color:${color};white-space:nowrap;">${val}</b></div>`;
+  return MA_DEV.map(dv=>{
+    const p = physique[dv] || 0, r = ma_reste(prets, 'prets', dv), d = ma_reste(dettes, 'dettes', dv);
+    if(dv !== 'DZD' && !p && !r && !d) return '';
+    const final = p + r - d;
+    return `<div class="ticket" style="border-color:#60A5FA;"><div class="section-label" style="margin-bottom:4px;">Bilan en ${dv === 'DZD' ? 'dinars' : 'euros'}</div>
+      ${ligne('Solde physique', montant(p, dv), '#FBBF24')}${ligne('+ Prêts (on me doit)', montant(r, dv), '#22C55E')}${ligne('− Dettes (je dois)', montant(d, dv), '#F87171')}
+      <div style="border-top:2px solid #60A5FA;padding-top:8px;"><div class="section-label" style="margin-bottom:4px;">Solde final</div><div class="mono" style="font-size:24px;font-weight:700;color:#60A5FA;">${montant(final, dv)}</div></div></div>`;
+  }).join('');
+}
 function ma_soldeHtml(){
   const t = dt_avoirTotals();
   const bloc = (dv, titre, color)=>`<div class="ticket"><div class="section-label" style="margin-bottom:4px;">${titre}</div>
     <div class="mono" style="font-size:24px;font-weight:700;color:${color};margin-bottom:6px;">${t[dv] < 0 ? '− ' : ''}${dt_fmt(t[dv], dv)}</div>
     ${ma_comptes(dv).map(a=>`<button type="button" onclick="ma_compteVoir('${a.id}')" class="row-between" style="width:100%;gap:8px;min-height:48px;background:none;border:0;border-top:1px solid var(--line);color:var(--ink);font-size:15px;cursor:pointer;padding:0;"><span>${dt_e(a.nom)}</span><b class="mono" style="white-space:nowrap;">${a.montant < 0 ? '− ' : ''}${dt_fmt(a.montant, dv)} ›</b></button>`).join('') || '<div class="pt-muted">Aucun endroit.</div>'}</div>`;
-  return bloc('DZD','Mon solde en dinars','#FBBF24') + bloc('EUR','Mon solde en euros','#FBBF24') +
+  return bloc('DZD','Solde physique en dinars','#FBBF24') + bloc('EUR','Solde physique en euros','#FBBF24') +
+    ma_bilanHtml() +
     ma_btn('+ Ajouter un endroit (CCP, RedotPay, Paysera…)', 'ma_lieuOuvrir()', '#FBBF24', '#2A2410');
 }
 function ma_compteHtml(a){
@@ -147,7 +162,7 @@ function ma_formHtml(){
   if(!ma.compte) html += ma_devises();
   if(vue) html += `<div class="field"><label>${ma.type === MA_VUES[vue].ouvre ? MA_VUES[vue].ouSaisie : MA_VUES[vue].ouPaye}</label><select id="ma-compte" onchange="ma.f.compteId=this.value">
       ${ma_comptes(f.devise).map(a=>`<option value="${a.id}" ${f.compteId === a.id ? 'selected' : ''}>${dt_e(a.nom)}</option>`).join('')}
-      <option value="" ${f.compteId ? '' : 'selected'}>Aucun : mon solde ne change pas</option></select></div>`;
+      <option value="" ${f.compteId ? '' : 'selected'}>Aucun : mon solde physique ne change pas</option></select></div>`;
   html += ma_champ('date', 'Date', 'type="date"') + ma_champ('note', 'Note (facultatif)', 'type="text"');
   const titres = { emprunte:'Nouvelle dette', rembourse:'Je rembourse', prete:'Nouveau prêt', recu:'On me rembourse', autre_in:'Entrée', autre_out:'Sortie' };
   return ma_cadre(titres[ma.type], html, 'Valider', 'ma_save()', ['emprunte','recu','autre_out'].includes(ma.type) ? 'rouge' : '');

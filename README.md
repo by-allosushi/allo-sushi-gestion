@@ -14,6 +14,7 @@ En ligne : https://by-allosushi.github.io/allo-sushi-gestion/ (GitHub Pages). Do
 | `js/connexion.js` | Connexion (Firebase Authentication), autorisations, accueil, Utilisateurs, sauvegarde, outils communs |
 | `js/caisse.js` | Rubrique Caisse |
 | `js/pointage-paie.js` | Rubrique Pointage et paie |
+| `js/pointage-comparaison.js` | Pointage : comparaison des entrées et sorties par groupe de poste |
 | `js/fiche-paie.js` | Rubrique Ma fiche de paie (vue employé) |
 | `js/carnet.js` | Rubrique Carnet (privé) |
 | `js/mon-argent.js` | Carnet « Mon argent » : solde par endroit, dettes, prêts |

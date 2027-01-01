@@ -879,16 +879,16 @@ function pt_selEmp(v){ if(v === 'all'){ pt_selAll = true; } else { pt_selAll = f
 function pt_isAdmin(){ return !!(session && session.isAdmin); }
 function pt_renderTabs(nAnom){
   // Réglages (taux, salaires) : réservé aux administrateurs
-  const tabs = [['employes','Employés'],['journal','Corrections passées'],['reglages','Réglages']]
-    .filter(t=>(pt_isAdmin() || (t[0] !== 'reglages' && t[0] !== 'journal')) && (t[0] !== 'journal' || pt_hasAutoLogs()));
+  const tabs = [['employes','Employés'],['comparaison','Comparaison'],['journal','Corrections passées'],['reglages','Réglages']]
+    .filter(t=>(pt_isAdmin() || t[0] === 'employes') && (t[0] !== 'journal' || pt_hasAutoLogs()));
   document.getElementById('pointage-tabs').innerHTML = tabs.map(([id,l])=>
     `<button class="${pt_tab===id?'active':''}" onclick="pt_setTab('${id}')">${l}${id==='employes' && nAnom ? ` <span class="count-pill">${nAnom}</span>` : ''}</button>`).join('');
 }
 function pt_render(fresh){
   if(activeModule !== 'pointage') return;
   const body = document.getElementById('pt-body'); if(!body) return;
-  if(!pt_isAdmin() && (pt_tab === 'reglages' || pt_tab === 'journal')) pt_tab = 'employes';
-  if(!['employes','journal','reglages'].includes(pt_tab)) pt_tab = 'employes';
+  if(!pt_isAdmin() && pt_tab !== 'employes') pt_tab = 'employes';
+  if(!['employes','comparaison','journal','reglages'].includes(pt_tab)) pt_tab = 'employes';
   if(pt_tab === 'journal' && !pt_hasAutoLogs()) pt_tab = 'employes';
   pt_renderPeriod();
   if(pt_error){ pt_renderTabs(0); body.innerHTML = `<div class="alert-banner"><b>Erreur de chargement</b>${pt_e(pt_error)}</div>`; return; }
@@ -917,6 +917,7 @@ function pt_render(fresh){
   pt_renderTabs(anoms.length + overlaps.length);
   let html;
   if(pt_tab === 'employes') html = pt_tabEmployes(codes, sessions, anoms, overlaps);
+  else if(pt_tab === 'comparaison') html = pt_tabComparaison(codes, sessions, all.anomalies.filter(a=>pt_inRange(pt_day(a.dt)) && !pt_anomIgnored(a)));
   else if(pt_tab === 'journal') html = pt_tabJournal();
   else html = pt_tabReglages(allCodes);
   body.innerHTML = html;
