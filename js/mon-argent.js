@@ -113,6 +113,7 @@ function ma_recapHtml(){
     bloc('Mes dettes (je dois)', '#F87171', ma_parDevise(dv=>ma_reste(dettes, 'dettes', dv)), parPersonne(dettes, 'dettes', '#F87171'), 'Aucune dette.') +
     bloc('Mes prêts (on me doit)', '#22C55E', ma_parDevise(dv=>ma_reste(prets, 'prets', dv)), parPersonne(prets, 'prets', '#22C55E'), 'Aucun prêt.') +
     bloc('Investissement (reste investi)', '#60A5FA', ma_parDevise(dv=>resteInv(invest, dv)),
+      (dt_fonds.length || MA_DEV.some(dv=>inv_fonds(dv)) ? ligne('Fonds de réserve', inv_liste(inv_fonds), '#FBBF24', true) : '') +
       noms.map(n=>{ const l = invest.filter(x=>dt_norm(x.personne) === dt_norm(n)), v = liste(dv=>resteInv(l, dv)); return ligne(n, v || '0 DA', 'var(--ink)'); }).join(''), 'Aucun investisseur.') +
     bloc('Ma position, investissement compris', '#60A5FA', ma_parDevise(position), calcul + choixMoi, '');
 }
@@ -155,7 +156,7 @@ function dt_render(){
   const haut = `<div class="grid" style="grid-template-columns:1fr 1.3fr 1fr;gap:6px;margin-bottom:8px;">${onglet(carnet_onglet === 'argent', 'Mon argent', "carnet_voir('argent')")}${onglet(carnet_onglet === 'invest', 'Investissement', "carnet_voir('invest')")}${onglet(carnet_onglet === 'recap', 'Récap', "carnet_voir('recap')")}</div>`;
   const vues = `<div class="grid" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:12px;">${onglet(ma.vue === 'solde', 'Solde', "ma_vue('solde')", 'jaune')}${onglet(ma.vue === 'dettes', 'Dettes', "ma_vue('dettes')", 'rouge')}${onglet(ma.vue === 'prets', 'Prêts', "ma_vue('prets')", 'vert')}</div>`;
   const compte = dt_avoirs.find(a=>a.id === ma.compte);
-  if(carnet_onglet === 'invest') body.innerHTML = inv.step === 'form' ? inv_formHtml() : haut + inv_mainHtml();
+  if(carnet_onglet === 'invest') body.innerHTML = inv.step !== 'main' ? inv_formHtml() : haut + inv_mainHtml();
   else if(carnet_onglet === 'recap') body.innerHTML = haut + ma_recapHtml();
   else if(ma.step === 'form') body.innerHTML = ma_formHtml();
   else if(ma.step === 'lieu') body.innerHTML = ma_lieuHtml();
