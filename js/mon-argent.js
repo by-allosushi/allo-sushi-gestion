@@ -10,7 +10,7 @@ const MA_ONCLE = 'Mon oncle', MA_MOI = 'Moi';
 const MA_VIOLET = ['#A78BFA','#221B36'], MA_JAUNE = ['#FBBF24','#2A2410'], MA_BLEU = ['#60A5FA','#13233F'], MA_GRIS = ['#A8A29E','#242220'];
 const MA_TYPES = {
   retour:    { sens:+1, nom:'Retour d’investissement', act:MA_INV,   qui:'associe',  c:MA_VIOLET, ic:'↩', aide:'Je récupère une partie de ma mise' },
-  emprunte:  { sens:+1, nom:'J’emprunte',              act:MA_PRETS, qui:'personne', c:MA_JAUNE,  ic:'+', aide:'Je reçois, je devrai rendre' },
+  emprunte:  { sens:+1, nom:'J’emprunte',              act:MA_PRETS, qui:'personne', c:['#F87171','#2A0F13'], ic:'+', aide:'Je reçois, je devrai rendre' },
   recu:      { sens:+1, nom:'On me rembourse',         act:MA_PRETS, qui:'personne', c:MA_BLEU,   ic:'✓', aide:'On me rend mon prêt' },
   autre_in:  { sens:+1, nom:'Autre entrée',            act:MA_PERSO, qui:'',         c:MA_GRIS,   ic:'…', aide:'Tout le reste' },
   invest:    { sens:-1, nom:'Investissement',          act:MA_INV,   qui:'associe',  c:MA_VIOLET, ic:'▲', aide:'Je mets de l’argent dans Allo Sushi' },
@@ -85,21 +85,25 @@ function ma_partsHtml(lignes){
 function ma_mainHtml(){
   const t = dt_avoirTotals(), toutes = ma_lignes(), noms = ma_noms();
   const lignes = toutes.filter(l=>(!ma.fWho || dt_norm(l.personne) === dt_norm(ma.fWho)) && (!ma.fAct || l.act === ma.fAct));
-  const flux = (sens)=>ma_parDevise(dv=>lignes.filter(l=>l.sens === sens && l.devise === dv && (ma.fWho === MA_ONCLE || l.personne !== MA_ONCLE)).reduce((s,l)=>s + l.montant, 0));
+  const flux = (sens)=>ma_parDevise(dv=>lignes.filter(l=>l.sens === sens && l.devise === dv && !(!l.effet && (l.type === 'emprunte' || l.type === 'prete')) && (ma.fWho === MA_ONCLE || l.personne !== MA_ONCLE)).reduce((s,l)=>s + l.montant, 0));
   const big = (dv, label, color)=>`<div class="ticket" style="margin:0;"><div class="section-label" style="margin-bottom:4px;">${label}</div><div class="mono" style="font-size:19px;font-weight:700;color:${color};">${t[dv] < 0 ? '− ' : ''}${dt_fmt(t[dv], dv)}</div></div>`;
   const gros = (sens, txt, c, bg)=>`<button type="button" onclick="ma_pick(${sens})" style="height:58px;border-radius:10px;border:1.5px solid ${c};background:${bg};color:${c};font-weight:700;font-size:15px;cursor:pointer;">${txt}</button>`;
+  const du = (label, fn, color)=>`<div class="ticket" style="margin:0;border-color:${color};"><div class="section-label" style="margin-bottom:4px;">${label}</div><div class="mono" style="font-size:16px;font-weight:700;color:${color};">${ma_parDevise(dv=>fn(toutes, dv))}</div></div>`;
+  const direct = (type, txt, c, bg, fg)=>`<button type="button" onclick="ma_open('${type}')" style="height:58px;border-radius:10px;border:1.5px solid ${c};background:${bg};color:${fg};font-weight:700;font-size:15px;cursor:pointer;">${txt}</button>`;
   const opt = (v, txt, cur)=>`<option value="${dt_e(v)}" ${cur === v ? 'selected' : ''}>${dt_e(txt)}</option>`;
   ma.noms = noms;
   const rows = lignes.map(l=>{
     const oncle = l.personne === MA_ONCLE;
-    const color = l.ancienneLigne || oncle ? 'var(--ink-muted)' : l.sens > 0 ? 'var(--moss)' : 'var(--rust)';
+    const dette = l.type === 'emprunte' || l.type === 'dette', creance = l.type === 'prete' || l.type === 'emprunt';
+    const color = dette ? 'var(--rust)' : creance ? 'var(--forest-light)' : oncle ? 'var(--ink-muted)' : l.sens > 0 ? 'var(--moss)' : 'var(--rust)';
     const sub = [fmtDateShort(l.date), l.ancienneLigne ? '' : (l.effet ? l.compteNom : 'solde inchangé'), l.note].filter(Boolean).join(' · ');
     return `<div class="movement-row"><div><div>${dt_e(l.titre)}${l.personne && l.personne !== MA_MOI ? ' · ' + dt_e(l.personne) : ''}</div><div class="sub">${dt_e(sub)}</div></div>
-      <div style="display:flex;align-items:center;gap:6px;"><b class="mono" style="color:${color};white-space:nowrap;">${l.ancienneLigne ? '' : l.sens > 0 ? '+ ' : '− '}${dt_fmt(l.montant, l.devise)}</b>
+      <div style="display:flex;align-items:center;gap:6px;"><b class="mono" style="color:${color};white-space:nowrap;">${dette || creance ? '' : l.sens > 0 ? '+ ' : '− '}${dt_fmt(l.montant, l.devise)}</b>
       ${l.ancienneLigne ? '' : `<button class="x-btn" aria-label="Supprimer" onclick="ma_delete('${l.id}')">✕</button>`}</div></div>`;
   }).join('');
   return `<div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px;">${big('DZD','Dinars','var(--ink)')}${big('EUR','Euros','var(--forest-light)')}</div>
-    <div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px;">${gros(1,'↓ Entrée','#22C55E','#0F2A1A')}${gros(-1,'↑ Sortie','#F87171','#2A0F13')}</div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px;">${du('Je dois', ma_jeDois, 'var(--rust)')}${du('On me doit', ma_onMeDoit, 'var(--forest-light)')}</div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px;">${gros(1,'↓ Entrée','#22C55E','#0F2A1A')}${gros(-1,'↑ Sortie','#F87171','#2A0F13')}${direct('emprunte','Dette · je dois','#DC2626','#DC2626','#FFFFFF')}${direct('prete','Prêt · on me doit','#2563EB','#2563EB','#FFFFFF')}</div>
     <div class="ticket">
       <div class="section-label">Soldes et mouvements</div>
       <div class="grid" style="grid-template-columns:1fr 1fr;">
@@ -131,6 +135,7 @@ function ma_comptes(dv){ return dt_avoirs.filter(a=>a.devise === dv); }
 function ma_formHtml(){
   const t = MA_TYPES[ma.type], f = ma.f, comptes = ma_comptes(f.devise);
   const choix = (champ, val, txt)=>`<button type="button" class="btn ${f[champ] === val ? '' : 'ghost'}" style="justify-content:center;min-height:44px;" aria-pressed="${f[champ] === val}" onclick="ma_set('${champ}','${val}')">${txt}</button>`;
+  const argent = (val, txt)=>`<button type="button" class="btn ${f.ancien === val ? '' : 'ghost'}" style="justify-content:center;min-height:44px;" aria-pressed="${f.ancien === val}" onclick="ma.f.ancien=${val};dt_render()">${txt}</button>`;
   ma.noms = ma_noms();
   let qui = '';
   if(t.qui === 'associe') qui = `<div class="section-label">Associé</div><div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px;">${choix('personne', MA_MOI, 'Moi')}${choix('personne', MA_ONCLE, 'Mon oncle')}</div>`;
@@ -146,7 +151,9 @@ function ma_formHtml(){
       <div class="field"><label>Compte</label><select id="ma-compte" onchange="ma.f.compteId=this.value">${comptes.map(a=>`<option value="${a.id}" ${f.compteId === a.id ? 'selected' : ''}>${dt_e(a.nom)}</option>`).join('') || '<option value="">Espèces (nouveau)</option>'}</select></div>
       <div class="field" style="margin-top:10px;"><label>Date</label><input type="date" id="ma-date" class="pt-draft" value="${f.date}" onchange="ma.f.date=this.value"></div>
       <div class="field" style="margin-top:10px;"><label>Note (facultatif)</label><input type="text" id="ma-note" class="pt-draft" value="${dt_e(f.note)}" oninput="ma.f.note=this.value"></div>
-      <label style="display:flex;gap:10px;align-items:center;margin-top:12px;font-size:13px;"><input type="checkbox" style="width:22px;height:22px;flex:none;" ${f.ancien ? 'checked' : ''} onchange="ma.f.ancien=this.checked"> Ancien montant : ne pas changer mon solde</label>
+      ${ma.type === 'emprunte' || ma.type === 'prete'
+        ? `<div class="section-label" style="margin-top:12px;">Mon solde</div><div class="grid" style="grid-template-columns:1fr 1fr;">${argent(false, ma.type === 'emprunte' ? 'J’ai reçu l’argent' : 'J’ai donné l’argent')}${argent(true, 'Ne pas changer')}</div>`
+        : `<label style="display:flex;gap:10px;align-items:center;margin-top:12px;font-size:13px;"><input type="checkbox" style="width:22px;height:22px;flex:none;" ${f.ancien ? 'checked' : ''} onchange="ma.f.ancien=this.checked"> Ancien montant : ne pas changer mon solde</label>`}
       ${ma.error ? `<div role="alert" style="color:var(--rust);font-size:13px;margin-top:10px;">${dt_e(ma.error)}</div>` : ''}
       <button class="btn" style="width:100%;justify-content:center;min-height:52px;font-size:16px;margin-top:12px;" ${ma.busy ? 'disabled' : ''} onclick="ma_save()">Valider</button>
     </div>`;
