@@ -3,7 +3,7 @@
    - kind:'inv_nom' { nom }                                          un investisseur
    - kind:'inv_fonds' { type:'versement'|'sortie'|'reinjection'|'correction', montant, devise, date, note }   fonds de réserve :
      versement = entrée venant de l'activité ; sortie = dépense payée par le fonds ; reinjection = remis dans le projet (au nom de personne).
-     Tout prélèvement sort du fonds et diminue la mise de l'investisseur.
+     Un prélèvement diminue la mise de l'investisseur ; il sort du fonds sauf si fonds:false.
    - kind:'inv'     { personne, sens:±1, montant, devise, date, note } +1 contribution, −1 prélèvement
    Les anciens mouvements « invest » / « retour » saisis dans Mon argent sont repris ici. */
 const inv = { step:'main', sens:1, f:{}, filtre:'', voir:0, histoFonds:false, nom:'', error:'', busy:false, noms:[] };
@@ -32,7 +32,7 @@ const INV_FONDS = { versement:'Entrée de l’activité', sortie:'Sortie du fond
 // solde du fonds de réserve
 function inv_fonds(dv){
   const somme = (l)=>l.filter(x=>x.devise === dv).reduce((s,x)=>s + (Number(x.montant) || 0), 0);
-  return somme(dt_fonds.filter(x=>x.type === 'versement' || x.type === 'correction')) - somme(dt_fonds.filter(x=>x.type === 'reinjection' || x.type === 'sortie')) - somme(inv_lignes().filter(x=>x.sens < 0));
+  return somme(dt_fonds.filter(x=>x.type === 'versement' || x.type === 'correction')) - somme(dt_fonds.filter(x=>x.type === 'reinjection' || x.type === 'sortie')) - somme(inv_lignes().filter(x=>x.sens < 0 && x.fonds !== false));
 }
 const inv_reinjecte = (dv)=>dt_fonds.filter(x=>x.type === 'reinjection' && x.devise === dv).reduce((s,x)=>s + (Number(x.montant) || 0), 0);
 const inv_liste = (fn)=>MA_DEV.map(dv=>[dv, fn(dv)]).filter(x=>x[0] === 'DZD' || Math.abs(x[1]) > 0.005).map(x=>inv_net(x[1], x[0])).join(' · ');
@@ -83,7 +83,7 @@ function inv_mainHtml(){
   const ligneHtml = (l)=>{
     const fonds = !!INV_FONDS[l.type], plus = fonds ? l.type === 'versement' || (l.type === 'correction' && l.montant > 0) : l.sens > 0, reinj = l.type === 'reinjection';
     const color = reinj ? '#60A5FA' : plus ? 'var(--moss)' : 'var(--rust)';
-    const titre = INV_FONDS[l.type] || (l.sens > 0 ? 'Contribution' : 'Prélèvement') + (inv.filtre ? '' : ' · ' + l.personne);
+    const titre = INV_FONDS[l.type] || (l.sens > 0 ? 'Contribution' : 'Prélèvement') + (inv.filtre ? '' : ' · ' + l.personne) + (l.sens < 0 && l.fonds === false ? ' (hors fonds)' : '');
     return `<div class="movement-row"><div><div>${dt_e(titre)}</div><div class="sub">${dt_e([fmtDateShort(l.date), l.note].filter(Boolean).join(' · '))}</div></div>
     <div style="display:flex;align-items:center;gap:6px;"><b class="mono" style="color:${color};white-space:nowrap;">${reinj ? '↻ ' : plus ? '+ ' : '− '}${dt_fmt(l.montant, l.devise)}</b>
     <button class="x-btn" aria-label="Supprimer" onclick="inv_delete('${l.id}')">✕</button></div></div>`;
@@ -93,7 +93,7 @@ function inv_mainHtml(){
   const historique = !inv.filtre ? '' : `<div class="section-label">Historique de ${dt_e(inv.filtre)}</div>
     <div class="grid" style="grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;">${sous(0,'Tout','bleu')}${sous(1,'Entrées','vert')}${sous(-1,'Sorties','rouge')}</div>
     <div style="margin-bottom:12px;">${lignes.filter(l=>!inv.voir || l.sens === inv.voir).map(ligneHtml).join('') || '<div class="empty-state">Aucun mouvement.</div>'}</div>`;
-  const duFonds = dt_fonds.concat(inv_lignes().filter(l=>l.sens < 0));
+  const duFonds = dt_fonds.concat(inv_lignes().filter(l=>l.sens < 0 && l.fonds !== false));
   const histoFonds = !duFonds.length ? '' : `<button type="button" class="btn ghost small" style="width:100%;justify-content:center;min-height:44px;margin-bottom:10px;" aria-expanded="${inv.histoFonds}" onclick="inv.histoFonds=!inv.histoFonds;dt_render()">${inv.histoFonds ? 'Masquer' : 'Voir'} l’historique du fonds</button>
     ${inv.histoFonds ? duFonds.sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')) || String(y.creeLe||'').localeCompare(String(x.creeLe||''))).map(ligneHtml).join('') : ''}`;
   return `<div class="ticket"><div class="section-label" style="margin-bottom:4px;">Reste investi (contributions − prélèvements − fonds de réserve)</div>
@@ -120,6 +120,7 @@ function inv_formHtml(){
     <div class="ticket">
       ${fonds ? '' : `<div class="section-label">Investisseur</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${inv.noms.map((n,i)=>`<button type="button" class="filter-chip ${f.personne === n ? 'active' : ''}" style="font-size:14px;min-height:38px;" onclick="inv.f.personne=inv.noms[${i}];dt_render()">${dt_e(n)}</button>`).join('')}</div>`}
+      ${!fonds && inv.sens < 0 ? `<div class="section-label">D’où vient l’argent ?</div><div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px;">${[[true,'Du fonds de réserve'],[false,'Hors fonds']].map(x=>`<button type="button" class="btn bleu ${f.duFonds === x[0] ? '' : 'ghost'}" style="justify-content:center;min-height:48px;" aria-pressed="${f.duFonds === x[0]}" onclick="inv.f.duFonds=${x[0]};dt_render()">${x[1]}</button>`).join('')}</div>` : ''}
       <div class="field"><label>${corr ? 'Solde réel du fonds aujourd’hui' : 'Montant'}</label><input type="text" inputmode="decimal" id="inv-montant" class="pt-draft" style="font-size:24px;min-height:56px;" placeholder="0" value="${dt_e(f.montant)}" oninput="inv.f.montant=this.value"></div>
       <div class="grid" style="grid-template-columns:1fr 1fr;margin:10px 0;">${dev('DZD','Dinars (DA)')}${dev('EUR','Euros (€)')}</div>
       <div class="field"><label>Date</label><input type="date" id="inv-date" class="pt-draft" value="${f.date}" onchange="inv.f.date=this.value"></div>
@@ -154,12 +155,13 @@ async function inv_save(){
   const echec = (msg)=>{ inv.error = msg; dt_render(); };
   if(!f.personne) return echec('Choisis l’investisseur.');
   if(!(montant > 0)) return echec('Saisis un montant.');
-  const duFonds = inv.sens < 0;
+  if(inv.sens < 0 && typeof f.duFonds !== 'boolean') return echec('Choisis : du fonds de réserve ou hors fonds.');
+  const duFonds = inv.sens < 0 && f.duFonds;
   if(duFonds && montant > inv_fonds(f.devise) + 0.005 && !confirm('Le fonds de réserve ne contient que ' + inv_net(inv_fonds(f.devise), f.devise) + '. Enregistrer quand même ?')) return;
   inv.busy = true; inv.step = 'main';
   document.getElementById('dt-body').innerHTML = '';
   try{
-    const p = dt_dettesCol.doc().set({ kind:'inv', personne:f.personne, sens:inv.sens, montant, devise:f.devise, date:f.date || todayISO(), note:String(f.note || '').trim(), creePar:currentUser, creeLe:new Date().toISOString() });
+    const p = dt_dettesCol.doc().set({ kind:'inv', personne:f.personne, sens:inv.sens, montant, devise:f.devise, fonds:duFonds, date:f.date || todayISO(), note:String(f.note || '').trim(), creePar:currentUser, creeLe:new Date().toISOString() });
     dt_render(); await p; pt_toast('Mouvement enregistré.');
   }catch(e){ console.error(e); inv.step = 'form'; inv.error = 'Non enregistré : ' + (e.message || e); }
   inv.busy = false; dt_render();
