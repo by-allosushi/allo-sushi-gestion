@@ -5,8 +5,10 @@
      versement = entrée venant de l'activité ; sortie = dépense payée par le fonds ; reinjection = remis dans le projet (au nom de personne).
      Un prélèvement diminue la mise de l'investisseur ; il sort du fonds sauf si fonds:false.
    - kind:'inv'     { personne, sens:±1, montant, devise, date, note } +1 contribution, −1 prélèvement
+   - kind:'inv_avance' { personne, sens:±1, montant, devise:'DZD', date, note }   +1 achat payé de sa poche, −1 remboursement :
+     une dette envers lui, sans effet sur le reste investi, les parts ni le fonds de réserve.
    Les anciens mouvements « invest » / « retour » saisis dans Mon argent sont repris ici. */
-const inv = { step:'main', sens:1, f:{}, filtre:'', voir:0, histoFonds:false, nom:'', error:'', busy:false, noms:[] };
+const inv = { step:'main', sens:1, f:{}, filtre:'', voir:0, histoFonds:false, histoAv:false, nom:'', error:'', busy:false, noms:[] };
 
 function inv_lignes(){
   const anciens = dt_mvts.filter(m=>m.type === 'invest' || m.type === 'retour').map(m=>({ ...m, sens:m.type === 'invest' ? 1 : -1, ancien:true }));
@@ -14,7 +16,7 @@ function inv_lignes(){
 }
 function inv_noms(){
   const vus = new Map();
-  dt_invNoms.map(d=>d.nom).concat(inv_lignes().map(l=>l.personne))
+  dt_invNoms.map(d=>d.nom).concat(inv_lignes().map(l=>l.personne), dt_avances.map(l=>l.personne))
     .forEach(n=>{ const k = dt_norm(n); if(k && !vus.has(k)) vus.set(k, String(n).trim()); });
   return Array.from(vus.values()).sort((a,b)=>a.localeCompare(b));
 }
@@ -47,6 +49,65 @@ function inv_openFonds(type){
   inv.fondsType = type;
   inv.f = { montant:'', devise:'DZD', date:todayISO(), note:'' };
   inv_go('fonds');
+}
+
+/* ---------- achats avancés : payés par un investisseur de sa poche, à lui rembourser ---------- */
+const inv_avanceReste = (nom)=>Math.round(dt_avances.filter(x=>!nom || dt_norm(x.personne) === dt_norm(nom)).reduce((s,x)=>s + x.sens * (Number(x.montant) || 0), 0) * 100) / 100;
+const inv_avanceNoms = ()=>inv_noms().filter(n=>dt_avances.some(x=>dt_norm(x.personne) === dt_norm(n)));
+function inv_avanceLigne(l){
+  const achat = l.sens > 0;
+  return `<div class="movement-row"><div><div>${dt_e((achat ? 'Achat' : 'Remboursement') + ' · ' + l.personne)}</div><div class="sub">${dt_e([fmtDateShort(l.date), l.note].filter(Boolean).join(' · '))}</div></div>
+    <div style="display:flex;align-items:center;gap:6px;"><b class="mono" style="color:${achat ? 'var(--rust)' : 'var(--moss)'};white-space:nowrap;">${achat ? '+ ' : '− '}${dt_fmt(l.montant, 'DZD')}</b>
+    <button class="x-btn" aria-label="Supprimer" onclick="inv_delete('${l.id}')">✕</button></div></div>`;
+}
+function inv_avancesHtml(){
+  const b = (sens, txt, c, bg)=>`<button type="button" onclick="inv_openAvance(${sens})" style="min-height:52px;border-radius:10px;border:1.5px solid ${c};background:${bg};color:${c};font-weight:700;font-size:14px;cursor:pointer;">${txt}</button>`;
+  const parNom = inv_avanceNoms().filter(n=>inv_avanceReste(n)).map(n=>`<div class="row-between" style="gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px;"><span>${dt_e(n)}</span><b class="mono">${inv_net(inv_avanceReste(n), 'DZD')}</b></div>`).join('');
+  const histo = dt_avances.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')) || String(b.creeLe||'').localeCompare(String(a.creeLe||'')));
+  return `<div class="ticket" style="border-color:#F87171;"><div class="section-label" style="margin-bottom:4px;">Achats avancés : à rembourser</div>
+    <div class="mono" style="font-size:22px;font-weight:700;color:#F87171;margin-bottom:6px;">${inv_net(inv_avanceReste(), 'DZD')}</div>${parNom}
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:10px;">${b(1,'+ Achat','#F87171','#2A0F13')}${b(-1,'✓ Remboursement','#22C55E','#0F2A1A')}</div>
+    ${histo.length ? `<button type="button" class="btn ghost small" style="width:100%;justify-content:center;min-height:44px;margin-top:10px;" aria-expanded="${inv.histoAv}" onclick="inv.histoAv=!inv.histoAv;dt_render()">${inv.histoAv ? 'Masquer' : 'Voir'} l’historique des achats</button>` : ''}
+    ${inv.histoAv ? histo.map(inv_avanceLigne).join('') : ''}
+  </div>`;
+}
+// les noms proposés : tous les investisseurs pour un achat, seulement ceux à qui l'on doit pour un remboursement
+const inv_avanceChoix = (sens)=>inv_noms().filter(n=>sens > 0 || inv_avanceReste(n) > 0.005);
+function inv_openAvance(sens){
+  const noms = inv_avanceChoix(sens);
+  if(!noms.length){ alert(sens > 0 ? 'Ajoute d’abord le nom d’un investisseur.' : 'Aucun achat à rembourser.'); return; }
+  inv.sens = sens;
+  inv.f = { personne:noms.includes(inv.filtre) ? inv.filtre : (noms.length === 1 ? noms[0] : ''), montant:'', devise:'DZD', date:todayISO(), note:'' };
+  inv_go('avance');
+}
+function inv_avanceFormHtml(){
+  const f = inv.f, achat = inv.sens > 0; inv.noms = inv_avanceChoix(inv.sens);
+  return `<button class="btn ghost small" onclick="inv_go('main')">‹ Annuler</button>
+    <div style="font-size:19px;font-weight:800;color:${achat ? '#F87171' : '#22C55E'};margin:10px 0;">${achat ? '+ Achat avancé' : '✓ Remboursement d’achats'}</div>
+    <div class="ticket"><div class="section-label">${achat ? 'Qui a payé ?' : 'Je rembourse à'}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${inv.noms.map((n,i)=>`<button type="button" class="filter-chip ${f.personne === n ? 'active' : ''}" style="font-size:14px;min-height:44px;" onclick="inv.f.personne=inv.noms[${i}];dt_render()">${dt_e(n)}${achat ? '' : ' · ' + dt_fmt(inv_avanceReste(n), 'DZD')}</button>`).join('')}</div>
+      <div class="field"><label>Montant (DA)</label><input type="text" inputmode="decimal" id="inv-montant" class="pt-draft" style="font-size:24px;min-height:56px;" placeholder="0" value="${dt_e(f.montant)}" oninput="inv.f.montant=this.value"></div>
+      <div class="field" style="margin-top:10px;"><label>Date</label><input type="date" id="inv-date" class="pt-draft" value="${f.date}" onchange="inv.f.date=this.value"></div>
+      ${achat ? `<div class="field" style="margin-top:10px;"><label>Description de l’achat</label><input type="text" id="inv-note" class="pt-draft" placeholder="Saumon, légumes…" value="${dt_e(f.note)}" oninput="inv.f.note=this.value"></div>` : ''}
+      ${inv.error ? `<div role="alert" style="color:var(--rust);font-size:13px;margin-top:10px;">${dt_e(inv.error)}</div>` : ''}
+      <button class="btn ${achat ? 'rouge' : ''}" style="width:100%;justify-content:center;min-height:52px;font-size:16px;margin-top:12px;" ${inv.busy ? 'disabled' : ''} onclick="inv_saveAvance()">Valider</button>
+    </div>`;
+}
+async function inv_saveAvance(){
+  if(inv.busy) return;
+  const f = inv.f, montant = dt_num(f.montant);
+  const echec = (msg)=>{ inv.error = msg; dt_render(); };
+  if(!f.personne) return echec('Choisis la personne.');
+  if(!(montant > 0)) return echec('Saisis un montant.');
+  const reste = inv_avanceReste(f.personne);
+  if(inv.sens < 0 && montant > reste + 0.005 && !confirm('Le reste à rembourser est de ' + inv_net(reste, 'DZD') + '. Enregistrer quand même ?')) return;
+  inv.busy = true; inv.step = 'main';
+  document.getElementById('dt-body').innerHTML = '';
+  try{
+    const p = dt_dettesCol.doc().set({ kind:'inv_avance', personne:f.personne, sens:inv.sens, montant, devise:'DZD', date:f.date || todayISO(), note:String(f.note || '').trim(), creePar:currentUser, creeLe:new Date().toISOString() });
+    dt_render(); await p; pt_toast(inv.sens > 0 ? 'Achat enregistré.' : 'Remboursement enregistré.');
+  }catch(e){ console.error(e); inv.step = 'avance'; inv.error = 'Non enregistré : ' + (e.message || e); }
+  inv.busy = false; dt_render();
 }
 
 // lequel des investisseurs est moi : choisi dans le Récap, sinon « Moi » ou « Soufyane » s'il existe
@@ -101,6 +162,7 @@ function inv_mainHtml(){
     <div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px;">${gros(1,'+ Contribution','#22C55E','#0F2A1A')}${gros(-1,'− Prélèvement','#F87171','#2A0F13')}</div>
     ${inv_fondsHtml()}
     ${histoFonds}
+    ${inv_avancesHtml()}
     <div class="ticket"><div class="section-label">Investisseurs</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">${noms.map((n,i)=>`<button type="button" class="filter-chip ${inv.filtre === n ? 'active' : ''}" style="font-size:14px;min-height:38px;" onclick="inv_filtrer(${i})">${dt_e(n)}</button>`).join('') || '<span class="pt-muted">Ajoute d’abord les noms.</span>'}</div>
       <div style="display:flex;gap:8px;"><input type="text" id="inv-nom" class="pt-draft" style="flex:1;min-width:0;" placeholder="Nom d’un investisseur" value="${dt_e(inv.nom)}" oninput="inv.nom=this.value"><button class="btn small bleu" onclick="inv_addNom()">Ajouter</button></div>
@@ -185,6 +247,12 @@ async function inv_saveFonds(){
   inv.busy = false; dt_render();
 }
 async function inv_delete(id){
+  const av = dt_avances.find(x=>x.id === id);
+  if(av){
+    if(!confirm('Supprimer ' + (av.sens > 0 ? 'l’achat' : 'le remboursement') + ' de ' + dt_fmt(av.montant, 'DZD') + ' (' + av.personne + ') ?')) return;
+    try{ await dt_dettesCol.doc(id).delete(); }catch(e){ console.error(e); alert('Erreur : ' + (e.message || e)); }
+    return;
+  }
   const r = dt_fonds.find(x=>x.id === id);
   if(r){
     if(!confirm('Supprimer « ' + INV_FONDS[r.type] + ' » de ' + dt_fmt(r.montant, r.devise) + ' ?')) return;

@@ -131,10 +131,13 @@ function ma_recapHtml(){
     const l = lignes.filter(x=>dt_norm(x.personne) === dt_norm(n)), v = liste(dv=>ma_reste(l, vue, dv));
     return v ? ligne(n, v, color) : '';
   }).join('');
+  // achats avancés par les investisseurs : des dettes, en dinars
+  const avances = (dv)=>dv === 'DZD' ? inv_avanceReste() : 0;
+  const parAvance = inv_avanceNoms().filter(n=>inv_avanceReste(n)).map(n=>ligne(n + ' (achats avancés)', montant(inv_avanceReste(n), 'DZD'), '#F87171')).join('');
   const resteInv = (l, dv)=>inv_total(l, dv, 1) - inv_total(l, dv, -1);
   const noms = inv_noms(), moi = inv_moi(); inv.noms = noms;
   const mien = invest.filter(x=>dt_norm(x.personne) === dt_norm(moi));
-  const parts = (dv)=>[dispo[dv] || 0, ma_reste(prets, 'prets', dv), ma_reste(dettes, 'dettes', dv), moi ? resteInv(mien, dv) : 0];
+  const parts = (dv)=>[dispo[dv] || 0, ma_reste(prets, 'prets', dv), ma_reste(dettes, 'dettes', dv) + avances(dv), moi ? resteInv(mien, dv) : 0];
   const position = (dv)=>{ const [d, p, q, i] = parts(dv); return d + p - q + i; };
   const calcul = MA_DEV.filter(dv=>dv === 'DZD' || parts(dv).some(Boolean)).map(dv=>{
     const [d, p, q, i] = parts(dv);
@@ -145,7 +148,7 @@ function ma_recapHtml(){
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">${noms.map((n,i)=>`<button type="button" class="filter-chip ${moi === n ? 'active' : ''}" style="font-size:14px;min-height:38px;" onclick="inv_choisirMoi(${i})">${dt_e(n)}</button>`).join('')}</div>` : '';
   return bloc('Liquide disponible', '#FBBF24', ma_parDevise(dv=>dispo[dv] || 0),
       MA_DEV.map(dv=>ma_comptes(dv).map(a=>ligne(a.nom, montant(a.montant, dv), 'var(--ink)')).join('')).join(''), 'Aucun endroit.') +
-    bloc('Mes dettes (je dois)', '#F87171', ma_parDevise(dv=>ma_reste(dettes, 'dettes', dv)), parPersonne(dettes, 'dettes', '#F87171'), 'Aucune dette.') +
+    bloc('Mes dettes (je dois)', '#F87171', ma_parDevise(dv=>ma_reste(dettes, 'dettes', dv) + avances(dv)), parPersonne(dettes, 'dettes', '#F87171') + parAvance, 'Aucune dette.') +
     bloc('Mes prêts (on me doit)', '#22C55E', ma_parDevise(dv=>ma_reste(prets, 'prets', dv)), parPersonne(prets, 'prets', '#22C55E'), 'Aucun prêt.') +
     bloc('Investissement (reste investi)', '#60A5FA', ma_parDevise(dv=>resteInv(invest, dv) - inv_fonds(dv)),
       (dt_fonds.length || MA_DEV.some(dv=>inv_fonds(dv)) ? ligne('Fonds de réserve', inv_liste(inv_fonds), '#FBBF24', true) : '') +
@@ -197,7 +200,7 @@ function dt_render(){
   const haut = `<div class="grid" style="grid-template-columns:1fr 1.3fr 1fr;gap:6px;margin-bottom:8px;">${onglet(carnet_onglet === 'argent', 'Mon argent', "carnet_voir('argent')")}${onglet(carnet_onglet === 'invest', 'Investissement', "carnet_voir('invest')")}${onglet(carnet_onglet === 'recap', 'Récap', "carnet_voir('recap')")}</div>`;
   const vues = `<div class="grid" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:12px;">${onglet(ma.vue === 'solde', 'Solde', "ma_vue('solde')", 'jaune')}${onglet(ma.vue === 'dettes', 'Dettes', "ma_vue('dettes')", 'rouge')}${onglet(ma.vue === 'prets', 'Prêts', "ma_vue('prets')", 'vert')}</div>`;
   const compte = dt_avoirs.find(a=>a.id === ma.compte);
-  if(carnet_onglet === 'invest') body.innerHTML = inv.step !== 'main' ? inv_formHtml() : haut + inv_mainHtml();
+  if(carnet_onglet === 'invest') body.innerHTML = inv.step === 'avance' ? inv_avanceFormHtml() : inv.step !== 'main' ? inv_formHtml() : haut + inv_mainHtml();
   else if(carnet_onglet === 'recap') body.innerHTML = haut + ma_recapHtml();
   else if(ma.step === 'form') body.innerHTML = ma_formHtml();
   else if(ma.step === 'lieu') body.innerHTML = ma_lieuHtml();
